@@ -118,7 +118,6 @@ export const ServicesCatalogView: React.FC = () => {
         </button>
       </div>
 
-      {/* Tabla estilo Prototipo (W06) */}
       <div className="proto-card" style={{ padding: '8px 10px' }}>
         <table className="proto-table">
           <thead>

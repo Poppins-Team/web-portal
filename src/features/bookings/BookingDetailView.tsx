@@ -234,7 +234,6 @@ export const BookingDetailView: React.FC = () => {
         </div>
       )}
 
-      {/* Grid de 2 columnas estilo Prototipo */}
       <div className="proto-grid2">
         {/* Columna Izquierda: Datos del servicio y Cronología */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -400,10 +399,6 @@ export const BookingDetailView: React.FC = () => {
             <div className="cardhead">
               <div className="t">Asignar personal</div>
             </div>
-            <div className="proto-muted" style={{ marginBottom: '14px' }}>
-              Regla de negocio: Solo personal <strong style={{ color: 'var(--ok)' }}>VERIFICADO</strong> disponible.
-            </div>
-
             {booking.assignedStaffName ? (
               <div
                 style={{

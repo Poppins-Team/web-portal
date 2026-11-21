@@ -6,3 +6,4 @@ export * from './staffRepository';
 export * from './catalogRepository';
 export * from './financeRepository';
 export * from './reviewRepository';
+export * from './availabilityRepository';

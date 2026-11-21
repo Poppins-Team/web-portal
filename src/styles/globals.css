@@ -705,6 +705,156 @@
   }
 }
 
+/* =========================================================
+   ETAPA 02 - Controles adicionales (filtros, agenda, mes)
+   ========================================================= */
+.fselect {
+  font: inherit;
+  font-size: 12px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  outline: none;
+}
+.fselect:focus {
+  border-color: var(--tang);
+}
+.proto-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+.proto-table th.sortable:hover {
+  color: var(--wine);
+}
+.proto-table tr.clickable {
+  cursor: pointer;
+}
+.week .cell.free:hover {
+  background: #fdf0ea;
+  cursor: pointer;
+}
+.week .cell.full,
+.week .cell.blocked,
+.dayslot.full,
+.dayslot.blocked {
+  background: repeating-linear-gradient(45deg, #f5ece8, #f5ece8 6px, #efe2dc 6px, #efe2dc 12px);
+}
+.week .cell.full {
+  cursor: not-allowed;
+}
+.week .cell.blocked {
+  cursor: pointer;
+}
+.week .cell .tag {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--sub);
+}
+.week .cell .stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+}
+.evt.inline {
+  position: static;
+  cursor: pointer;
+}
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+.month .hh {
+  font-size: 10.5px;
+  color: var(--sub);
+  text-align: center;
+  font-weight: 600;
+  padding: 4px 0;
+}
+.mday {
+  min-height: 74px;
+  background: #faf4f0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.mday:hover {
+  background: #fdf0ea;
+}
+.mday.out {
+  opacity: 0.4;
+}
+.mday.today {
+  border-color: var(--tang);
+  box-shadow: inset 0 0 0 1px var(--tang);
+}
+.mday .d {
+  font-weight: 700;
+  color: var(--wine);
+}
+.mday .cnt {
+  margin-top: 6px;
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, var(--coral), var(--tang));
+  border-radius: 10px;
+  padding: 1px 8px;
+}
+.dayslot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-bottom: 8px;
+  background: #fff;
+}
+.dayslot .hr {
+  width: 52px;
+  font-weight: 700;
+  color: var(--wine);
+  font-size: 12px;
+}
+.dayslot .items {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+.legend-inline {
+  display: flex;
+  gap: 14px;
+  font-size: 11px;
+  color: var(--sub);
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.legend-inline span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend-inline i {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
 @media (max-width: 960px) {
   .app-sidebar {
     position: fixed;

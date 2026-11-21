@@ -103,7 +103,6 @@ export const StaffListView: React.FC = () => {
 
   return (
     <div className="proto-pane">
-      {/* Barra de filtros por chips estilo Prototipo */}
       <div className="filterbar">
         <div
           className={`fchip ${filterMode === 'todos' ? 'on' : ''}`}
@@ -137,7 +136,6 @@ export const StaffListView: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabla estilo prototipo */}
       <div className="proto-card" style={{ padding: '8px 10px' }}>
         <table className="proto-table">
           <thead>

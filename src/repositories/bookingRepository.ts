@@ -49,7 +49,6 @@ export class BookingRepository implements IBookingRepository {
       throw new Error(`Personal con ID "${staffId}" no encontrado.`);
     }
 
-    // Regla de Negocio RN-04: Personal verificado para asignación
     if (staff.status !== 'VERIFICADO' && staff.status !== 'VERIFICADA') {
       throw new Error(
         `No se puede asignar personal con estado "${staff.status}". Solo personal VERIFICADO puede atender reservas.`

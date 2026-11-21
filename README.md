@@ -4,11 +4,7 @@ Portal web corporativo de **Poppins**, marketplace de servicios de limpieza resi
 
 ---
 
-## 📋 Resumen del Proyecto y Etapa 1
-
-Este repositorio corresponde a la **Etapa 1: Arquitectura y Diseño Web**, desarrollada exclusivamente en el **Front-end** sin conexión a backend ni servicios externos de pago o base de datos. Toda la persistencia opera de forma desacoplada en el navegador mediante adaptadores simulados (`localStorage`), garantizando reproducibilidad y reversibilidad total.
-
-### 🎨 Identidad Visual y Paleta Oficial
+### Identidad Visual y Paleta Oficial
 El sistema visual se basa en la guía oficial de marca de Poppins (2026):
 * **Wine Dark (`#4F000B`)**: Cabeceras, barra lateral persistente (Sidebar) y títulos principales.
 * **Brand Red (`#720026`)**: Botones de acción primaria, enlaces activos e indicadores de estado confirmados.
@@ -20,7 +16,7 @@ El sistema visual se basa en la guía oficial de marca de Poppins (2026):
 
 ---
 
-## 🚀 Tecnologías y Herramientas
+## Tecnologías y Herramientas
 
 * **Core**: React 18 + TypeScript + Vite 5
 * **Enrutamiento**: React Router 6 con layouts jerárquicos y ErrorBoundary
@@ -31,7 +27,7 @@ El sistema visual se basa en la guía oficial de marca de Poppins (2026):
 
 ---
 
-## 🗺️ Mapa de Rutas (W01 – W10)
+## Mapa de Rutas (W01 – W10)
 
 | Código | Ruta | Descripción |
 | :--- | :--- | :--- |
@@ -48,7 +44,7 @@ El sistema visual se basa en la guía oficial de marca de Poppins (2026):
 
 ---
 
-## 🏗️ Estructura del Repositorio
+## Estructura del Repositorio
 
 ```text
 web-portal/
@@ -86,7 +82,7 @@ web-portal/
 
 ---
 
-## ⚙️ Reglas de Negocio Implementadas
+## Reglas de Negocio Implementadas
 
 1. **RN-01 & RN-05 (Confirmada = Pago Aprobado)**: Las reservas que entran a la bandeja de la empresa ya cuentan con pago aprobado por la plataforma. La empresa no procesa cobros ni reconfirma transacciones.
 2. **RN-04 (Asignación Verificada)**: Solo el personal con estado `VERIFICADO` puede ser seleccionado para atender reservas. Personal en estado `PENDIENTE` o `SUSPENDIDO` permanece deshabilitado.
@@ -97,7 +93,7 @@ web-portal/
 
 ---
 
-## 💻 Instalación y Ejecución
+## Instalación y Ejecución
 
 ### Prerrequisitos
 * Node.js v18+ o v20+ / v22+
@@ -121,7 +117,7 @@ npm run build
 
 ---
 
-## 🔑 Credenciales Demo de Prueba
+## Credenciales Demo de Prueba
 
 * **Correo**: `empresa@demo.test`
 * **Contraseña**: `demo123`
@@ -129,14 +125,6 @@ npm run build
 
 ---
 
-## 🔄 Restablecimiento del Escenario
+## Restablecimiento del Escenario
 
 En cualquier momento es posible restaurar el estado original del escenario de prueba (eliminando alteraciones temporales y resembrando los datos iniciales) haciendo clic en el botón **"Restablecer demo"** en la barra lateral o en el encabezado.
-
----
-
-## ⚠️ Limitaciones Conocidas (Contexto Académico)
-
-* Toda la persistencia reside en el `localStorage` del navegador cliente.
-* No existe comunicación HTTP con microservicios, bases de datos o pasarelas de pago reales.
-* Los RNC y datos de contacto son estrictamente ficticios para propósitos de demostración.

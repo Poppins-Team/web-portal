@@ -1,4 +1,4 @@
-import {
+﻿import {
   initialBookingsList,
   initialCompanyProfile,
   initialFinanceSummary,
@@ -6,6 +6,7 @@ import {
   initialScheduleSlots,
   initialServicesList,
   initialStaffList,
+  initialBlockedSlots,
 } from '@/mocks/seeds';
 
 const STORAGE_KEYS = {
@@ -16,6 +17,7 @@ const STORAGE_KEYS = {
   FINANCES: 'poppins_demo_finances',
   REVIEWS: 'poppins_demo_reviews',
   SCHEDULE: 'poppins_demo_schedule',
+  AVAILABILITY: 'poppins_demo_availability',
 } as const;
 
 export class LocalStorageAdapter {
@@ -49,6 +51,7 @@ export class LocalStorageAdapter {
     localStorage.setItem(STORAGE_KEYS.FINANCES, JSON.stringify(initialFinanceSummary));
     localStorage.setItem(STORAGE_KEYS.REVIEWS, JSON.stringify(initialReviewsList));
     localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(initialScheduleSlots));
+    localStorage.setItem(STORAGE_KEYS.AVAILABILITY, JSON.stringify(initialBlockedSlots));
   }
 }
 

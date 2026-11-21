@@ -107,6 +107,13 @@ export const LoginView: React.FC = () => {
         <p className="text-[11px] text-gray-600 font-mono">
           Contraseña: <strong>demo123</strong>
         </p>
+        <button
+          type="button"
+          onClick={() => navigate('/admin/login')}
+          className="mt-2 text-[11px] font-semibold text-[#720026] hover:underline"
+        >
+          Entrar al backoffice administrativo (demo A01) →
+        </button>
       </div>
     </div>
   );

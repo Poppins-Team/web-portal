@@ -9,7 +9,7 @@ interface AuthUser {
 interface AuthState {
   isAuthenticated: boolean;
   user: AuthUser | null;
-  login: (email: string, pass: string) => boolean;
+  login: (email: string, pass: string, role?: AuthUser['role']) => boolean;
   logout: () => void;
 }
 
@@ -19,6 +19,12 @@ const DEMO_USER: AuthUser = {
   role: 'empresa',
 };
 
+const DEMO_ADMIN: AuthUser = {
+  email: 'admin@demo.test',
+  name: 'Admin Poppins',
+  role: 'administrador',
+};
+
 export const useAuthStore = create<AuthState>((set) => {
   const storedAuth = localStorage.getItem('poppins_auth_session');
   const initialAuth = storedAuth ? JSON.parse(storedAuth) : { isAuthenticated: true, user: DEMO_USER };
@@ -26,11 +32,12 @@ export const useAuthStore = create<AuthState>((set) => {
   return {
     isAuthenticated: initialAuth.isAuthenticated ?? true,
     user: initialAuth.user ?? DEMO_USER,
-    login: (email: string, _pass: string) => {
+    login: (email: string, _pass: string, role: AuthUser['role'] = 'empresa') => {
       // Validación demo: cualquier ingreso con credenciales no vacías
       const valid = email.trim().length > 0 && _pass !== undefined;
       if (valid) {
-        const session = { isAuthenticated: true, user: { ...DEMO_USER, email } };
+        const base = role === 'administrador' ? DEMO_ADMIN : DEMO_USER;
+        const session = { isAuthenticated: true, user: { ...base, email } };
         localStorage.setItem('poppins_auth_session', JSON.stringify(session));
         set(session);
         return true;

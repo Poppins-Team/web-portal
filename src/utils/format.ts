@@ -10,9 +10,15 @@ export function formatCurrencyRD(amount: number): string {
   })}`;
 }
 
+import { isDateOnly, parseLocalDate } from './dates';
+
+function toDate(value: string): Date {
+  return isDateOnly(value) ? parseLocalDate(value) : new Date(value);
+}
+
 export function formatDateDO(dateString: string): string {
   if (!dateString) return '';
-  const date = new Date(dateString);
+  const date = toDate(dateString);
   if (isNaN(date.getTime())) return dateString;
   
   return date.toLocaleDateString('es-DO', {
@@ -24,7 +30,7 @@ export function formatDateDO(dateString: string): string {
 
 export function formatDateShort(dateString: string): string {
   if (!dateString) return '';
-  const date = new Date(dateString);
+  const date = toDate(dateString);
   if (isNaN(date.getTime())) return dateString;
   
   return date.toLocaleDateString('es-DO', {

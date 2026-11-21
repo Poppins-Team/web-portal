@@ -3,8 +3,9 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { PortalLayout } from '@/components/layout/PortalLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
+import { NotFound } from '@/components/layout/NotFound';
 
-// Vistas funcionales W01 a W10
+// Vistas funcionales Portal Empresa (W01 a W10) + Métricas
 import { LoginView } from '@/features/auth/LoginView';
 import { DashboardView } from '@/features/dashboard/DashboardView';
 import { BookingsListView } from '@/features/bookings/BookingsListView';
@@ -15,11 +16,64 @@ import { StaffListView } from '@/features/staff/StaffListView';
 import { FinancesView } from '@/features/finances/FinancesView';
 import { ReviewsView } from '@/features/reviews/ReviewsView';
 import { CompanyProfileView } from '@/features/company-profile/CompanyProfileView';
+import { MetricsView } from '@/features/metrics/MetricsView';
+
+// Vistas Backoffice Administrativo (A01 a A12)
+import { AdminLayout } from '@/features/admin/AdminLayout';
+import { AdminLoginPage } from '@/features/admin/pages/AdminLoginPage';
+import { AdminDashboardPage } from '@/features/admin/pages/AdminDashboardPage';
+import { AdminUsersPage } from '@/features/admin/pages/AdminUsersPage';
+import { AdminCompaniesPage } from '@/features/admin/pages/AdminCompaniesPage';
+import { AdminVerificationsPage } from '@/features/admin/pages/AdminVerificationsPage';
+import { AdminBookingsPage } from '@/features/admin/pages/AdminBookingsPage';
+import { AdminCatalogPage } from '@/features/admin/pages/AdminCatalogPage';
+import { AdminSupportPage } from '@/features/admin/pages/AdminSupportPage';
+import { AdminReviewsPage } from '@/features/admin/pages/AdminReviewsPage';
+import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
+import { AdminReportsPage } from '@/features/admin/pages/AdminReportsPage';
+import { AdminConfigPage } from '@/features/admin/pages/AdminConfigPage';
 
 export const router = createBrowserRouter([
   {
     path: '/',
     element: <Navigate to="/empresa/dashboard" replace />,
+  },
+  {
+    // A01: Acceso administrativo demo
+    path: '/admin/login',
+    element: (
+      <ErrorBoundary>
+        <AuthLayout />
+      </ErrorBoundary>
+    ),
+    children: [{ index: true, element: <AdminLoginPage /> }],
+  },
+  {
+    // A02–A12: Backoffice administrativo con RBAC demo y Sidebar persistente
+    path: '/admin',
+    element: (
+      <ErrorBoundary>
+        <AdminLayout />
+      </ErrorBoundary>
+    ),
+    children: [
+      { index: true, element: <Navigate to="/admin/dashboard" replace /> },
+      { path: 'dashboard', element: <AdminDashboardPage /> }, // A02
+      { path: 'usuarios', element: <AdminUsersPage /> }, // A03
+      { path: 'cuentas', element: <Navigate to="/admin/usuarios" replace /> },
+      { path: 'empresas', element: <AdminCompaniesPage /> }, // A04
+      { path: 'verificaciones', element: <AdminVerificationsPage /> }, // A05
+      { path: 'reservas', element: <AdminBookingsPage /> }, // A06
+      { path: 'pagos', element: <Navigate to="/admin/reservas" replace /> },
+      { path: 'servicios', element: <AdminCatalogPage /> }, // A07
+      { path: 'soporte', element: <AdminSupportPage /> }, // A08
+      { path: 'disputas', element: <Navigate to="/admin/soporte" replace /> },
+      { path: 'resenas', element: <AdminReviewsPage /> }, // A09
+      { path: 'auditoria', element: <AdminAuditPage /> }, // A10
+      { path: 'reportes', element: <AdminReportsPage /> }, // A11
+      { path: 'configuracion', element: <AdminConfigPage /> }, // A12
+      { path: '*', element: <NotFound /> },
+    ],
   },
   {
     // W01: Acceso de empresa demo
@@ -29,15 +83,10 @@ export const router = createBrowserRouter([
         <AuthLayout />
       </ErrorBoundary>
     ),
-    children: [
-      {
-        index: true,
-        element: <LoginView />,
-      },
-    ],
+    children: [{ index: true, element: <LoginView /> }],
   },
   {
-    // Rutas operativas autenticadas con Sidebar persistente W02–W10
+    // W02–W10: Rutas operativas del portal empresarial con Sidebar persistente
     path: '/empresa',
     element: (
       <ErrorBoundary>
@@ -53,17 +102,17 @@ export const router = createBrowserRouter([
       { path: 'agenda', element: <CalendarPageView /> }, // W05
       { path: 'servicios', element: <ServicesCatalogView /> }, // W06
       { path: 'personal', element: <StaffListView /> }, // W07
-      { path: 'metricas', element: <FinancesView /> }, // W08 alias
       { path: 'ingresos', element: <FinancesView /> }, // W08
       { path: 'finanzas', element: <FinancesView /> }, // W08 alias
+      { path: 'metricas', element: <MetricsView /> }, // Métricas complementarias
       { path: 'resenas', element: <ReviewsView /> }, // W09
       { path: 'perfil', element: <CompanyProfileView /> }, // W10
-      { path: '*', element: <Navigate to="/empresa/dashboard" replace /> },
+      { path: '*', element: <NotFound /> },
     ],
   },
   {
     path: '*',
-    element: <Navigate to="/empresa/dashboard" replace />,
+    element: <NotFound />,
   },
 ]);
 

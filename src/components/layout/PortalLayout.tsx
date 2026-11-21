@@ -1,25 +1,26 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { NAV_ICONS } from '@/assets/prototypeAssets';
 import { ToastContainer } from '@/components/ui/Toast';
 import { LocalStorageAdapter } from '@/repositories/localStorageAdapter';
+import { bookingRepository } from '@/repositories';
 
 interface NavItem {
   id: string;
   label: string;
   path: string;
   iconKey: keyof typeof NAV_ICONS;
-  badge?: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', path: '/empresa/dashboard', iconKey: 'dash' },
-  { id: 'reservas', label: 'Reservas', path: '/empresa/reservas', iconKey: 'req', badge: '5' },
+  { id: 'reservas', label: 'Reservas', path: '/empresa/reservas', iconKey: 'req' },
   { id: 'agenda', label: 'Agenda', path: '/empresa/agenda', iconKey: 'cal' },
   { id: 'servicios', label: 'Servicios', path: '/empresa/servicios', iconKey: 'biz' },
   { id: 'personal', label: 'Personal', path: '/empresa/personal', iconKey: 'team' },
   { id: 'ingresos', label: 'Pagos e ingresos', path: '/empresa/ingresos', iconKey: 'pay' },
+  { id: 'metricas', label: 'Métricas', path: '/empresa/metricas', iconKey: 'chart' },
   { id: 'resenas', label: 'Reseñas', path: '/empresa/resenas', iconKey: 'star' },
   { id: 'perfil', label: 'Perfil', path: '/empresa/perfil', iconKey: 'users' },
 ];
@@ -54,8 +55,8 @@ const ROUTE_META: Record<string, { title: string; crumb: string }> = {
     crumb: 'Empresa · Facturación bruta, comisiones y liquidación',
   },
   '/empresa/metricas': {
-    title: 'Métricas e ingresos',
-    crumb: 'Empresa · Analítica de ventas y tendencias',
+    title: 'Métricas del negocio',
+    crumb: 'Empresa · Analítica de servicios, calificación y desempeño del personal',
   },
   '/empresa/resenas': {
     title: 'Reputación de la empresa',
@@ -72,6 +73,21 @@ export const PortalLayout: React.FC = () => {
   const navigate = useNavigate();
 
   const currentPath = location.pathname;
+  const [pendingCount, setPendingCount] = useState(0);
+  const [globalSearch, setGlobalSearch] = useState('');
+
+  // Badge dinámico: reservas confirmadas pendientes de asignación
+  useEffect(() => {
+    bookingRepository
+      .list({ status: 'CONFIRMADA' })
+      .then((list) => setPendingCount(list.filter((b) => !b.assignedStaffId).length))
+      .catch(() => setPendingCount(0));
+  }, [location.pathname, location.search]);
+
+  const submitSearch = () => {
+    const q = globalSearch.trim();
+    navigate(q ? `/empresa/reservas?q=${encodeURIComponent(q)}` : '/empresa/reservas');
+  };
 
   // Si estamos en un detalle de reserva (ej: /empresa/reservas/POP-125)
   let activeMeta = ROUTE_META[currentPath];
@@ -122,7 +138,9 @@ export const PortalLayout: React.FC = () => {
                   <path d={iconSvgPath} />
                 </svg>
                 <span>{item.label}</span>
-                {item.badge && <span className="n">{item.badge}</span>}
+                {item.id === 'reservas' && pendingCount > 0 && (
+                  <span className="n" title="Reservas confirmadas sin personal asignado">{pendingCount}</span>
+                )}
               </div>
             );
           })}
@@ -155,8 +173,23 @@ export const PortalLayout: React.FC = () => {
 
           <div className="search">
             <span>🔎</span>
-            <input placeholder="Buscar…" aria-label="Buscar en la plataforma" />
+            <input
+              placeholder="Buscar reservas…"
+              aria-label="Buscar reservas por cliente, zona o ID"
+              value={globalSearch}
+              onChange={(e) => setGlobalSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && submitSearch()}
+            />
           </div>
+
+          <button
+            className="tbtn"
+            onClick={() => navigate('/admin/login')}
+            title="Abrir el backoffice administrativo demo (A01–A12)"
+            style={{ fontSize: '11.5px', padding: '6px 12px' }}
+          >
+            🛡️ Backoffice
+          </button>
 
           {/* Botón para restablecer escenario demo según Etapa 03 / Etapa 04 */}
           <button
@@ -179,8 +212,14 @@ export const PortalLayout: React.FC = () => {
             <span>🔄</span> Restablecer demo
           </button>
 
-          <div className="iconbtn" title="Notificaciones del sistema">
-            🔔<span className="dot"></span>
+          <div
+            className="iconbtn"
+            title={`${pendingCount} reserva(s) confirmadas sin asignar`}
+            role="button"
+            tabIndex={0}
+            onClick={() => navigate('/empresa/reservas?status=CONFIRMADA')}
+          >
+            🔔{pendingCount > 0 && <span className="dot"></span>}
           </div>
         </header>
 
