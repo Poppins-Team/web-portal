@@ -22,6 +22,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'ingresos', label: 'Pagos e ingresos', path: '/empresa/ingresos', iconKey: 'pay' },
   { id: 'metricas', label: 'Métricas', path: '/empresa/metricas', iconKey: 'chart' },
   { id: 'resenas', label: 'Reseñas', path: '/empresa/resenas', iconKey: 'star' },
+  { id: 'tickets', label: 'Tickets', path: '/empresa/tickets', iconKey: 'warn' },
   { id: 'perfil', label: 'Perfil', path: '/empresa/perfil', iconKey: 'users' },
 ];
 
@@ -61,6 +62,14 @@ const ROUTE_META: Record<string, { title: string; crumb: string }> = {
   '/empresa/resenas': {
     title: 'Reputación de la empresa',
     crumb: 'Empresa · Opiniones verificadas de servicios completados',
+  },
+  '/empresa/tickets': {
+    title: 'Bandeja de tickets',
+    crumb: 'Empresa · Incidencias y respuestas de tus propias reservas',
+  },
+  '/empresa/soporte': {
+    title: 'Bandeja de tickets',
+    crumb: 'Empresa · Incidencias y respuestas de tus propias reservas',
   },
   '/empresa/perfil': {
     title: 'Perfil de empresa',

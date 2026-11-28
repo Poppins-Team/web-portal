@@ -82,6 +82,31 @@ export const adminCompanyRepo = {
     return readSnapshot().companies;
   },
 
+  async registerApplication(data: {
+    name: string;
+    rnc: string;
+    zone: string;
+    email: string;
+  }): Promise<AdminCompany> {
+    const snap = readSnapshot();
+    const created: AdminCompany = {
+      id: `EMP-${String(snap.companies.length + 1).padStart(2, '0')}`,
+      name: data.name.trim(),
+      rnc: data.rnc.trim(),
+      zone: data.zone,
+      email: data.email.trim(),
+      staffCount: 0,
+      completedJobs: 0,
+      rating: 0,
+      status: 'PENDIENTE',
+      submittedAt: new Date().toISOString().slice(0, 10),
+      lastReason: 'Solicitud de registro enviada desde el portal empresarial.',
+    };
+    snap.companies = [created, ...snap.companies];
+    writeSnapshot(snap);
+    return created;
+  },
+
   async transitionCertification(
     actor: AdminUser,
     companyId: string,
@@ -98,7 +123,6 @@ export const adminCompanyRepo = {
     if (idx === -1) throw new Error(`Empresa "${companyId}" no encontrada.`);
     const current = snap.companies[idx];
 
-    // Flujo válido: PENDIENTE -> EN_REVISION -> CERTIFICADA, ramas RECHAZADA / SUSPENDIDA
     const allowed: Record<CertificationStatus, CertificationStatus[]> = {
       PENDIENTE: ['EN_REVISION', 'RECHAZADA'],
       EN_REVISION: ['CERTIFICADA', 'RECHAZADA'],
@@ -168,8 +192,8 @@ export const adminUserRepo = {
       nextStatus === 'SUSPENDIDA'
         ? 'SUSPENDER_USUARIO'
         : nextStatus === 'ACTIVA'
-        ? 'REACTIVAR_USUARIO'
-        : 'DESACTIVAR_USUARIO';
+          ? 'REACTIVAR_USUARIO'
+          : 'DESACTIVAR_USUARIO';
 
     const updated: UserAccount = {
       ...current,
@@ -278,7 +302,6 @@ export const adminCatalogRepo = {
     return snap.catalog.map((offer) => {
       const comp = snap.companies.find((c) => c.id === offer.companyId);
       const companyStatus = comp?.status ?? 'PENDIENTE';
-      // Solo empresas CERTIFICADAS con servicio activo son elegibles en el marketplace
       const eligible = offer.active && companyStatus === 'CERTIFICADA';
       return { ...offer, companyStatus, eligible };
     });
@@ -288,6 +311,48 @@ export const adminCatalogRepo = {
 export const adminTicketRepo = {
   async list(): Promise<SupportTicket[]> {
     return readSnapshot().tickets;
+  },
+
+  async listByCompany(companyName: string): Promise<SupportTicket[]> {
+    const target = companyName.toLowerCase().trim();
+    return readSnapshot().tickets.filter(
+      (t) => t.companyName.toLowerCase().trim() === target
+    );
+  },
+
+  async replyAsCompany(
+    companyName: string,
+    ticketId: string,
+    body: string
+  ): Promise<SupportTicket> {
+    const clean = body.trim();
+    if (!clean) throw new Error('Escribe una respuesta antes de enviar.');
+    const snap = readSnapshot();
+    const idx = snap.tickets.findIndex((t) => t.id === ticketId);
+    if (idx === -1) throw new Error(`Ticket "${ticketId}" no encontrado.`);
+    const current = snap.tickets[idx];
+    if (current.companyName.toLowerCase().trim() !== companyName.toLowerCase().trim()) {
+      throw new Error('No tienes permiso para responder tickets de otra empresa.');
+    }
+    const nextStatus: TicketStatus =
+      current.status === 'ABIERTO' ? 'EN_ATENCION' : current.status;
+    const updated: SupportTicket = {
+      ...current,
+      status: nextStatus,
+      messages: [
+        ...current.messages,
+        {
+          id: `tm-${Date.now()}`,
+          senderRole: 'EMPRESA',
+          senderName: companyName,
+          body: clean,
+          timestamp: new Date().toISOString(),
+        },
+      ],
+    };
+    snap.tickets[idx] = updated;
+    writeSnapshot(snap);
+    return updated;
   },
 
   async reply(actor: AdminUser, ticketId: string, body: string): Promise<SupportTicket> {
@@ -344,18 +409,18 @@ export const adminTicketRepo = {
       messages:
         patch.status && patch.status !== current.status
           ? [
-              ...current.messages,
-              {
-                id: `tm-${Date.now()}`,
-                senderRole: 'SISTEMA',
-                senderName: actor.name,
-                body:
-                  patch.status === 'ESCALADO'
-                    ? `Caso escalado por ${actor.name}.`
-                    : `Estado actualizado a ${patch.status}${patch.resolutionNote ? `: ${patch.resolutionNote}` : ''}.`,
-                timestamp: new Date().toISOString(),
-              },
-            ]
+            ...current.messages,
+            {
+              id: `tm-${Date.now()}`,
+              senderRole: 'SISTEMA',
+              senderName: actor.name,
+              body:
+                patch.status === 'ESCALADO'
+                  ? `Caso escalado por ${actor.name}.`
+                  : `Estado actualizado a ${patch.status}${patch.resolutionNote ? `: ${patch.resolutionNote}` : ''}.`,
+              timestamp: new Date().toISOString(),
+            },
+          ]
           : current.messages,
     };
     snap.tickets[idx] = updated;
@@ -489,7 +554,6 @@ export const adminReviewRepo = {
     };
     snap.reviews[idx] = updated;
 
-    // Recalcular promedio visible de la empresa a partir de reseñas PUBLICADAS
     const visibleCompanyReviews = snap.reviews.filter(
       (r) => r.companyId === updated.companyId && r.status !== 'OCULTA'
     );
@@ -520,7 +584,6 @@ export const adminAuditRepo = {
   async list(actor: AdminUser): Promise<AuditEvent[]> {
     assertPermission(actor.role, 'audit:view', 'consultar la bitácora de auditoría');
     const all = readSnapshot().audit;
-    // SOPORTE tiene consulta limitada a eventos de soporte/tickets
     if (actor.role === 'SOPORTE') {
       return all.filter((e) => e.entityType === 'Ticket' || e.actorRole === 'SOPORTE');
     }

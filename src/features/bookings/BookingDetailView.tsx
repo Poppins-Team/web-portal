@@ -5,6 +5,7 @@ import { Booking, BookingStatus, Staff } from '@/types';
 import { formatCurrencyRD, formatDateDO } from '@/utils/format';
 import { useUIStore } from '@/store/uiStore';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 export const BookingDetailView: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -17,6 +18,7 @@ export const BookingDetailView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [assigning, setAssigning] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -88,16 +90,19 @@ export const BookingDetailView: React.FC = () => {
     }
   };
 
-  const handleTransition = async (newStatus: BookingStatus, label: string) => {
+  const handleTransition = async (newStatus: BookingStatus, label: string, note?: string) => {
     setErrorMsg(null);
     setTransitioning(true);
     try {
-      const updated = await bookingRepository.transitionStatus(booking.id, newStatus);
+      const updated = await bookingRepository.transitionStatus(booking.id, newStatus, note);
       setBooking(updated);
       addToast({
-        title: 'Estado actualizado',
-        description: `La reserva ${booking.id} cambió a estado ${label}.`,
-        type: 'success',
+        title: newStatus === 'CANCELADA' ? 'Reserva cancelada' : 'Estado actualizado',
+        description:
+          newStatus === 'CANCELADA'
+            ? `La reserva ${booking.id} fue cancelada por falta de personal y el cupo fue liberado.`
+            : `La reserva ${booking.id} cambió a estado ${label}.`,
+        type: newStatus === 'CANCELADA' ? 'warning' : 'success',
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Error al cambiar estado';
@@ -106,6 +111,15 @@ export const BookingDetailView: React.FC = () => {
     } finally {
       setTransitioning(false);
     }
+  };
+
+  const handleConfirmCancelNoStaff = async () => {
+    setCancelDialogOpen(false);
+    await handleTransition(
+      'CANCELADA',
+      'CANCELADA',
+      'Cancelada por la empresa por falta de personal disponible (cupo liberado).'
+    );
   };
 
   const getStatusBadge = (st: BookingStatus) => {
@@ -214,6 +228,16 @@ export const BookingDetailView: React.FC = () => {
               onClick={() => handleTransition('COMPLETADA', 'COMPLETADA')}
             >
               ✓ Completar servicio
+            </button>
+          )}
+
+          {(booking.status === 'CONFIRMADA' || booking.status === 'EN_CAMINO') && (
+            <button
+              className="tbtn dg"
+              disabled={transitioning}
+              onClick={() => setCancelDialogOpen(true)}
+            >
+              ✕ Cancelar por falta de personal
             </button>
           )}
         </div>
@@ -554,6 +578,18 @@ export const BookingDetailView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={cancelDialogOpen}
+        onCancel={() => setCancelDialogOpen(false)}
+        onConfirm={handleConfirmCancelNoStaff}
+        title="¿Cancelar reserva por falta de personal?"
+        description={`La reserva ${booking.id} cambiará a estado CANCELADA, se liberará la disponibilidad del horario (RN-06) y quedará registrado el motivo en la cronología.`}
+        confirmLabel="Sí, cancelar reserva"
+        cancelLabel="Volver"
+        variant="danger"
+        isLoading={transitioning}
+      />
     </div>
   );
 };

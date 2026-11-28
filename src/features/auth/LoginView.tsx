@@ -109,8 +109,15 @@ export const LoginView: React.FC = () => {
         </p>
         <button
           type="button"
+          onClick={() => navigate('/empresa/registro')}
+          className="mt-2 block text-[11px] font-semibold text-[#720026] hover:underline"
+        >
+          ¿Nueva empresa? Solicitar registro →
+        </button>
+        <button
+          type="button"
           onClick={() => navigate('/admin/login')}
-          className="mt-2 text-[11px] font-semibold text-[#720026] hover:underline"
+          className="mt-1 block text-[11px] font-semibold text-[#720026] hover:underline"
         >
           Entrar al backoffice administrativo (demo A01) →
         </button>

@@ -112,4 +112,29 @@ describe('Backoffice Administrativo (A01–A12) · Matriz de aceptación T01–T
     const companies = await adminCompanyRepo.list();
     expect(companies.find((c) => c.id === 'EMP-02')?.status).toBe('EN_REVISION');
   });
+
+  it('Empresa: puede ver y responder sus propios tickets y solicitar registro en PENDIENTE', async () => {
+    const companyTickets = await adminTicketRepo.listByCompany('Hogar Claro (demo)');
+    expect(companyTickets.length).toBeGreaterThan(0);
+
+    const replied = await adminTicketRepo.replyAsCompany(
+      'Hogar Claro (demo)',
+      'TCK-025',
+      'Confirmamos la cancelación anticipada desde la empresa.'
+    );
+    expect(replied.status).toBe('EN_ATENCION');
+    expect(replied.messages[replied.messages.length - 1].senderRole).toBe('EMPRESA');
+
+    await expect(
+      adminTicketRepo.replyAsCompany('Otra Empresa', 'TCK-025', 'Intento ajeno')
+    ).rejects.toThrow(/otra empresa/);
+
+    const reg = await adminCompanyRepo.registerApplication({
+      name: 'Limpieza Total RD',
+      rnc: '000-99999-1',
+      zone: 'Distrito Nacional',
+      email: 'hola@limpiezatotal.do',
+    });
+    expect(reg.status).toBe('PENDIENTE');
+  });
 });
