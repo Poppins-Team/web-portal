@@ -2,19 +2,18 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { useUIStore } from '@/store/uiStore';
-import { PoppinsLogo } from '@/assets/PoppinsLogo';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import isotipoColor from '@/assets/brand/poppins-isotipo-color.png';
 import { FormError } from '@/components/ui/ErrorState';
-import { Lock, Mail, ArrowRight } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 
 export const LoginView: React.FC = () => {
   const navigate = useNavigate();
   const { login } = useAuthStore();
   const { addToast } = useUIStore();
 
-  const [email, setEmail] = useState('empresa@demo.test');
+  const [email, setEmail] = useState('empresa@correo.do');
   const [password, setPassword] = useState('••••••••');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -34,94 +33,117 @@ export const LoginView: React.FC = () => {
       if (success) {
         addToast({
           title: 'Sesión iniciada con éxito',
-          description: 'Bienvenido al panel empresarial de Hogar Claro.',
+          description: 'Bienvenido al panel empresarial de Poppins.',
           type: 'success',
         });
         navigate('/empresa/dashboard');
       } else {
-        setError('Credenciales no válidas para el acceso demo.');
+        setError('Credenciales no válidas para acceder al panel.');
       }
-    }, 400);
+    }, 300);
   };
 
   return (
-    <div className="bg-white rounded-3xl p-8 sm:p-10 shadow-elevated border border-[#EBDCDC] text-center">
-      {/* Brand Logo & Header */}
-      <div className="flex flex-col items-center mb-8">
-        <PoppinsLogo variant="color" size="lg" className="mb-3" />
-        <h2 className="text-xl font-bold text-[#4F000B] tracking-tight">
-          Portal para empresas
-        </h2>
-        <p className="text-xs text-gray-500 mt-1">
-          Gestión de reservas, agenda y personal verificado
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-4 text-left">
-        <FormError message={error || undefined} />
-
-        <Input
-          label="Correo electrónico"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="empresa@demo.test"
-          leftIcon={<Mail className="w-4 h-4" />}
-          autoComplete="email"
-          required
-        />
-
-        <Input
-          label="Contraseña"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="••••••••"
-          leftIcon={<Lock className="w-4 h-4" />}
-          autoComplete="current-password"
-          required
-        />
-
-        <div className="pt-2">
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            isLoading={loading}
-            icon={<ArrowRight className="w-4 h-4" />}
-            className="w-full text-sm font-semibold py-3"
-          >
-            Iniciar sesión demo
-          </Button>
+    <div className="auth-split">
+      {/* Panel izquierdo de marca */}
+      <aside className="auth-brandpane">
+        <div className="auth-bp-top">
+          <img src={isotipoColor} alt="Poppins" style={{ background: '#fff', padding: '2px' }} />
+          <span className="wm">poppins.</span>
         </div>
-      </form>
 
-      {/* Demo Credentials Box */}
-      <div className="mt-8 p-3.5 bg-[#F7F2F2] rounded-2xl border border-[#EBDCDC] text-left text-xs">
-        <div className="font-semibold text-[#4F000B] flex items-center gap-1.5 mb-1">
-          <span>Acceso rápido de demostración:</span>
+        <div className="auth-bp-mid">
+          <div className="role">PANEL EMPRESA</div>
+          <h2>Gestiona tu operación de limpieza en un solo lugar</h2>
+          <p>
+            Reservas confirmadas, agenda, personal y pagos — todo conectado a Poppins.
+          </p>
         </div>
-        <p className="text-[11px] text-gray-600 font-mono">
-          Correo: <strong>empresa@demo.test</strong>
-        </p>
-        <p className="text-[11px] text-gray-600 font-mono">
-          Contraseña: <strong>demo123</strong>
-        </p>
-        <button
-          type="button"
-          onClick={() => navigate('/empresa/registro')}
-          className="mt-2 block text-[11px] font-semibold text-[#720026] hover:underline"
-        >
-          ¿Nueva empresa? Solicitar registro →
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate('/admin/login')}
-          className="mt-1 block text-[11px] font-semibold text-[#720026] hover:underline"
-        >
-          Entrar al backoffice administrativo (demo A01) →
-        </button>
-      </div>
+
+        <div className="auth-bp-foot">
+          Poppins · Higiene Asistida · ITSOLUCLICK, Santo Domingo
+        </div>
+      </aside>
+
+      {/* Panel derecho del formulario */}
+      <main className="auth-formpane">
+        <div className="auth-lcard">
+          <h3>Iniciar sesión</h3>
+          <div className="lsub">Accede con tu cuenta de empresa certificada.</div>
+
+          <form onSubmit={handleSubmit}>
+            {error && (
+              <div style={{ marginBottom: '14px' }}>
+                <FormError message={error} />
+              </div>
+            )}
+
+            <div className="auth-lf">
+              <label htmlFor="login-email">Correo</label>
+              <div className="auth-inpw">
+                <span aria-hidden="true">✉️</span>
+                <input
+                  id="login-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="empresa@correo.do"
+                  autoComplete="email"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="auth-lf">
+              <label htmlFor="login-password">Contraseña</label>
+              <div className="auth-inpw">
+                <span aria-hidden="true">🔒</span>
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  style={{
+                    background: 'none',
+                    border: 0,
+                    cursor: 'pointer',
+                    color: 'var(--sub)',
+                    display: 'grid',
+                    placeItems: 'center',
+                  }}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" className="auth-lbtn" disabled={loading}>
+              {loading ? 'Entrando…' : 'Entrar'}
+            </button>
+          </form>
+
+          <div className="auth-lhint">
+            ¿Sin cuenta?{' '}
+            <button
+              type="button"
+              className="auth-link"
+              onClick={() => navigate('/empresa/registro')}
+            >
+              Solicita tu alianza con Poppins.
+            </button>
+          </div>
+        </div>
+      </main>
     </div>
   );
 };
+
+export default LoginView;

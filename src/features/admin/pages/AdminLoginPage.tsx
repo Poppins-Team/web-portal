@@ -1,19 +1,17 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { PoppinsLogo } from '@/assets/PoppinsLogo';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { POPPINS_ICON_BASE64 } from '@/assets/prototypeAssets';
 import { FormError } from '@/components/ui/ErrorState';
 import { useUIStore } from '@/store/uiStore';
 import { useAdminAuthStore } from '../store';
 import { AdminRole } from '../types';
 import { ADMIN_DEMO_PROFILES } from '../mocks';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '../permissions';
-import { ArrowRight, Mail, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 
 /**
  * A01 · Acceso administrativo (/admin/login)
- * Permite elegir un perfil de demostración (Soporte, Supervisor, Superadmin) sin proveedores reales.
+ * Layout dividido consistente con el prototipo de alta fidelidad.
  */
 export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -23,6 +21,8 @@ export const AdminLoginPage: React.FC = () => {
 
   const [role, setRole] = useState<AdminRole>('SUPERVISOR');
   const [email, setEmail] = useState('supervisor@demo.test');
+  const [password, setPassword] = useState('••••••••');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -36,7 +36,7 @@ export const AdminLoginPage: React.FC = () => {
     e.preventDefault();
     setError(null);
     if (!email.trim()) {
-      setError('Ingresa un correo de demostración.');
+      setError('Ingresa un correo electrónico.');
       return;
     }
     setLoading(true);
@@ -45,7 +45,7 @@ export const AdminLoginPage: React.FC = () => {
       setLoading(false);
       addToast({
         title: `Sesión iniciada como ${ROLE_LABELS[logged.role]}`,
-        description: 'Entorno de demostración administrativo sin backend.',
+        description: 'Acceso al panel administrativo de Poppins.',
         type: 'success',
       });
       const from = (location.state as { from?: string } | null)?.from;
@@ -54,88 +54,121 @@ export const AdminLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="bg-white rounded-3xl p-8 sm:p-10 shadow-elevated border border-[#EBDCDC] text-center">
-      <div className="flex flex-col items-center mb-6">
-        <PoppinsLogo variant="color" size="lg" className="mb-3" />
-        <span className="proto-badge b-tang mb-2">Backoffice · Entorno Demo</span>
-        <h2 className="text-xl font-bold text-[#4F000B] tracking-tight">
-          Acceso de administración
-        </h2>
-        <p className="text-xs text-gray-500 mt-1">
-          Selecciona un perfil de demostración para activar sus permisos
-        </p>
-      </div>
+    <div className="auth-split">
+      <aside className="auth-brandpane">
+        <div className="auth-bp-top">
+          <img src={POPPINS_ICON_BASE64} alt="Poppins" />
+          <span className="wm">poppins.</span>
+        </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 text-left">
-        <FormError message={error || undefined} />
+        <div className="auth-bp-mid">
+          <div className="role">PANEL ADMINISTRADOR</div>
+          <h2>Supervisa y protege la plataforma Poppins</h2>
+          <p>
+            Certificaciones, verificaciones, pagos y disputas en un panel central.
+          </p>
+        </div>
 
-        <div>
-          <label
-            htmlFor="admin-role-select"
-            className="block text-xs font-semibold text-[#4F000B] mb-1.5"
-          >
-            Rol de demostración
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            {(['SOPORTE', 'SUPERVISOR', 'SUPERADMIN'] as AdminRole[]).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => handleRoleChange(r)}
-                className={`py-2 px-2 rounded-xl text-xs font-semibold border transition-all ${
-                  role === r
-                    ? 'bg-[#720026] text-white border-[#720026] shadow-sm'
-                    : 'bg-white text-[#4F000B] border-[#EBDCDC] hover:bg-[#fdf6f2]'
-                }`}
-              >
-                {ROLE_LABELS[r]}
-              </button>
-            ))}
+        <div className="auth-bp-foot">
+          Poppins · Higiene Asistida · ITSOLUCLICK, Santo Domingo
+        </div>
+      </aside>
+
+      <main className="auth-formpane">
+        <div className="auth-lcard">
+          <h3>Acceso administrativo</h3>
+          <div className="lsub">Acceso restringido al equipo de operaciones.</div>
+
+          <form onSubmit={handleSubmit}>
+            {error && (
+              <div style={{ marginBottom: '14px' }}>
+                <FormError message={error} />
+              </div>
+            )}
+
+            <div className="auth-lf">
+              <label>Perfil de demostración</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                {(['SOPORTE', 'SUPERVISOR', 'SUPERADMIN'] as AdminRole[]).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => handleRoleChange(r)}
+                    style={{
+                      padding: '8px 6px',
+                      borderRadius: '10px',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      border: role === r ? '1.5px solid var(--wine)' : '1.5px solid var(--line)',
+                      background: role === r ? 'var(--wine)' : '#fff',
+                      color: role === r ? '#fff' : 'var(--wine)',
+                    }}
+                  >
+                    {ROLE_LABELS[r]}
+                  </button>
+                ))}
+              </div>
+              <div className="proto-muted" style={{ fontSize: '11px', marginTop: '6px' }}>
+                {ROLE_DESCRIPTIONS[role]}
+              </div>
+            </div>
+
+            <div className="auth-lf">
+              <label htmlFor="admin-email">Correo</label>
+              <div className="auth-inpw">
+                <span aria-hidden="true">✉️</span>
+                <input
+                  id="admin-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@poppins.do"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="auth-lf">
+              <label htmlFor="admin-pass">Contraseña</label>
+              <div className="auth-inpw">
+                <span aria-hidden="true">🔒</span>
+                <input
+                  id="admin-pass"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  style={{
+                    background: 'none',
+                    border: 0,
+                    cursor: 'pointer',
+                    color: 'var(--sub)',
+                    display: 'grid',
+                    placeItems: 'center',
+                  }}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" className="auth-lbtn" disabled={loading}>
+              {loading ? 'Entrando…' : 'Entrar'}
+            </button>
+          </form>
+
+          <div className="auth-lhint">
+            Acceso restringido — contacta a tu supervisor si no tienes cuenta.
           </div>
-          <p className="text-[11px] text-gray-500 mt-2">{ROLE_DESCRIPTIONS[role]}</p>
         </div>
-
-        <Input
-          label="Correo de demostración"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="supervisor@demo.test"
-          leftIcon={<Mail className="w-4 h-4" />}
-          required
-        />
-
-        <div className="pt-1">
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            isLoading={loading}
-            icon={<ArrowRight className="w-4 h-4" />}
-            className="w-full text-sm font-semibold py-3"
-          >
-            Entrar al panel
-          </Button>
-        </div>
-      </form>
-
-      <div className="mt-6 p-3.5 bg-[#F7F2F2] rounded-2xl border border-[#EBDCDC] text-left text-xs space-y-1">
-        <div className="font-semibold text-[#4F000B] flex items-center gap-1.5">
-          <ShieldCheck className="w-4 h-4 text-[#CE4257]" />
-          <span>Simulación sin credenciales reales</span>
-        </div>
-        <p className="text-[11px] text-gray-600">
-          No se almacenan contraseñas ni tokens. Las rutas no autorizadas muestran estado
-          <strong> Sin permiso</strong> y se bloquean en los servicios locales.
-        </p>
-        <button
-          type="button"
-          onClick={() => navigate('/empresa/login')}
-          className="pt-1 text-[11px] font-semibold text-[#720026] hover:underline"
-        >
-          ← Ir al acceso del portal empresarial
-        </button>
-      </div>
+      </main>
     </div>
   );
 };

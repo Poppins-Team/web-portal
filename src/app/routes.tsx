@@ -88,8 +88,17 @@ export const router = createBrowserRouter([
     children: [{ index: true, element: <LoginView /> }],
   },
   {
-    // Registro de nueva empresa
+    // Registro de nueva empresa (Solicitar alianza)
     path: '/empresa/registro',
+    element: (
+      <ErrorBoundary>
+        <AuthLayout />
+      </ErrorBoundary>
+    ),
+    children: [{ index: true, element: <CompanyRegisterView /> }],
+  },
+  {
+    path: '/empresa/solicitar-alianza',
     element: (
       <ErrorBoundary>
         <AuthLayout />

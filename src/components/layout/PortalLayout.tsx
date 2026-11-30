@@ -4,7 +4,9 @@ import { BrandLogo } from '@/components/ui/BrandLogo';
 import { NAV_ICONS } from '@/assets/prototypeAssets';
 import { ToastContainer } from '@/components/ui/Toast';
 import { LocalStorageAdapter } from '@/repositories/localStorageAdapter';
-import { bookingRepository } from '@/repositories';
+import { bookingRepository, companyRepository } from '@/repositories';
+import { adminTicketRepo } from '@/features/admin/services';
+import { useAuthStore } from '@/store/authStore';
 
 interface NavItem {
   id: string;
@@ -19,11 +21,11 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'agenda', label: 'Agenda', path: '/empresa/agenda', iconKey: 'cal' },
   { id: 'servicios', label: 'Servicios', path: '/empresa/servicios', iconKey: 'biz' },
   { id: 'personal', label: 'Personal', path: '/empresa/personal', iconKey: 'team' },
-  { id: 'ingresos', label: 'Pagos e ingresos', path: '/empresa/ingresos', iconKey: 'pay' },
+  { id: 'ingresos', label: 'Pagos', path: '/empresa/ingresos', iconKey: 'pay' },
   { id: 'metricas', label: 'Métricas', path: '/empresa/metricas', iconKey: 'chart' },
   { id: 'resenas', label: 'Reseñas', path: '/empresa/resenas', iconKey: 'star' },
-  { id: 'tickets', label: 'Tickets', path: '/empresa/tickets', iconKey: 'warn' },
-  { id: 'perfil', label: 'Perfil', path: '/empresa/perfil', iconKey: 'users' },
+  { id: 'soporte', label: 'Soporte', path: '/empresa/soporte', iconKey: 'warn' },
+  { id: 'perfil', label: 'Perfil', path: '/empresa/perfil', iconKey: 'user' },
 ];
 
 const ROUTE_META: Record<string, { title: string; crumb: string }> = {
@@ -82,15 +84,25 @@ export const PortalLayout: React.FC = () => {
   const navigate = useNavigate();
 
   const currentPath = location.pathname;
+  const { logout } = useAuthStore();
   const [pendingCount, setPendingCount] = useState(0);
+  const [openTicketsCount, setOpenTicketsCount] = useState(0);
   const [globalSearch, setGlobalSearch] = useState('');
 
-  // Badge dinámico: reservas confirmadas pendientes de asignación
+  // Badges dinámicos: reservas confirmadas sin asignar + tickets abiertos de la empresa
   useEffect(() => {
     bookingRepository
       .list({ status: 'CONFIRMADA' })
       .then((list) => setPendingCount(list.filter((b) => !b.assignedStaffId).length))
       .catch(() => setPendingCount(0));
+
+    companyRepository
+      .getProfile()
+      .then((profile) => adminTicketRepo.listByCompany(profile.commercialName || 'Hogar Claro (demo)'))
+      .then((list) =>
+        setOpenTicketsCount(list.filter((t) => t.status !== 'RESUELTO' && t.status !== 'CERRADO').length)
+      )
+      .catch(() => setOpenTicketsCount(0));
   }, [location.pathname, location.search]);
 
   const submitSearch = () => {
@@ -126,7 +138,8 @@ export const PortalLayout: React.FC = () => {
           {NAV_ITEMS.map((item) => {
             const isActive =
               currentPath === item.path ||
-              (item.id === 'reservas' && currentPath.includes('/empresa/reservas'));
+              (item.id === 'reservas' && currentPath.includes('/empresa/reservas')) ||
+              (item.id === 'soporte' && (currentPath === '/empresa/soporte' || currentPath === '/empresa/tickets'));
             const iconSvgPath = NAV_ICONS[item.iconKey] || '';
 
             return (
@@ -150,6 +163,9 @@ export const PortalLayout: React.FC = () => {
                 {item.id === 'reservas' && pendingCount > 0 && (
                   <span className="n" title="Reservas confirmadas sin personal asignado">{pendingCount}</span>
                 )}
+                {item.id === 'soporte' && openTicketsCount > 0 && (
+                  <span className="n" title="Tickets de soporte abiertos">{openTicketsCount}</span>
+                )}
               </div>
             );
           })}
@@ -163,6 +179,17 @@ export const PortalLayout: React.FC = () => {
             <div className="rl">Empresa certificada</div>
           </div>
         </div>
+
+        <button
+          type="button"
+          className="sb-logout"
+          onClick={() => {
+            logout();
+            navigate('/empresa/login');
+          }}
+        >
+          ⏻ Cerrar sesión
+        </button>
 
         {/* PIE DEL SIDEBAR */}
         <div className="sb-foot">
