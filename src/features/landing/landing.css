@@ -1,0 +1,332 @@
+/* Poppins · Landing comercial — Estilos acotados estrictamente a .pp-landing */
+
+.pp-landing {
+  --pp-bg: #0c0608;
+  --pp-bg-elev: #150b0e;
+  --pp-card: rgba(24, 13, 16, 0.86);
+  --pp-card-solid: #170c10;
+  --pp-border: rgba(255, 255, 255, 0.1);
+  --pp-border-strong: rgba(255, 255, 255, 0.18);
+  --pp-ink: #ffffff;
+  --pp-muted: #a69599;
+  --pp-sub: #7e6e72;
+  --pp-wine: #4f000b;
+  --pp-brand: #720026;
+  --pp-coral: #ce4257;
+  --pp-tang: #ff7f51;
+  --pp-peach: #ff9b54;
+  --pp-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  position: relative;
+  min-height: 100vh;
+  background-color: var(--pp-bg);
+  color: var(--pp-ink);
+  font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fondo con haz diagonal vino-carmesí */
+.pp-landing .pp-hero-bg {
+  position: relative;
+  background:
+    radial-gradient(ellipse 65% 55% at 50% 10%, rgba(114, 0, 38, 0.34), transparent 70%),
+    linear-gradient(
+      132deg,
+      rgba(12, 6, 8, 1) 0%,
+      rgba(12, 6, 8, 0.96) 28%,
+      rgba(114, 0, 38, 0.32) 48%,
+      rgba(206, 66, 87, 0.16) 53%,
+      rgba(12, 6, 8, 0.98) 70%,
+      rgba(12, 6, 8, 1) 100%
+    );
+}
+
+/* Barra de progreso superior */
+.pp-landing .pp-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  z-index: 60;
+  background: linear-gradient(90deg, var(--pp-brand), var(--pp-coral), var(--pp-peach));
+  transition: width 80ms linear;
+}
+
+/* Intro de pincelada */
+.pp-landing .pp-intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #0c0608;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  animation: pp-fade-in 260ms ease;
+}
+
+.pp-landing .pp-intro-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pp-landing .pp-intro-skip {
+  position: relative;
+  z-index: 2;
+  font-family: var(--pp-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pp-muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--pp-border);
+  border-radius: 999px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+/* Navbar flotante tipo píldora */
+.pp-landing .pp-nav-wrap {
+  position: fixed;
+  top: 16px;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+}
+
+.pp-landing .pp-nav {
+  width: 100%;
+  max-width: 1020px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 10px 8px 18px;
+  border-radius: 999px;
+  background: rgba(18, 9, 12, 0.82);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--pp-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.pp-landing .pp-nav-links {
+  display: none;
+  align-items: center;
+  gap: 22px;
+}
+
+@media (min-width: 900px) {
+  .pp-landing .pp-nav-links {
+    display: flex;
+  }
+}
+
+.pp-landing .pp-nav-link {
+  font-size: 12.5px;
+  color: var(--pp-muted);
+  text-decoration: none;
+  transition: color 180ms ease;
+}
+
+.pp-landing .pp-nav-link:hover,
+.pp-landing .pp-nav-link.pp-active {
+  color: #ffffff;
+}
+
+.pp-landing .pp-nav-actions {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (min-width: 900px) {
+  .pp-landing .pp-nav-actions {
+    display: flex;
+  }
+}
+
+.pp-landing .pp-btn-company {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #f3d9d3;
+  background: rgba(255, 155, 84, 0.1);
+  border: 1px solid rgba(255, 155, 84, 0.28);
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+.pp-landing .pp-btn-company:hover {
+  background: rgba(255, 155, 84, 0.18);
+  border-color: rgba(255, 155, 84, 0.5);
+}
+
+.pp-landing .pp-btn-company-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--pp-tang), var(--pp-peach));
+  color: #16090c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-landing .pp-btn-white {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #14090c;
+  background: #ffffff;
+  border: none;
+  cursor: pointer;
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.pp-landing .pp-btn-white:hover {
+  opacity: 0.94;
+  transform: translateY(-1px);
+}
+
+.pp-landing .pp-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--pp-border-strong);
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+.pp-landing .pp-btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.pp-landing .pp-eyebrow {
+  font-family: var(--pp-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #d6b6be;
+}
+
+.pp-landing .pp-mono-meta {
+  font-family: var(--pp-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pp-sub);
+}
+
+.pp-landing .pp-container {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.pp-landing .pp-section {
+  padding: 84px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.pp-landing .pp-card {
+  background: var(--pp-card);
+  border: 1px solid var(--pp-border);
+  border-radius: 22px;
+  padding: 24px;
+}
+
+.pp-landing .pp-example-tag {
+  font-family: var(--pp-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pp-muted);
+}
+
+/* Animaciones con prefijo pp- */
+@keyframes pp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pp-landing .pp-stagger-1 {
+  animation: pp-rise 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.pp-landing .pp-stagger-2 {
+  animation: pp-rise 600ms 90ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.pp-landing .pp-stagger-3 {
+  animation: pp-rise 650ms 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.pp-landing .pp-stagger-4 {
+  animation: pp-rise 700ms 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Toast interno de la landing para rutas aún no publicadas */
+.pp-landing .pp-notice-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 80;
+  background: #1f0e13;
+  color: #ffffff;
+  border: 1px solid rgba(255, 155, 84, 0.35);
+  border-radius: 999px;
+  padding: 10px 20px;
+  font-size: 12.5px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-landing .pp-stagger-1,
+  .pp-landing .pp-stagger-2,
+  .pp-landing .pp-stagger-3,
+  .pp-landing .pp-stagger-4,
+  .pp-landing .pp-intro-overlay {
+    animation: none !important;
+    transition: none !important;
+  }
+}

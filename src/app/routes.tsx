@@ -36,6 +36,9 @@ import { AdminReportsPage } from '@/features/admin/pages/AdminReportsPage';
 import { AdminConfigPage } from '@/features/admin/pages/AdminConfigPage';
 import { AdminFinancesPage } from '@/features/admin/pages/AdminFinancesPage';
 
+// Landing comercial pública ("/")
+import { LandingPage } from '@/features/landing';
+
 // Vistas públicas de cuenta (restablecer / recuperar contraseña)
 import { CuentaLayout } from '@/features/account/CuentaLayout';
 import { ResetPasswordView } from '@/features/account/ResetPasswordView';
@@ -44,7 +47,11 @@ import { RecoverPasswordView } from '@/features/account/RecoverPasswordView';
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <Navigate to="/empresa/dashboard" replace />,
+    element: (
+      <ErrorBoundary>
+        <LandingPage />
+      </ErrorBoundary>
+    ),
   },
   {
     // Rutas públicas de restablecimiento y recuperación de contraseña (ORDEN-ALAN-WEB-1, D-1)
