@@ -117,7 +117,7 @@ export type TicketPriority = 'BAJA' | 'MEDIA' | 'ALTA';
 
 export interface TicketMessage {
   id: string;
-  senderRole: 'CLIENTE' | 'SOPORTE' | 'SUPERVISOR' | 'SISTEMA';
+  senderRole: 'CLIENTE' | 'EMPRESA' | 'SOPORTE' | 'SUPERVISOR' | 'SISTEMA';
   senderName: string;
   body: string;
   timestamp: string;

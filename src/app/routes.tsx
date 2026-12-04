@@ -5,8 +5,9 @@ import { AuthLayout } from '@/components/layout/AuthLayout';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { NotFound } from '@/components/layout/NotFound';
 
-// Vistas funcionales Portal Empresa (W01 a W10) + Métricas
+// Vistas funcionales Portal Empresa (W01 a W10) + Métricas + Tickets + Registro
 import { LoginView } from '@/features/auth/LoginView';
+import { CompanyRegisterView } from '@/features/auth/CompanyRegisterView';
 import { DashboardView } from '@/features/dashboard/DashboardView';
 import { BookingsListView } from '@/features/bookings/BookingsListView';
 import { BookingDetailView } from '@/features/bookings/BookingDetailView';
@@ -17,6 +18,7 @@ import { FinancesView } from '@/features/finances/FinancesView';
 import { ReviewsView } from '@/features/reviews/ReviewsView';
 import { CompanyProfileView } from '@/features/company-profile/CompanyProfileView';
 import { MetricsView } from '@/features/metrics/MetricsView';
+import { CompanyTicketsView } from '@/features/tickets/CompanyTicketsView';
 
 // Vistas Backoffice Administrativo (A01 a A12)
 import { AdminLayout } from '@/features/admin/AdminLayout';
@@ -86,6 +88,16 @@ export const router = createBrowserRouter([
     children: [{ index: true, element: <LoginView /> }],
   },
   {
+    // Registro de nueva empresa
+    path: '/empresa/registro',
+    element: (
+      <ErrorBoundary>
+        <AuthLayout />
+      </ErrorBoundary>
+    ),
+    children: [{ index: true, element: <CompanyRegisterView /> }],
+  },
+  {
     // W02–W10: Rutas operativas del portal empresarial con Sidebar persistente
     path: '/empresa',
     element: (
@@ -106,6 +118,8 @@ export const router = createBrowserRouter([
       { path: 'finanzas', element: <FinancesView /> }, // W08 alias
       { path: 'metricas', element: <MetricsView /> }, // Métricas complementarias
       { path: 'resenas', element: <ReviewsView /> }, // W09
+      { path: 'tickets', element: <CompanyTicketsView /> }, // Bandeja de tickets empresa
+      { path: 'soporte', element: <CompanyTicketsView /> }, // Alias tickets empresa
       { path: 'perfil', element: <CompanyProfileView /> }, // W10
       { path: '*', element: <NotFound /> },
     ],

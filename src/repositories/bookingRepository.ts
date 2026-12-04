@@ -123,6 +123,9 @@ export class BookingRepository implements IBookingRepository {
     const updated: Booking = {
       ...current,
       status: newStatus,
+      // RN-06: Al cancelar una reserva se libera la asignación de personal
+      assignedStaffId: newStatus === 'CANCELADA' ? null : current.assignedStaffId,
+      assignedStaffName: newStatus === 'CANCELADA' ? null : current.assignedStaffName,
       events: [newEvent, ...current.events],
     };
 
