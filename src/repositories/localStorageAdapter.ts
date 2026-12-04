@@ -7,6 +7,7 @@
   initialServicesList,
   initialStaffList,
   initialBlockedSlots,
+  initialCompanyTickets,
 } from '@/mocks/seeds';
 
 const STORAGE_KEYS = {
@@ -18,6 +19,7 @@ const STORAGE_KEYS = {
   REVIEWS: 'poppins_demo_reviews',
   SCHEDULE: 'poppins_demo_schedule',
   AVAILABILITY: 'poppins_demo_availability',
+  TICKETS: 'poppins_demo_company_tickets',
 } as const;
 
 export class LocalStorageAdapter {
@@ -52,6 +54,7 @@ export class LocalStorageAdapter {
     localStorage.setItem(STORAGE_KEYS.REVIEWS, JSON.stringify(initialReviewsList));
     localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(initialScheduleSlots));
     localStorage.setItem(STORAGE_KEYS.AVAILABILITY, JSON.stringify(initialBlockedSlots));
+    localStorage.setItem(STORAGE_KEYS.TICKETS, JSON.stringify(initialCompanyTickets));
   }
 }
 

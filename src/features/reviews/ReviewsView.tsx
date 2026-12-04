@@ -53,7 +53,7 @@ export const ReviewsView: React.FC = () => {
       reviews.filter((r) => {
         if (!r.verified) return false;
         const booking = bookings.find((b) => b.id === r.bookingId);
-        return !booking || booking.status === 'COMPLETADA';
+        return !booking || booking.status === 'completada';
       }),
     [reviews, bookings]
   );

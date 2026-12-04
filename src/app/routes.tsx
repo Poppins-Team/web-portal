@@ -34,6 +34,7 @@ import { AdminReviewsPage } from '@/features/admin/pages/AdminReviewsPage';
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
 import { AdminReportsPage } from '@/features/admin/pages/AdminReportsPage';
 import { AdminConfigPage } from '@/features/admin/pages/AdminConfigPage';
+import { AdminFinancesPage } from '@/features/admin/pages/AdminFinancesPage';
 
 export const router = createBrowserRouter([
   {
@@ -66,7 +67,7 @@ export const router = createBrowserRouter([
       { path: 'empresas', element: <AdminCompaniesPage /> }, // A04
       { path: 'verificaciones', element: <AdminVerificationsPage /> }, // A05
       { path: 'reservas', element: <AdminBookingsPage /> }, // A06
-      { path: 'pagos', element: <Navigate to="/admin/reservas" replace /> },
+      { path: 'pagos', element: <AdminFinancesPage /> }, // Finanzas y pagos
       { path: 'servicios', element: <AdminCatalogPage /> }, // A07
       { path: 'soporte', element: <AdminSupportPage /> }, // A08
       { path: 'disputas', element: <Navigate to="/admin/soporte" replace /> },

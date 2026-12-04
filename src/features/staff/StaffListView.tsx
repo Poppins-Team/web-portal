@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { staffRepository } from '@/repositories';
-import { Staff } from '@/types';
+import { Staff, StaffVerificationStatus } from '@/types';
 import { useUIStore } from '@/store/uiStore';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { Drawer } from '@/components/ui/Drawer';
+import { STAFF_STATUS_BADGE, STAFF_STATUS_LABELS } from '@/utils/metrics';
+import { getErrorMessage } from '@/lib/api';
 
 const AVATAR_GRADIENTS = [
   'linear-gradient(135deg,var(--coral),var(--tang))',
@@ -17,15 +19,17 @@ export const StaffListView: React.FC = () => {
   const { addToast } = useUIStore();
   const [loading, setLoading] = useState(true);
   const [staffList, setStaffList] = useState<Staff[]>([]);
-  const [filterMode, setFilterMode] = useState<'todos' | 'verificados' | 'pendientes'>('todos');
+  const [filterMode, setFilterMode] = useState<'todos' | StaffVerificationStatus>('todos');
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Form states for new staff
+  // Formulario de alta de personal
   const [name, setName] = useState('');
   const [zone, setZone] = useState('Naco');
-  const [phone, setPhone] = useState('809-555-0150');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [status, setStatus] = useState<Staff['status']>('VERIFICADO');
+  const [password, setPassword] = useState('');
+  const [cedulaFile, setCedulaFile] = useState<File | null>(null);
+  const [antecedentesFile, setAntecedentesFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
 
   const fetchStaff = async () => {
@@ -33,6 +37,12 @@ export const StaffListView: React.FC = () => {
       setLoading(true);
       const data = await staffRepository.list();
       setStaffList(data);
+    } catch (err) {
+      addToast({
+        title: 'Error al cargar personal',
+        description: getErrorMessage(err),
+        type: 'error',
+      });
     } finally {
       setLoading(false);
     }
@@ -40,62 +50,89 @@ export const StaffListView: React.FC = () => {
 
   useEffect(() => {
     fetchStaff();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleOpenAdd = () => {
     setName('');
     setZone('Piantini');
-    setPhone('809-555-0150');
+    setPhone('');
     setEmail('');
-    setStatus('VERIFICADO');
+    setPassword('');
+    setCedulaFile(null);
+    setAntecedentesFile(null);
     setDrawerOpen(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || !email.trim()) return;
 
     setSaving(true);
     try {
       await staffRepository.create({
-        name,
+        name: name.trim(),
         zone,
-        status,
-        phone,
-        email: email || `${name.toLowerCase().replace(/\s+/g, '.')}@poppins.do`,
-        rating: status === 'VERIFICADO' ? 4.9 : 0,
+        status: 'pendiente',
+        phone: phone.trim(),
+        email: email.trim(),
+        rating: 0,
+        contrasena: password || undefined,
+        cedula: cedulaFile,
+        antecedentesPenales: antecedentesFile,
       });
       addToast({
         title: 'Personal registrado',
-        description: `Se ha añadido a ${name} al equipo operativo de la empresa.`,
+        description: `${name} fue registrado en estado Pendiente de verificación por Poppins.`,
         type: 'success',
       });
       setDrawerOpen(false);
       await fetchStaff();
+    } catch (err) {
+      addToast({
+        title: 'No se pudo registrar',
+        description: getErrorMessage(err),
+        type: 'error',
+      });
     } finally {
       setSaving(false);
     }
   };
 
-  const handleToggleVerification = async (staff: Staff) => {
-    const nextStatus = staff.status === 'VERIFICADO' ? 'PENDIENTE' : 'VERIFICADO';
-    await staffRepository.updateStatus(staff.id, nextStatus);
-    addToast({
-      title: 'Estado actualizado',
-      description: `El estado de ${staff.name} cambió a ${nextStatus}.`,
-      type: 'info',
-    });
-    await fetchStaff();
+  const handleToggleAccount = async (staff: Staff) => {
+    try {
+      if (staff.accountStatus === 'suspendida') {
+        await staffRepository.reactivate(staff.id);
+        addToast({
+          title: 'Cuenta reactivada',
+          description: `${staff.name} vuelve a estar activa.`,
+          type: 'success',
+        });
+      } else {
+        await staffRepository.suspend(staff.id);
+        addToast({
+          title: 'Cuenta suspendida',
+          description: `${staff.name} fue suspendida temporalmente.`,
+          type: 'info',
+        });
+      }
+      await fetchStaff();
+    } catch (err) {
+      addToast({
+        title: 'Error al actualizar cuenta',
+        description: getErrorMessage(err),
+        type: 'error',
+      });
+    }
   };
 
-  const filteredStaff = staffList.filter((s) => {
-    if (filterMode === 'verificados') return s.status === 'VERIFICADO';
-    if (filterMode === 'pendientes') return s.status === 'PENDIENTE' || s.status === 'SUSPENDIDO';
-    return true;
-  });
+  const filteredStaff = staffList.filter((s) =>
+    filterMode === 'todos' ? true : s.status === filterMode
+  );
 
-  const verifiedCount = staffList.filter((s) => s.status === 'VERIFICADO').length;
-  const pendingCount = staffList.filter((s) => s.status !== 'VERIFICADO').length;
+  const approvedCount = staffList.filter((s) => s.status === 'aprobada').length;
+  const pendingCount = staffList.filter((s) => s.status === 'pendiente').length;
+  const rejectedCount = staffList.filter((s) => s.status === 'rechazada').length;
 
   if (loading && staffList.length === 0) {
     return <LoadingSkeleton rows={6} />;
@@ -113,20 +150,28 @@ export const StaffListView: React.FC = () => {
           Todo el equipo · {staffList.length}
         </div>
         <div
-          className={`fchip ${filterMode === 'verificados' ? 'on' : ''}`}
-          onClick={() => setFilterMode('verificados')}
+          className={`fchip ${filterMode === 'aprobada' ? 'on' : ''}`}
+          onClick={() => setFilterMode('aprobada')}
           role="button"
           tabIndex={0}
         >
-          Verificadas · {verifiedCount}
+          Aprobadas · {approvedCount}
         </div>
         <div
-          className={`fchip ${filterMode === 'pendientes' ? 'on' : ''}`}
-          onClick={() => setFilterMode('pendientes')}
+          className={`fchip ${filterMode === 'pendiente' ? 'on' : ''}`}
+          onClick={() => setFilterMode('pendiente')}
           role="button"
           tabIndex={0}
         >
-          Pendientes / Susp. · {pendingCount}
+          Pendientes · {pendingCount}
+        </div>
+        <div
+          className={`fchip ${filterMode === 'rechazada' ? 'on' : ''}`}
+          onClick={() => setFilterMode('rechazada')}
+          role="button"
+          tabIndex={0}
+        >
+          Rechazadas · {rejectedCount}
         </div>
 
         <div style={{ marginLeft: 'auto' }}>
@@ -153,7 +198,7 @@ export const StaffListView: React.FC = () => {
             {filteredStaff.length === 0 ? (
               <tr>
                 <td colSpan={7} style={{ textAlign: 'center', padding: '32px' }} className="proto-muted">
-                  No se encontraron trabajadoras con el filtro seleccionado.
+                  No se encontró personal con el filtro seleccionado.
                 </td>
               </tr>
             ) : (
@@ -174,7 +219,14 @@ export const StaffListView: React.FC = () => {
                           {initials}
                         </div>
                         <div>
-                          <div className="nm">{member.name}</div>
+                          <div className="nm">
+                            {member.name}
+                            {member.accountStatus === 'suspendida' && (
+                              <span className="proto-badge b-gray" style={{ marginLeft: 6 }}>
+                                Suspendida
+                              </span>
+                            )}
+                          </div>
                           <div className="sub">{member.email}</div>
                         </div>
                       </div>
@@ -191,15 +243,9 @@ export const StaffListView: React.FC = () => {
                       )}
                     </td>
                     <td>
-                      {member.status === 'VERIFICADO' && (
-                        <span className="proto-badge b-ok">✔ Verificada</span>
-                      )}
-                      {member.status === 'PENDIENTE' && (
-                        <span className="proto-badge b-warn">⏳ En verificación</span>
-                      )}
-                      {member.status === 'SUSPENDIDO' && (
-                        <span className="proto-badge b-wine">Suspendida</span>
-                      )}
+                      <span className={`proto-badge ${STAFF_STATUS_BADGE[member.status]}`}>
+                        {STAFF_STATUS_LABELS[member.status]}
+                      </span>
                     </td>
                     <td>
                       <span className="proto-muted" style={{ fontSize: '11.5px' }}>
@@ -209,14 +255,9 @@ export const StaffListView: React.FC = () => {
                     <td>
                       <button
                         className="tbtn"
-                        onClick={() => handleToggleVerification(member)}
-                        title={
-                          member.status === 'VERIFICADO'
-                            ? 'Pausar o suspender habilitación'
-                            : 'Habilitar y verificar especialista'
-                        }
+                        onClick={() => handleToggleAccount(member)}
                       >
-                        {member.status === 'VERIFICADO' ? 'Pausar' : 'Verificar'}
+                        {member.accountStatus === 'suspendida' ? 'Reactivar' : 'Suspender'}
                       </button>
                     </td>
                   </tr>
@@ -227,12 +268,11 @@ export const StaffListView: React.FC = () => {
         </table>
       </div>
 
-      {/* Drawer para Registrar Personal */}
       <Drawer
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         title="Registrar personal de limpieza"
-        description="El personal con estado VERIFICADO podrá ser asignado inmediatamente a reservas confirmadas."
+        description="El personal nuevo inicia en estado Pendiente hasta que Poppins apruebe su cédula y antecedentes penales."
         footer={
           <>
             <button className="tbtn" onClick={() => setDrawerOpen(false)}>
@@ -268,11 +308,14 @@ export const StaffListView: React.FC = () => {
 
           <div>
             <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-              Zona de cobertura
+              Correo electrónico
             </label>
-            <select
-              value={zone}
-              onChange={(e) => setZone(e.target.value)}
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="carmen@cleanpro.do"
+              required
               style={{
                 width: '100%',
                 padding: '9px 12px',
@@ -281,14 +324,27 @@ export const StaffListView: React.FC = () => {
                 font: 'inherit',
                 fontSize: '12.5px',
               }}
-            >
-              <option value="Naco">Naco</option>
-              <option value="Piantini">Piantini</option>
-              <option value="Bella Vista">Bella Vista</option>
-              <option value="Gazcue">Gazcue</option>
-              <option value="SDE">Santo Domingo Este (SDE)</option>
-              <option value="Los Cacicazgos">Los Cacicazgos</option>
-            </select>
+            />
+          </div>
+
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+              Contraseña inicial (app móvil)
+            </label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Mínimo 8 caracteres"
+              style={{
+                width: '100%',
+                padding: '9px 12px',
+                borderRadius: '10px',
+                border: '1px solid var(--line)',
+                font: 'inherit',
+                fontSize: '12.5px',
+              }}
+            />
           </div>
 
           <div>
@@ -314,31 +370,11 @@ export const StaffListView: React.FC = () => {
 
           <div>
             <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-              Correo electrónico (opcional)
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="nombre@poppins.do"
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: '10px',
-                border: '1px solid var(--line)',
-                font: 'inherit',
-                fontSize: '12.5px',
-              }}
-            />
-          </div>
-
-          <div>
-            <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-              Estado inicial de verificación
+              Zona habitual
             </label>
             <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value as Staff['status'])}
+              value={zone}
+              onChange={(e) => setZone(e.target.value)}
               style={{
                 width: '100%',
                 padding: '9px 12px',
@@ -348,10 +384,37 @@ export const StaffListView: React.FC = () => {
                 fontSize: '12.5px',
               }}
             >
-              <option value="VERIFICADO">VERIFICADO (Habilitado para asignar)</option>
-              <option value="PENDIENTE">PENDIENTE (En revisión)</option>
-              <option value="SUSPENDIDO">SUSPENDIDO</option>
+              <option value="Naco">Naco</option>
+              <option value="Piantini">Piantini</option>
+              <option value="Bella Vista">Bella Vista</option>
+              <option value="Gazcue">Gazcue</option>
+              <option value="Santo Domingo Este">Santo Domingo Este</option>
+              <option value="Los Cacicazgos">Los Cacicazgos</option>
             </select>
+          </div>
+
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+              Cédula de identidad (PDF o imagen)
+            </label>
+            <input
+              type="file"
+              accept=".pdf,image/*"
+              onChange={(e) => setCedulaFile(e.target.files?.[0] ?? null)}
+              style={{ fontSize: '12px' }}
+            />
+          </div>
+
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+              Antecedentes penales (PDF o imagen)
+            </label>
+            <input
+              type="file"
+              accept=".pdf,image/*"
+              onChange={(e) => setAntecedentesFile(e.target.files?.[0] ?? null)}
+              style={{ fontSize: '12px' }}
+            />
           </div>
 
           <div
@@ -364,7 +427,8 @@ export const StaffListView: React.FC = () => {
               color: 'var(--warn)',
             }}
           >
-            🛡️ <strong>Regla RN-04:</strong> Solo el personal verificado podrá atender reservas confirmadas en la plataforma.
+            🛡️ Solo el personal con verificación <strong>Aprobada</strong> podrá ser asignado a
+            reservas confirmadas.
           </div>
         </form>
       </Drawer>

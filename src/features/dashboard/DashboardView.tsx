@@ -47,14 +47,14 @@ export const DashboardView: React.FC = () => {
   }, []);
 
   const data = useMemo(() => {
-    const active = bookings.filter((b) => b.status !== 'CANCELADA');
+    const active = bookings.filter((b) => b.status !== 'cancelada');
     const today = active
       .filter((b) => b.date === DEMO_TODAY)
       .sort((a, b) => parseHour(a.time) - parseHour(b.time));
     const txs = buildTransactions(bookings);
     const monthPrefix = DEMO_TODAY.slice(0, 7);
     const monthIncome = summarizeTransactions(txs.filter((t) => t.date.startsWith(monthPrefix)));
-    const unassigned = active.filter((b) => b.status === 'CONFIRMADA' && !b.assignedStaffId);
+    const unassigned = active.filter((b) => b.status === 'confirmada' && !b.assignedStaffId);
 
     // Ingresos de los últimos 7 días (incluye hoy)
     const ref = parseLocalDate(DEMO_TODAY);
@@ -84,11 +84,11 @@ export const DashboardView: React.FC = () => {
   if (error) return <ErrorState message={error} onRetry={loadData} />;
 
   const statusRows: { key: keyof typeof STATUS_LABELS; color: string }[] = [
-    { key: 'CONFIRMADA', color: 'var(--wine)' },
-    { key: 'EN_CAMINO', color: 'var(--tang)' },
-    { key: 'EN_EJECUCION', color: 'var(--coral)' },
-    { key: 'COMPLETADA', color: 'var(--ok)' },
-    { key: 'CANCELADA', color: 'var(--sub)' },
+    { key: 'confirmada', color: 'var(--wine)' },
+    { key: 'en_camino', color: 'var(--tang)' },
+    { key: 'en_ejecucion', color: 'var(--coral)' },
+    { key: 'completada', color: 'var(--ok)' },
+    { key: 'cancelada', color: 'var(--sub)' },
   ];
   const totalStatus = Math.max(1, bookings.length);
 

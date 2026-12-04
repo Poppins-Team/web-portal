@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation, useNavigate, Outlet } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { NAV_ICONS } from '@/assets/prototypeAssets';
 import { ToastContainer } from '@/components/ui/Toast';
 import { LocalStorageAdapter } from '@/repositories/localStorageAdapter';
 import { bookingRepository } from '@/repositories';
+import { useAuthStore } from '@/store/authStore';
+import { isMockMode } from '@/lib/env';
 
 interface NavItem {
   id: string;
@@ -53,7 +55,7 @@ const ROUTE_META: Record<string, { title: string; crumb: string }> = {
   },
   '/empresa/ingresos': {
     title: 'Pagos e ingresos',
-    crumb: 'Empresa · Facturación bruta, comisiones y liquidación',
+    crumb: 'Empresa · Facturación, ITBIS, comisiones y liquidación',
   },
   '/empresa/metricas': {
     title: 'Métricas del negocio',
@@ -65,11 +67,11 @@ const ROUTE_META: Record<string, { title: string; crumb: string }> = {
   },
   '/empresa/tickets': {
     title: 'Bandeja de tickets',
-    crumb: 'Empresa · Incidencias y respuestas de tus propias reservas',
+    crumb: 'Empresa · Soporte e incidencias de tus reservas',
   },
   '/empresa/soporte': {
     title: 'Bandeja de tickets',
-    crumb: 'Empresa · Incidencias y respuestas de tus propias reservas',
+    crumb: 'Empresa · Soporte e incidencias de tus reservas',
   },
   '/empresa/perfil': {
     title: 'Perfil de empresa',
@@ -80,25 +82,51 @@ const ROUTE_META: Record<string, { title: string; crumb: string }> = {
 export const PortalLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { initialized, isAuthenticated, user, hydrate, logout } = useAuthStore();
 
   const currentPath = location.pathname;
   const [pendingCount, setPendingCount] = useState(0);
   const [globalSearch, setGlobalSearch] = useState('');
 
+  useEffect(() => {
+    hydrate();
+  }, [hydrate]);
+
   // Badge dinámico: reservas confirmadas pendientes de asignación
   useEffect(() => {
+    if (!isAuthenticated) return;
     bookingRepository
-      .list({ status: 'CONFIRMADA' })
+      .list({ status: 'confirmada' })
       .then((list) => setPendingCount(list.filter((b) => !b.assignedStaffId).length))
       .catch(() => setPendingCount(0));
-  }, [location.pathname, location.search]);
+  }, [isAuthenticated, location.pathname, location.search]);
+
+  if (!initialized) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] text-sm text-[#4F000B]">
+        Verificando sesión…
+      </div>
+    );
+  }
+
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/empresa/login" replace state={{ from: location.pathname }} />;
+  }
+
+  const companyName = user.empresa?.nombreComercial || user.name || 'Empresa';
+  const companyEstado = user.empresa?.estado ?? 'certificada';
+  const companyEstadoLabel =
+    companyEstado === 'certificada'
+      ? 'Empresa certificada'
+      : companyEstado === 'pendiente'
+        ? 'Pendiente de certificación'
+        : 'Empresa suspendida';
 
   const submitSearch = () => {
     const q = globalSearch.trim();
     navigate(q ? `/empresa/reservas?q=${encodeURIComponent(q)}` : '/empresa/reservas');
   };
 
-  // Si estamos en un detalle de reserva (ej: /empresa/reservas/POP-125)
   let activeMeta = ROUTE_META[currentPath];
   if (!activeMeta && currentPath.includes('/empresa/reservas/')) {
     activeMeta = {
@@ -114,7 +142,6 @@ export const PortalLayout: React.FC = () => {
 
   return (
     <div className="app-layout">
-      {/* SIDEBAR PERSISTENTE DE LA APLICACIÓN */}
       <aside className="app-sidebar" aria-label="Navegación principal">
         <div className="sb-brand">
           <BrandLogo variant="dark" size="md" />
@@ -148,32 +175,49 @@ export const PortalLayout: React.FC = () => {
                 </svg>
                 <span>{item.label}</span>
                 {item.id === 'reservas' && pendingCount > 0 && (
-                  <span className="n" title="Reservas confirmadas sin personal asignado">{pendingCount}</span>
+                  <span className="n" title="Reservas confirmadas sin personal asignado">
+                    {pendingCount}
+                  </span>
                 )}
               </div>
             );
           })}
         </nav>
 
-        {/* USUARIO AUTENTICADO */}
         <div className="sb-user">
-          <div className="av">C</div>
-          <div>
-            <div className="nm">CleanPro RD</div>
-            <div className="rl">Empresa certificada</div>
+          <div className="av">{companyName.charAt(0).toUpperCase()}</div>
+          <div style={{ minWidth: 0 }}>
+            <div className="nm truncate">{companyName}</div>
+            <div className="rl truncate">{companyEstadoLabel}</div>
           </div>
         </div>
 
-        {/* PIE DEL SIDEBAR */}
+        <button
+          type="button"
+          className="tbtn"
+          onClick={async () => {
+            await logout();
+            navigate('/empresa/login', { replace: true });
+          }}
+          style={{
+            margin: '8px 14px 4px',
+            justifyContent: 'center',
+            background: 'rgba(255,255,255,0.08)',
+            color: '#fff',
+            borderColor: 'rgba(255,255,255,0.18)',
+          }}
+        >
+          Cerrar sesión
+        </button>
+
         <div className="sb-foot">
-          Poppins · Higiene Asistida<br />
-          ITSOLUCLICK - Santo Domingo
+          Poppins · Higiene Asistida
+          <br />
+          ITSOLUCLICK · Santo Domingo
         </div>
       </aside>
 
-      {/* ÁREA DE TRABAJO PRINCIPAL */}
       <div className="app-main">
-        {/* BARRA SUPERIOR (HEADER / APPBAR) */}
         <header className="appbar">
           <div>
             <h1 className="ttl">{activeMeta.title}</h1>
@@ -191,54 +235,75 @@ export const PortalLayout: React.FC = () => {
             />
           </div>
 
-          <button
-            className="tbtn"
-            onClick={() => navigate('/admin/login')}
-            title="Abrir el backoffice administrativo demo (A01–A12)"
-            style={{ fontSize: '11.5px', padding: '6px 12px' }}
-          >
-            🛡️ Backoffice
-          </button>
-
-          {/* Botón para restablecer escenario demo según Etapa 03 / Etapa 04 */}
-          <button
-            className="tbtn"
-            onClick={() => {
-              if (window.confirm('¿Deseas restablecer todos los datos locales al escenario inicial de demostración?')) {
-                LocalStorageAdapter.resetAll();
-                window.location.reload();
-              }
-            }}
-            title="Restaurar datos y reservas al estado inicial del prototipo"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '11.5px',
-              padding: '6px 12px',
-            }}
-          >
-            <span>🔄</span> Restablecer demo
-          </button>
+          {isMockMode() && (
+            <button
+              className="tbtn"
+              onClick={() => {
+                if (window.confirm('¿Deseas restablecer los datos locales de prueba?')) {
+                  LocalStorageAdapter.resetAll();
+                  window.location.reload();
+                }
+              }}
+              title="Restaurar datos locales de prueba"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '11.5px',
+                padding: '6px 12px',
+              }}
+            >
+              <span>🔄</span> Restablecer pruebas
+            </button>
+          )}
 
           <div
             className="iconbtn"
             title={`${pendingCount} reserva(s) confirmadas sin asignar`}
             role="button"
             tabIndex={0}
-            onClick={() => navigate('/empresa/reservas?status=CONFIRMADA')}
+            onClick={() => navigate('/empresa/reservas?status=confirmada')}
           >
             🔔{pendingCount > 0 && <span className="dot"></span>}
           </div>
         </header>
 
-        {/* CONTENIDO INTERNO FUNCIONAL */}
         <main className="content">
+          {companyEstado === 'pendiente' && (
+            <div
+              className="card"
+              style={{
+                marginBottom: 14,
+                background: '#fff8ec',
+                borderColor: '#f3d29b',
+                color: '#7a4b00',
+                fontSize: '12.5px',
+              }}
+            >
+              <strong>Empresa pendiente de certificación:</strong> Tu solicitud está en revisión por
+              el equipo de Poppins. Mientras tanto solo puedes consultar tu perfil y subir documentos
+              de verificación.
+            </div>
+          )}
+          {companyEstado === 'suspendida' && (
+            <div
+              className="card"
+              style={{
+                marginBottom: 14,
+                background: '#fff0f2',
+                borderColor: '#f2b8c2',
+                color: '#720026',
+                fontSize: '12.5px',
+              }}
+            >
+              <strong>Empresa suspendida:</strong> Tu panel se encuentra en modo solo lectura.
+              Contacta a soporte para más información.
+            </div>
+          )}
           <Outlet />
         </main>
       </div>
 
-      {/* NOTIFICACIONES GLOBALES */}
       <ToastContainer />
     </div>
   );

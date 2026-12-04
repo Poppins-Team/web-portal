@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   adminAuditRepo,
+  adminBookingRepo,
   adminCatalogRepo,
   adminCompanyRepo,
+  adminConfigRepo,
+  adminFinanceRepo,
   adminReviewRepo,
   adminStorage,
   adminTicketRepo,
@@ -10,131 +13,155 @@ import {
   adminVerificationRepo,
 } from '@/features/admin/services';
 import { canAccessAdminRoute } from '@/features/admin/permissions';
-import { ADMIN_DEMO_PROFILES } from '@/features/admin/mocks';
+import { ADMIN_TEST_PROFILES } from '@/features/admin/mocks';
 
-const soporte = ADMIN_DEMO_PROFILES.find((p) => p.role === 'SOPORTE')!;
-const supervisor = ADMIN_DEMO_PROFILES.find((p) => p.role === 'SUPERVISOR')!;
-const superadmin = ADMIN_DEMO_PROFILES.find((p) => p.role === 'SUPERADMIN')!;
+const superadmin = ADMIN_TEST_PROFILES.find((p) => p.role === 'superadmin')!;
+const operaciones = ADMIN_TEST_PROFILES.find((p) => p.role === 'operaciones')!;
+const soporte = ADMIN_TEST_PROFILES.find((p) => p.role === 'soporte')!;
+const finanzas = ADMIN_TEST_PROFILES.find((p) => p.role === 'finanzas')!;
 
-describe('Backoffice Administrativo (A01–A12) · Matriz de aceptación T01–T10', () => {
+describe('Backoffice Administrativo (A01–A12 + Finanzas) · Contrato OpenAPI', () => {
   beforeEach(() => {
     adminStorage.resetDemo();
   });
 
-  it('T01: SOPORTE no tiene acceso a /admin/empresas y no puede certificar', async () => {
-    expect(canAccessAdminRoute('SOPORTE', '/admin/empresas')).toBe(false);
-    await expect(
-      adminCompanyRepo.transitionCertification(soporte, 'EMP-02', 'CERTIFICADA', 'Intento sin permiso')
-    ).rejects.toThrow(/Acceso denegado/);
+  it('RBAC: Niveles oficiales (superadmin, operaciones, soporte, finanzas) controlan acceso a rutas', () => {
+    expect(canAccessAdminRoute('soporte', '/admin/soporte')).toBe(true);
+    expect(canAccessAdminRoute('soporte', '/admin/empresas')).toBe(false);
+    expect(canAccessAdminRoute('soporte', '/admin/pagos')).toBe(false);
+    expect(canAccessAdminRoute('soporte', '/admin/auditoria')).toBe(false);
+
+    expect(canAccessAdminRoute('operaciones', '/admin/empresas')).toBe(true);
+    expect(canAccessAdminRoute('operaciones', '/admin/pagos')).toBe(false);
+    expect(canAccessAdminRoute('operaciones', '/admin/auditoria')).toBe(false);
+    expect(canAccessAdminRoute('operaciones', '/admin/configuracion')).toBe(false);
+
+    expect(canAccessAdminRoute('finanzas', '/admin/pagos')).toBe(true);
+    expect(canAccessAdminRoute('finanzas', '/admin/empresas')).toBe(true);
+    expect(canAccessAdminRoute('finanzas', '/admin/reportes')).toBe(true);
+    expect(canAccessAdminRoute('finanzas', '/admin/auditoria')).toBe(false);
+    expect(canAccessAdminRoute('finanzas', '/admin/configuracion')).toBe(false);
+
+    expect(canAccessAdminRoute('superadmin', '/admin/auditoria')).toBe(true);
+    expect(canAccessAdminRoute('superadmin', '/admin/configuracion')).toBe(true);
+    expect(canAccessAdminRoute('superadmin', '/admin/pagos')).toBe(true);
   });
 
-  it('T02: SUPERVISOR certifica empresa EN_REVISION con motivo y registra evento en auditoría', async () => {
-    const updated = await adminCompanyRepo.transitionCertification(
-      supervisor,
-      'EMP-02',
-      'CERTIFICADA',
-      'Expediente completo validado en demo.'
-    );
-    expect(updated.status).toBe('CERTIFICADA');
+  it('A04 Empresas: certifica pendiente → certificada y al rechazar permanece pendiente', async () => {
+    await expect(adminCompanyRepo.certify(soporte, 'EMP-02')).rejects.toThrow(/Acceso denegado/);
 
-    const audit = await adminAuditRepo.list(supervisor);
-    expect(audit[0].action).toBe('CERTIFICAR_EMPRESA');
-    expect(audit[0].entityId).toBe('EMP-02');
-    expect(audit[0].before).toBe('EN_REVISION');
-    expect(audit[0].after).toBe('CERTIFICADA');
+    const rejected = await adminCompanyRepo.reject(operaciones, 'EMP-02', 'Falta póliza vigente');
+    expect(rejected.status).toBe('pendiente');
+
+    const certified = await adminCompanyRepo.certify(operaciones, 'EMP-02', 'Expediente completo');
+    expect(certified.status).toBe('certificada');
   });
 
-  it('T03: SUPERVISOR no puede rechazar verificación de personal sin observación', async () => {
+  it('A05 Verificaciones: exige observación al rechazar y usa estados en minúscula', async () => {
     await expect(
-      adminVerificationRepo.resolve(supervisor, 'ID-049', 'RECHAZADA', '   ')
+      adminVerificationRepo.resolve(operaciones, 'ID-049', 'rechazada', '   ')
     ).rejects.toThrow(/observación/);
+
+    const approved = await adminVerificationRepo.resolve(operaciones, 'ID-049', 'aprobada', 'OK');
+    expect(approved.status).toBe('aprobada');
   });
 
-  it('T05: Empresa suspendida no figura como elegible en el catálogo', async () => {
-    const catalog = await adminCatalogRepo.list();
-    const suspendedOffer = catalog.find((o) => o.companyId === 'EMP-05');
-    expect(suspendedOffer).toBeDefined();
-    expect(suspendedOffer?.companyStatus).toBe('SUSPENDIDA');
-    expect(suspendedOffer?.eligible).toBe(false);
-  });
-
-  it('T07: SUPERVISOR oculta reseña REPORTADA, conserva comentario y registra auditoría', async () => {
-    const hidden = await adminReviewRepo.moderate(
-      supervisor,
-      'REV-A02',
-      'OCULTA',
-      'Comentario en revisión por reporte.'
-    );
-    expect(hidden.status).toBe('OCULTA');
-    expect(hidden.comment.length).toBeGreaterThan(0);
-
-    const audit = await adminAuditRepo.list(supervisor);
-    expect(audit[0].action).toBe('OCULTAR_RESENA');
-    expect(audit[0].entityId).toBe('REV-A02');
-  });
-
-  it('T08 & T09: SOPORTE escala ticket, responde y registra solicitud de reembolso demo', async () => {
-    const replied = await adminTicketRepo.reply(soporte, 'TCK-025', 'Revisando solicitud de cancelación.');
-    expect(replied.status).toBe('EN_ATENCION');
-
-    const escalated = await adminTicketRepo.updateTicket(soporte, 'TCK-025', { status: 'ESCALADO' });
-    expect(escalated.status).toBe('ESCALADO');
-
-    const withRefund = await adminTicketRepo.registerRefundDemo(
-      soporte,
-      'TCK-025',
-      'Cancelación anticipada dentro de prueba demo'
-    );
-    expect(withRefund.refundDemo?.status).toBe('SIMULACION_PENDIENTE_POLITICA');
-  });
-
-  it('A03 & A12: Solo SUPERADMIN puede suspender usuarios y acceder a /admin/configuracion', async () => {
-    expect(canAccessAdminRoute('SOPORTE', '/admin/configuracion')).toBe(false);
-    expect(canAccessAdminRoute('SUPERVISOR', '/admin/configuracion')).toBe(false);
-    expect(canAccessAdminRoute('SUPERADMIN', '/admin/configuracion')).toBe(true);
-
+  it('A06 Reservas: cancelar por intervención requiere permiso operaciones/superadmin y motivo', async () => {
     await expect(
-      adminUserRepo.changeStatus(supervisor, 'USR-01', 'SUSPENDIDA', 'Motivo demo')
+      adminBookingRepo.cancelByIntervention(soporte, 'POP-125', 'Sin permiso')
     ).rejects.toThrow(/Acceso denegado/);
 
-    const suspended = await adminUserRepo.changeStatus(
-      superadmin,
-      'USR-01',
-      'SUSPENDIDA',
-      'Suspensión administrativa demo'
-    );
-    expect(suspended.status).toBe('SUSPENDIDA');
-  });
-
-  it('T10: Restablecer escenario restaura fixtures originales', async () => {
-    await adminCompanyRepo.transitionCertification(supervisor, 'EMP-02', 'CERTIFICADA', 'Demo');
-    adminStorage.resetDemo();
-    const companies = await adminCompanyRepo.list();
-    expect(companies.find((c) => c.id === 'EMP-02')?.status).toBe('EN_REVISION');
-  });
-
-  it('Empresa: puede ver y responder sus propios tickets y solicitar registro en PENDIENTE', async () => {
-    const companyTickets = await adminTicketRepo.listByCompany('Hogar Claro (demo)');
-    expect(companyTickets.length).toBeGreaterThan(0);
-
-    const replied = await adminTicketRepo.replyAsCompany(
-      'Hogar Claro (demo)',
-      'TCK-025',
-      'Confirmamos la cancelación anticipada desde la empresa.'
-    );
-    expect(replied.status).toBe('EN_ATENCION');
-    expect(replied.messages[replied.messages.length - 1].senderRole).toBe('EMPRESA');
-
     await expect(
-      adminTicketRepo.replyAsCompany('Otra Empresa', 'TCK-025', 'Intento ajeno')
-    ).rejects.toThrow(/otra empresa/);
+      adminBookingRepo.cancelByIntervention(operaciones, 'POP-125', '')
+    ).rejects.toThrow(/motivo/);
 
-    const reg = await adminCompanyRepo.registerApplication({
-      name: 'Limpieza Total RD',
-      rnc: '000-99999-1',
-      zone: 'Distrito Nacional',
-      email: 'hola@limpiezatotal.do',
+    await adminBookingRepo.cancelByIntervention(operaciones, 'POP-125', 'Fuerza mayor confirmada');
+    const audit = await adminAuditRepo.list(superadmin);
+    expect(audit[0].action).toBe('CANCELAR_RESERVA_INTERVENCION');
+  });
+
+  it('A07 Catálogo: operaciones puede crear/editar/eliminar categorías y servicios adicionales', async () => {
+    const cat = await adminCatalogRepo.createCategory(operaciones, {
+      codigo: 'postobra',
+      nombre: 'Post-obra',
+      descripcion: 'Limpieza tras remodelación',
+      activa: true,
     });
-    expect(reg.status).toBe('PENDIENTE');
+    expect(cat.codigo).toBe('postobra');
+
+    const addon = await adminCatalogRepo.createAddon(operaciones, {
+      nombre: 'Planchado',
+      descripcion: 'Planchado de ropa',
+      precioSugeridoRD: 300,
+      activo: true,
+    });
+    expect(addon.precioSugeridoRD).toBe(300);
+
+    await adminCatalogRepo.deleteCategory(operaciones, cat.id);
+    await adminCatalogRepo.deleteAddon(operaciones, addon.id);
+  });
+
+  it('A08 Soporte: estados oficiales (abierto/en_proceso/respondido/resuelto) y resolución con nota', async () => {
+    const assigned = await adminTicketRepo.assign(soporte, 'TCK-025');
+    expect(assigned.status).toBe('en_proceso');
+
+    const replied = await adminTicketRepo.reply(soporte, 'TCK-025', 'Estamos revisando tu caso.');
+    expect(replied.status).toBe('respondido');
+
+    const resolved = await adminTicketRepo.resolve(soporte, 'TCK-025', 'Caso resuelto');
+    expect(resolved.status).toBe('resuelto');
+  });
+
+  it('A09 Reseñas: modera entre visible y oculta según OpenAPI', async () => {
+    const hidden = await adminReviewRepo.moderate(soporte, 'REV-A02', 'oculta');
+    expect(hidden.status).toBe('oculta');
+  });
+
+  it('Finanzas: finanzas puede emitir reembolsos, liquidaciones, conciliación y comisión por empresa', async () => {
+    await expect(adminFinanceRepo.listPayments(operaciones)).rejects.toThrow(/Acceso denegado/);
+
+    const payments = await adminFinanceRepo.listPayments(finanzas);
+    expect(payments.length).toBeGreaterThan(0);
+
+    await adminFinanceRepo.refundPayment(finanzas, 'PAY-001', {
+      montoRD: 500,
+      motivo: 'Reembolso parcial por incidencia',
+    });
+
+    const rec = await adminFinanceRepo.getReconciliation(finanzas, '2026-11-12');
+    expect(rec.totalPagos).toBeGreaterThan(0);
+
+    const updatedComp = await adminCompanyRepo.updateCommission(finanzas, 'EMP-01', 12);
+    expect(updatedComp.commissionRate).toBe(12);
+  });
+
+  it('A03 Usuarios, A10 Auditoría y A12 Configuración: restringidos a superadmin', async () => {
+    await expect(adminAuditRepo.list(operaciones)).rejects.toThrow(/Acceso denegado/);
+    await expect(adminConfigRepo.get(finanzas)).rejects.toThrow(/Acceso denegado/);
+
+    const createdAdmin = await adminUserRepo.createAdmin(superadmin, {
+      nombres: 'Nuevo',
+      apellidos: 'Admin',
+      correo: 'nuevo@poppins.do',
+      contrasena: 'Password123!',
+      nivel: 'finanzas',
+    });
+    expect(createdAdmin.role).toBe('administrador');
+    expect(createdAdmin.adminLevel).toBe('finanzas');
+
+    const updatedAdmin = await adminUserRepo.changeAdminLevel(superadmin, createdAdmin.id, 'operaciones');
+    expect(updatedAdmin.adminLevel).toBe('operaciones');
+
+    await adminUserRepo.deleteAccount(superadmin, updatedAdmin);
+
+    const updatedConfig = await adminConfigRepo.update(superadmin, {
+      comisionPorDefecto: 15,
+      itbis: 18,
+      penalidadConfirmada: 15,
+      penalidadEnCamino: 30,
+      toleranciaPuntualidadMinutos: 20,
+      slaHoras: { alta: 4, media: 12, baja: 24 },
+    });
+    expect(updatedConfig.toleranciaPuntualidadMinutos).toBe(20);
   });
 });

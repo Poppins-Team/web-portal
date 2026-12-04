@@ -1,25 +1,41 @@
 import {
+  AccountRole,
   AccountStatus,
   AdminCompany,
+  AdminConfigParams,
+  AdminPayment,
   AdminReview,
+  AdminRole,
   AdminServiceOffer,
   AdminStoreSnapshot,
   AdminUser,
   AuditEvent,
+  CatalogAddon,
+  CatalogCategory,
   CertificationStatus,
   IdentityVerification,
+  PendingRefundItem,
+  ReconciliationSummary,
   ReviewModerationStatus,
   SupportTicket,
-  TicketPriority,
-  TicketStatus,
   UserAccount,
   VerificationStatus,
 } from './types';
 import { ADMIN_STORAGE_VERSION, initialAdminSnapshot } from './mocks';
 import { assertPermission } from './permissions';
 import { LocalStorageAdapter } from '@/repositories/localStorageAdapter';
+import { bookingRepository } from '@/repositories';
+import { Booking } from '@/types';
+import {
+  apiClient,
+  centavosToRD,
+  clampPageLimit,
+  rdToCentavos,
+  type PaginatedResponse,
+} from '@/lib/api';
+import { isMockMode } from '@/lib/env';
 
-const ADMIN_DATA_KEY = 'poppins_admin_demo_v1';
+const ADMIN_DATA_KEY = 'poppins_admin_demo_v2';
 
 function cloneSeed(): AdminStoreSnapshot {
   return JSON.parse(JSON.stringify(initialAdminSnapshot)) as AdminStoreSnapshot;
@@ -77,194 +93,499 @@ export const adminStorage = {
   },
 };
 
+/* ==========================================================================
+ * A04 · Empresas (/admin/empresas)
+ * ========================================================================== */
+interface ApiAdminEmpresa {
+  id: string;
+  nombreComercial?: string;
+  razonSocial?: string;
+  rnc?: string;
+  correoEmpresarial?: string;
+  estado?: CertificationStatus;
+  comisionPorcentaje?: number;
+  calificacionPromedio?: number;
+  serviciosCompletados?: number;
+  totalPersonal?: number;
+  zonas?: Array<{ zona: string }>;
+  creadoEn?: string;
+  observaciones?: string;
+}
+
+function mapApiCompany(c: ApiAdminEmpresa): AdminCompany {
+  return {
+    id: c.id,
+    name: c.nombreComercial || c.razonSocial || 'Empresa',
+    legalName: c.razonSocial,
+    rnc: c.rnc || '',
+    zone: c.zonas?.[0]?.zona || 'Santo Domingo',
+    email: c.correoEmpresarial || '',
+    staffCount: c.totalPersonal ?? 0,
+    completedJobs: c.serviciosCompletados ?? 0,
+    rating: c.calificacionPromedio ?? 0,
+    commissionRate: c.comisionPorcentaje ?? 15,
+    status: c.estado ?? 'pendiente',
+    submittedAt: (c.creadoEn || '').slice(0, 10),
+    lastReason: c.observaciones,
+  };
+}
+
 export const adminCompanyRepo = {
-  async list(): Promise<AdminCompany[]> {
-    return readSnapshot().companies;
+  async list(estado?: CertificationStatus): Promise<AdminCompany[]> {
+    if (!isMockMode()) {
+      const res = await apiClient.get<PaginatedResponse<ApiAdminEmpresa>>('/admin/empresas', {
+        query: { estado, pagina: 1, limite: clampPageLimit(50) },
+      });
+      return (res.elementos ?? []).map(mapApiCompany);
+    }
+    const list = readSnapshot().companies;
+    return estado ? list.filter((c) => c.status === estado) : list;
   },
 
-  async registerApplication(data: {
-    name: string;
-    rnc: string;
-    zone: string;
-    email: string;
-  }): Promise<AdminCompany> {
-    const snap = readSnapshot();
-    const created: AdminCompany = {
-      id: `EMP-${String(snap.companies.length + 1).padStart(2, '0')}`,
-      name: data.name.trim(),
-      rnc: data.rnc.trim(),
-      zone: data.zone,
-      email: data.email.trim(),
-      staffCount: 0,
-      completedJobs: 0,
-      rating: 0,
-      status: 'PENDIENTE',
-      submittedAt: new Date().toISOString().slice(0, 10),
-      lastReason: 'Solicitud de registro enviada desde el portal empresarial.',
-    };
-    snap.companies = [created, ...snap.companies];
-    writeSnapshot(snap);
-    return created;
-  },
-
-  async transitionCertification(
-    actor: AdminUser,
-    companyId: string,
-    nextStatus: CertificationStatus,
-    reason: string
-  ): Promise<AdminCompany> {
-    assertPermission(actor.role, 'companies:certify', 'modificar certificación de empresas');
-    const cleanReason = reason.trim();
-    if (!cleanReason) {
-      throw new Error('Debes indicar un motivo para registrar el cambio de certificación.');
+  async certify(actor: AdminUser, companyId: string, reason = 'Certificada'): Promise<AdminCompany> {
+    assertPermission(actor.role, 'companies:certify', 'certificar empresas');
+    if (!isMockMode()) {
+      const res = await apiClient.post<ApiAdminEmpresa>(
+        `/admin/empresas/${encodeURIComponent(companyId)}/certificar`,
+        {}
+      );
+      return mapApiCompany(res);
     }
     const snap = readSnapshot();
     const idx = snap.companies.findIndex((c) => c.id === companyId);
     if (idx === -1) throw new Error(`Empresa "${companyId}" no encontrada.`);
     const current = snap.companies[idx];
-
-    const allowed: Record<CertificationStatus, CertificationStatus[]> = {
-      PENDIENTE: ['EN_REVISION', 'RECHAZADA'],
-      EN_REVISION: ['CERTIFICADA', 'RECHAZADA'],
-      CERTIFICADA: ['SUSPENDIDA'],
-      RECHAZADA: ['EN_REVISION'],
-      SUSPENDIDA: ['CERTIFICADA'],
-    };
-    if (!allowed[current.status].includes(nextStatus)) {
-      throw new Error(
-        `Transición inválida: no se puede pasar de ${current.status} a ${nextStatus}.`
-      );
-    }
-
-    const updated: AdminCompany = {
-      ...current,
-      status: nextStatus,
-      lastReason: cleanReason,
-    };
+    const updated: AdminCompany = { ...current, status: 'certificada', lastReason: reason };
     snap.companies[idx] = updated;
-
-    const actionMap: Record<CertificationStatus, string> = {
-      PENDIENTE: 'REABRIR_SOLICITUD',
-      EN_REVISION: 'INICIAR_REVISION_EMPRESA',
-      CERTIFICADA: 'CERTIFICAR_EMPRESA',
-      RECHAZADA: 'RECHAZAR_EMPRESA',
-      SUSPENDIDA: 'SUSPENDER_EMPRESA',
-    };
-
     appendAudit(snap, actor, {
-      action: actionMap[nextStatus],
+      action: 'CERTIFICAR_EMPRESA',
       entityType: 'Empresa',
       entityId: updated.id,
       entityLabel: updated.name,
       before: current.status,
-      after: nextStatus,
-      reason: cleanReason,
+      after: 'certificada',
+      reason,
     });
+    writeSnapshot(snap);
+    return updated;
+  },
 
+  /** Al rechazar, la empresa permanece en estado `pendiente` (según OpenAPI). */
+  async reject(actor: AdminUser, companyId: string, observaciones: string): Promise<AdminCompany> {
+    assertPermission(actor.role, 'companies:certify', 'rechazar solicitudes de certificación');
+    const clean = observaciones.trim();
+    if (!clean) throw new Error('Debes indicar observaciones para rechazar la certificación.');
+    if (!isMockMode()) {
+      const res = await apiClient.post<ApiAdminEmpresa>(
+        `/admin/empresas/${encodeURIComponent(companyId)}/rechazar`,
+        { observaciones: clean }
+      );
+      return mapApiCompany(res);
+    }
+    const snap = readSnapshot();
+    const idx = snap.companies.findIndex((c) => c.id === companyId);
+    if (idx === -1) throw new Error(`Empresa "${companyId}" no encontrada.`);
+    const current = snap.companies[idx];
+    const updated: AdminCompany = { ...current, status: 'pendiente', lastReason: clean };
+    snap.companies[idx] = updated;
+    appendAudit(snap, actor, {
+      action: 'RECHAZAR_CERTIFICACION_EMPRESA',
+      entityType: 'Empresa',
+      entityId: updated.id,
+      entityLabel: updated.name,
+      before: current.status,
+      after: 'pendiente',
+      reason: clean,
+    });
+    writeSnapshot(snap);
+    return updated;
+  },
+
+  async suspend(actor: AdminUser, companyId: string, motivo: string): Promise<AdminCompany> {
+    assertPermission(actor.role, 'companies:certify', 'suspender empresas');
+    const clean = motivo.trim();
+    if (!clean) throw new Error('Debes indicar el motivo de suspensión.');
+    if (!isMockMode()) {
+      const res = await apiClient.post<ApiAdminEmpresa>(
+        `/admin/empresas/${encodeURIComponent(companyId)}/suspender`,
+        { motivo: clean }
+      );
+      return mapApiCompany(res);
+    }
+    const snap = readSnapshot();
+    const idx = snap.companies.findIndex((c) => c.id === companyId);
+    if (idx === -1) throw new Error(`Empresa "${companyId}" no encontrada.`);
+    const current = snap.companies[idx];
+    const updated: AdminCompany = { ...current, status: 'suspendida', lastReason: clean };
+    snap.companies[idx] = updated;
+    appendAudit(snap, actor, {
+      action: 'SUSPENDER_EMPRESA',
+      entityType: 'Empresa',
+      entityId: updated.id,
+      entityLabel: updated.name,
+      before: current.status,
+      after: 'suspendida',
+      reason: clean,
+    });
+    writeSnapshot(snap);
+    return updated;
+  },
+
+  async reactivate(actor: AdminUser, companyId: string, reason = 'Reactivada'): Promise<AdminCompany> {
+    assertPermission(actor.role, 'companies:certify', 'reactivar empresas');
+    if (!isMockMode()) {
+      const res = await apiClient.post<ApiAdminEmpresa>(
+        `/admin/empresas/${encodeURIComponent(companyId)}/reactivar`,
+        {}
+      );
+      return mapApiCompany(res);
+    }
+    const snap = readSnapshot();
+    const idx = snap.companies.findIndex((c) => c.id === companyId);
+    if (idx === -1) throw new Error(`Empresa "${companyId}" no encontrada.`);
+    const current = snap.companies[idx];
+    const updated: AdminCompany = { ...current, status: 'certificada', lastReason: reason };
+    snap.companies[idx] = updated;
+    appendAudit(snap, actor, {
+      action: 'REACTIVAR_EMPRESA',
+      entityType: 'Empresa',
+      entityId: updated.id,
+      entityLabel: updated.name,
+      before: current.status,
+      after: 'certificada',
+      reason,
+    });
+    writeSnapshot(snap);
+    return updated;
+  },
+
+  async updateCommission(
+    actor: AdminUser,
+    companyId: string,
+    comisionPorcentaje: number
+  ): Promise<AdminCompany> {
+    assertPermission(actor.role, 'companies:commission', 'ajustar comisión por empresa');
+    if (!isMockMode()) {
+      const res = await apiClient.patch<ApiAdminEmpresa>(
+        `/admin/empresas/${encodeURIComponent(companyId)}/comision`,
+        { comisionPorcentaje }
+      );
+      return mapApiCompany(res);
+    }
+    const snap = readSnapshot();
+    const idx = snap.companies.findIndex((c) => c.id === companyId);
+    if (idx === -1) throw new Error(`Empresa "${companyId}" no encontrada.`);
+    const current = snap.companies[idx];
+    const updated: AdminCompany = { ...current, commissionRate: comisionPorcentaje };
+    snap.companies[idx] = updated;
+    appendAudit(snap, actor, {
+      action: 'ACTUALIZAR_COMISION_EMPRESA',
+      entityType: 'Empresa',
+      entityId: updated.id,
+      entityLabel: updated.name,
+      before: String(current.commissionRate ?? 15),
+      after: String(comisionPorcentaje),
+      reason: `Comisión actualizada a ${comisionPorcentaje}%`,
+    });
     writeSnapshot(snap);
     return updated;
   },
 };
 
+/* ==========================================================================
+ * A03 · Usuarios y Administradores (/admin/cuentas, /admin/administradores)
+ * ========================================================================== */
+interface ApiAdminCuenta {
+  id: string;
+  rol: AccountRole;
+  nombres?: string;
+  apellidos?: string;
+  correo: string;
+  telefono?: string | null;
+  estado?: AccountStatus | null;
+  nivel?: AdminRole | null;
+  empresa?: { nombreComercial?: string } | null;
+  creadoEn?: string;
+}
+
+function mapApiAccount(a: ApiAdminCuenta): UserAccount {
+  return {
+    id: a.id,
+    name: `${a.nombres ?? ''} ${a.apellidos ?? ''}`.trim() || a.correo,
+    nombres: a.nombres,
+    apellidos: a.apellidos,
+    email: a.correo,
+    phone: a.telefono ?? undefined,
+    role: a.rol,
+    adminLevel: a.nivel ?? null,
+    companyName: a.empresa?.nombreComercial ?? null,
+    zone: 'Santo Domingo',
+    status: a.estado ?? null,
+    createdAt: (a.creadoEn || '').slice(0, 10),
+    events: [],
+  };
+}
+
 export const adminUserRepo = {
-  async list(): Promise<UserAccount[]> {
+  async list(filters?: { rol?: AccountRole; estado?: AccountStatus; q?: string }): Promise<UserAccount[]> {
+    if (!isMockMode()) {
+      const res = await apiClient.get<PaginatedResponse<ApiAdminCuenta>>('/admin/cuentas', {
+        query: {
+          rol: filters?.rol,
+          estado: filters?.estado,
+          q: filters?.q,
+          pagina: 1,
+          limite: clampPageLimit(50),
+        },
+      });
+      return (res.elementos ?? []).map(mapApiAccount);
+    }
     return readSnapshot().users;
+  },
+
+  async createAdmin(
+    actor: AdminUser,
+    payload: { nombres: string; apellidos: string; correo: string; contrasena: string; nivel: AdminRole }
+  ): Promise<UserAccount> {
+    assertPermission(actor.role, 'users:manage_admins', 'crear administradores');
+    if (!isMockMode()) {
+      const res = await apiClient.post<ApiAdminCuenta>('/admin/administradores', payload, {
+        idempotencyKey: true,
+      });
+      return mapApiAccount(res);
+    }
+    const snap = readSnapshot();
+    const created: UserAccount = {
+      id: `ADM-${Date.now().toString().slice(-4)}`,
+      name: `${payload.nombres} ${payload.apellidos}`.trim(),
+      nombres: payload.nombres,
+      apellidos: payload.apellidos,
+      email: payload.correo,
+      role: 'administrador',
+      adminLevel: payload.nivel,
+      zone: 'Santo Domingo',
+      status: null,
+      createdAt: new Date().toISOString().slice(0, 10),
+      events: [],
+    };
+    snap.users = [created, ...snap.users];
+    appendAudit(snap, actor, {
+      action: 'CREAR_ADMINISTRADOR',
+      entityType: 'Administrador',
+      entityId: created.id,
+      entityLabel: created.name,
+      after: payload.nivel,
+      reason: `Alta de administrador (${payload.nivel})`,
+    });
+    writeSnapshot(snap);
+    return created;
+  },
+
+  async changeAdminLevel(actor: AdminUser, adminId: string, nivel: AdminRole): Promise<UserAccount> {
+    assertPermission(actor.role, 'users:manage_admins', 'cambiar nivel de administrador');
+    if (!isMockMode()) {
+      const res = await apiClient.patch<ApiAdminCuenta>(
+        `/admin/administradores/${encodeURIComponent(adminId)}/nivel`,
+        { nivel }
+      );
+      return mapApiAccount(res);
+    }
+    const snap = readSnapshot();
+    const idx = snap.users.findIndex((u) => u.id === adminId);
+    if (idx === -1) throw new Error(`Administrador "${adminId}" no encontrado.`);
+    const current = snap.users[idx];
+    const updated: UserAccount = { ...current, adminLevel: nivel };
+    snap.users[idx] = updated;
+    appendAudit(snap, actor, {
+      action: 'CAMBIAR_NIVEL_ADMIN',
+      entityType: 'Administrador',
+      entityId: updated.id,
+      entityLabel: updated.name,
+      before: current.adminLevel ?? '',
+      after: nivel,
+      reason: `Cambio de nivel a ${nivel}`,
+    });
+    writeSnapshot(snap);
+    return updated;
+  },
+
+  async updateCredentials(
+    actor: AdminUser,
+    role: AccountRole,
+    userId: string,
+    payload: { correo?: string; contrasena?: string }
+  ): Promise<void> {
+    assertPermission(actor.role, 'users:manage', 'actualizar credenciales de cuentas');
+    if (role === 'administrador') {
+      assertPermission(actor.role, 'users:manage_admins', 'actualizar credenciales de administradores');
+    }
+    if (!isMockMode()) {
+      await apiClient.patch(
+        `/admin/cuentas/${encodeURIComponent(role)}/${encodeURIComponent(userId)}/credenciales`,
+        payload
+      );
+      return;
+    }
+    const snap = readSnapshot();
+    const idx = snap.users.findIndex((u) => u.id === userId);
+    if (idx !== -1 && payload.correo) {
+      snap.users[idx] = { ...snap.users[idx], email: payload.correo };
+      appendAudit(snap, actor, {
+        action: 'ACTUALIZAR_CREDENCIALES',
+        entityType: 'Cuenta',
+        entityId: userId,
+        entityLabel: snap.users[idx].name,
+        reason: 'Actualización de credenciales',
+      });
+      writeSnapshot(snap);
+    }
   },
 
   async changeStatus(
     actor: AdminUser,
-    userId: string,
-    nextStatus: AccountStatus,
+    user: UserAccount,
+    nextStatus: 'activa' | 'suspendida',
     reason: string
   ): Promise<UserAccount> {
-    assertPermission(actor.role, 'users:suspend', 'suspender o reactivar cuentas de usuario');
-    const cleanReason = reason.trim();
-    if (!cleanReason) {
-      throw new Error('El cambio de estado requiere un motivo obligatorio.');
+    assertPermission(actor.role, 'users:manage', 'suspender o reactivar cuentas');
+    if (user.role === 'administrador') {
+      assertPermission(actor.role, 'users:manage_admins', 'modificar cuentas de administrador');
     }
+    const cleanReason = reason.trim();
+    if (nextStatus === 'suspendida' && !cleanReason) {
+      throw new Error('Debes indicar un motivo para suspender la cuenta.');
+    }
+
+    if (!isMockMode()) {
+      const endpoint = nextStatus === 'suspendida' ? 'suspender' : 'reactivar';
+      const res = await apiClient.post<ApiAdminCuenta>(
+        `/admin/cuentas/${encodeURIComponent(user.role)}/${encodeURIComponent(user.id)}/${endpoint}`,
+        nextStatus === 'suspendida' ? { motivo: cleanReason } : {}
+      );
+      return mapApiAccount(res);
+    }
+
     const snap = readSnapshot();
-    const idx = snap.users.findIndex((u) => u.id === userId);
-    if (idx === -1) throw new Error(`Usuario "${userId}" no encontrado.`);
+    const idx = snap.users.findIndex((u) => u.id === user.id);
+    if (idx === -1) throw new Error(`Usuario "${user.id}" no encontrado.`);
     const current = snap.users[idx];
-    if (current.status === nextStatus) return current;
-
-    const action =
-      nextStatus === 'SUSPENDIDA'
-        ? 'SUSPENDER_USUARIO'
-        : nextStatus === 'ACTIVA'
-          ? 'REACTIVAR_USUARIO'
-          : 'DESACTIVAR_USUARIO';
-
-    const updated: UserAccount = {
-      ...current,
-      status: nextStatus,
-      events: [
-        {
-          id: `ue-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          actor: actor.name,
-          action,
-          reason: cleanReason,
-        },
-        ...current.events,
-      ],
-    };
+    const updated: UserAccount = { ...current, status: nextStatus };
     snap.users[idx] = updated;
-
     appendAudit(snap, actor, {
-      action,
-      entityType: 'Usuario',
+      action: nextStatus === 'suspendida' ? 'SUSPENDER_CUENTA' : 'REACTIVAR_CUENTA',
+      entityType: 'Cuenta',
       entityId: updated.id,
       entityLabel: updated.name,
-      before: current.status,
+      before: current.status ?? '',
       after: nextStatus,
-      reason: cleanReason,
+      reason: cleanReason || 'Reactivación administrativa',
     });
-
     writeSnapshot(snap);
     return updated;
   },
+
+  async deleteAccount(actor: AdminUser, user: UserAccount): Promise<void> {
+    assertPermission(actor.role, 'users:manage_admins', 'eliminar cuentas');
+    if (!isMockMode()) {
+      await apiClient.delete(
+        `/admin/cuentas/${encodeURIComponent(user.role)}/${encodeURIComponent(user.id)}`
+      );
+      return;
+    }
+    const snap = readSnapshot();
+    snap.users = snap.users.filter((u) => u.id !== user.id);
+    appendAudit(snap, actor, {
+      action: 'ELIMINAR_CUENTA',
+      entityType: 'Cuenta',
+      entityId: user.id,
+      entityLabel: user.name,
+      before: user.status ?? user.role,
+      after: 'eliminada',
+      reason: 'Eliminación administrativa de cuenta',
+    });
+    writeSnapshot(snap);
+  },
 };
+
+/* ==========================================================================
+ * A05 · Verificaciones de Personal (/admin/verificaciones)
+ * ========================================================================== */
+interface ApiAdminVerificacion {
+  id: string;
+  nombres?: string;
+  apellidos?: string;
+  nombre?: string;
+  empresa?: { id?: string; nombreComercial?: string } | null;
+  estadoVerificacion?: VerificationStatus;
+  creadoEn?: string;
+}
+
+function mapApiVerification(v: ApiAdminVerificacion): IdentityVerification {
+  return {
+    id: v.id,
+    staffName: v.nombre || `${v.nombres ?? ''} ${v.apellidos ?? ''}`.trim() || 'Personal',
+    companyId: v.empresa?.id || '',
+    companyName: v.empresa?.nombreComercial || 'Empresa',
+    zone: 'Santo Domingo',
+    documentType: 'Cédula + Antecedentes penales',
+    status: v.estadoVerificacion ?? 'pendiente',
+    submittedAt: (v.creadoEn || '').slice(0, 10),
+    decisions: [],
+  };
+}
 
 export const adminVerificationRepo = {
   async list(actor: AdminUser): Promise<IdentityVerification[]> {
-    assertPermission(actor.role, 'verifications:review', 'consultar expedientes de identidad');
+    assertPermission(actor.role, 'verifications:review', 'consultar verificaciones');
+    if (!isMockMode()) {
+      const res = await apiClient.get<PaginatedResponse<ApiAdminVerificacion>>('/admin/verificaciones', {
+        query: { pagina: 1, limite: clampPageLimit(50) },
+      });
+      return (res.elementos ?? []).map(mapApiVerification);
+    }
     return readSnapshot().verifications;
   },
 
-  async logRestrictedView(actor: AdminUser, verificationId: string): Promise<void> {
-    assertPermission(actor.role, 'verifications:review', 'consultar expedientes de identidad');
-    const snap = readSnapshot();
-    const item = snap.verifications.find((v) => v.id === verificationId);
-    if (!item) return;
-    appendAudit(snap, actor, {
-      action: 'CONSULTAR_EXPEDIENTE',
-      entityType: 'Personal',
-      entityId: item.id,
-      entityLabel: item.staffName,
-      reason: 'Consulta de expediente ficticio por revisor autorizado.',
-    });
-    writeSnapshot(snap);
+  async getDocumentUrl(actor: AdminUser, tipo: 'empresa' | 'personal', id: string): Promise<string> {
+    assertPermission(actor.role, 'verifications:review', 'consultar documentos');
+    if (!isMockMode()) {
+      const res = await apiClient.get<{ url: string }>(
+        `/admin/documentos/${encodeURIComponent(tipo)}/${encodeURIComponent(id)}/url`
+      );
+      return res.url;
+    }
+    return '#documento-demo';
   },
 
   async resolve(
     actor: AdminUser,
     verificationId: string,
-    decision: Exclude<VerificationStatus, 'PENDIENTE'>,
+    decision: Exclude<VerificationStatus, 'pendiente'>,
     observation: string
   ): Promise<IdentityVerification> {
     assertPermission(actor.role, 'verifications:review', 'aprobar o rechazar verificaciones');
     const cleanObs = observation.trim();
-    if (decision === 'RECHAZADA' && !cleanObs) {
-      throw new Error('Debes ingresar una observación del revisor para rechazar el expediente.');
+    if (decision === 'rechazada' && !cleanObs) {
+      throw new Error('Debes ingresar una observación para rechazar la verificación.');
+    }
+
+    if (!isMockMode()) {
+      const path =
+        decision === 'aprobada'
+          ? `/admin/verificaciones/personal/${encodeURIComponent(verificationId)}/aprobar`
+          : `/admin/verificaciones/personal/${encodeURIComponent(verificationId)}/rechazar`;
+      const res = await apiClient.post<ApiAdminVerificacion>(
+        path,
+        decision === 'rechazada' ? { motivo: cleanObs } : {}
+      );
+      return mapApiVerification(res);
     }
 
     const snap = readSnapshot();
     const idx = snap.verifications.findIndex((v) => v.id === verificationId);
     if (idx === -1) throw new Error(`Expediente "${verificationId}" no encontrado.`);
     const current = snap.verifications[idx];
-
-    const finalObs = cleanObs || 'Expediente aprobado en revisión demo.';
+    const finalObs = cleanObs || 'Expediente aprobado.';
     const updated: IdentityVerification = {
       ...current,
       status: decision,
@@ -280,9 +601,8 @@ export const adminVerificationRepo = {
       ],
     };
     snap.verifications[idx] = updated;
-
     appendAudit(snap, actor, {
-      action: decision === 'APROBADA' ? 'APROBAR_VERIFICACION' : 'RECHAZAR_VERIFICACION',
+      action: decision === 'aprobada' ? 'APROBAR_VERIFICACION' : 'RECHAZAR_VERIFICACION',
       entityType: 'Personal',
       entityId: updated.id,
       entityLabel: updated.staffName,
@@ -290,65 +610,286 @@ export const adminVerificationRepo = {
       after: decision,
       reason: finalObs,
     });
-
     writeSnapshot(snap);
     return updated;
   },
 };
 
+/* ==========================================================================
+ * A06 · Reservas (/admin/reservas)
+ * ========================================================================== */
+export const adminBookingRepo = {
+  async list(): Promise<Booking[]> {
+    if (!isMockMode()) {
+      const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>('/admin/reservas', {
+        query: { pagina: 1, limite: clampPageLimit(50) },
+      });
+      return (res.elementos ?? []).map((r) => ({
+        id: String(r.id ?? ''),
+        customerName: String(r.nombreHogar ?? 'Cliente'),
+        customerPhone: '',
+        address: String(r.direccion ?? ''),
+        zone: String(r.zona ?? ''),
+        serviceId: String(r.idCategoria ?? ''),
+        serviceName: String(r.nombreServicio ?? 'Servicio'),
+        date: String(r.fecha ?? '').slice(0, 10),
+        time: String(r.horaInicio ?? ''),
+        durationHours: 2,
+        subtotalAmount: centavosToRD(Number(r.subtotalCentavos ?? 0)),
+        itbisAmount: centavosToRD(Number(r.itbisCentavos ?? 0)),
+        totalAmount: centavosToRD(Number(r.totalCentavos ?? 0)),
+        commissionAmount: centavosToRD(Number(r.comisionCentavos ?? 0)),
+        netAmount: centavosToRD(Number(r.netoCentavos ?? 0)),
+        status: (r.estado as Booking['status']) ?? 'confirmada',
+        assignedStaffId: (r.idPersonal as string) ?? null,
+        assignedStaffName: (r.nombrePersonal as string) ?? null,
+        paymentApproved: true,
+        events: [],
+        createdAt: String(r.creadoEn ?? new Date().toISOString()),
+      }));
+    }
+    return bookingRepository.list();
+  },
+
+  /** Cancelar por intervención con reembolso del 100% (POST /admin/reservas/{id}/cancelar). */
+  async cancelByIntervention(actor: AdminUser, bookingId: string, motivo: string): Promise<void> {
+    assertPermission(actor.role, 'bookings:cancel', 'cancelar reservas por intervención');
+    const clean = motivo.trim();
+    if (!clean) throw new Error('Debes indicar el motivo de cancelación por intervención.');
+
+    if (!isMockMode()) {
+      await apiClient.post(
+        `/admin/reservas/${encodeURIComponent(bookingId)}/cancelar`,
+        { motivo: clean },
+        { idempotencyKey: true }
+      );
+      return;
+    }
+
+    await bookingRepository.cancelNoStaff(bookingId, `[Intervención admin · reembolso 100%] ${clean}`);
+    const snap = readSnapshot();
+    appendAudit(snap, actor, {
+      action: 'CANCELAR_RESERVA_INTERVENCION',
+      entityType: 'Reserva',
+      entityId: bookingId,
+      entityLabel: bookingId,
+      after: 'cancelada',
+      reason: clean,
+    });
+    writeSnapshot(snap);
+  },
+};
+
+/* ==========================================================================
+ * A07 · Catálogo General (/admin/categorias y /admin/servicios-adicionales)
+ * ========================================================================== */
 export const adminCatalogRepo = {
-  async list(): Promise<(AdminServiceOffer & { companyStatus: CertificationStatus; eligible: boolean })[]> {
+  async listCategories(): Promise<CatalogCategory[]> {
+    if (!isMockMode()) {
+      const res = await apiClient.get<{ elementos?: CatalogCategory[] } | CatalogCategory[]>(
+        '/admin/categorias'
+      );
+      return Array.isArray(res) ? res : res.elementos ?? [];
+    }
+    return readSnapshot().categories;
+  },
+
+  async createCategory(
+    actor: AdminUser,
+    payload: Omit<CatalogCategory, 'id'>
+  ): Promise<CatalogCategory> {
+    assertPermission(actor.role, 'catalog:manage', 'crear categorías del catálogo');
+    if (!isMockMode()) {
+      return apiClient.post<CatalogCategory>('/admin/categorias', payload);
+    }
+    const snap = readSnapshot();
+    const created: CatalogCategory = { id: `cat-${Date.now().toString().slice(-4)}`, ...payload };
+    snap.categories = [...snap.categories, created];
+    writeSnapshot(snap);
+    return created;
+  },
+
+  async updateCategory(
+    actor: AdminUser,
+    id: string,
+    patch: Partial<Omit<CatalogCategory, 'id'>>
+  ): Promise<CatalogCategory> {
+    assertPermission(actor.role, 'catalog:manage', 'editar categorías del catálogo');
+    if (!isMockMode()) {
+      return apiClient.patch<CatalogCategory>(`/admin/categorias/${encodeURIComponent(id)}`, patch);
+    }
+    const snap = readSnapshot();
+    const idx = snap.categories.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error('Categoría no encontrada.');
+    snap.categories[idx] = { ...snap.categories[idx], ...patch };
+    writeSnapshot(snap);
+    return snap.categories[idx];
+  },
+
+  async deleteCategory(actor: AdminUser, id: string): Promise<void> {
+    assertPermission(actor.role, 'catalog:manage', 'eliminar categorías del catálogo');
+    if (!isMockMode()) {
+      await apiClient.delete(`/admin/categorias/${encodeURIComponent(id)}`);
+      return;
+    }
+    const snap = readSnapshot();
+    snap.categories = snap.categories.filter((c) => c.id !== id);
+    writeSnapshot(snap);
+  },
+
+  async listAddons(): Promise<CatalogAddon[]> {
+    if (!isMockMode()) {
+      const res = await apiClient.get<
+        Array<{ id: string; nombre: string; descripcion?: string; precioSugeridoCentavos?: number; activo?: boolean }>
+      >('/admin/servicios-adicionales');
+      const items = Array.isArray(res) ? res : [];
+      return items.map((a) => ({
+        id: a.id,
+        nombre: a.nombre,
+        descripcion: a.descripcion || '',
+        precioSugeridoRD: centavosToRD(a.precioSugeridoCentavos ?? 0),
+        activo: a.activo ?? true,
+      }));
+    }
+    return readSnapshot().addons;
+  },
+
+  async createAddon(actor: AdminUser, payload: Omit<CatalogAddon, 'id'>): Promise<CatalogAddon> {
+    assertPermission(actor.role, 'catalog:manage', 'crear servicios adicionales');
+    if (!isMockMode()) {
+      const res = await apiClient.post<{ id: string; nombre: string; descripcion?: string; precioSugeridoCentavos?: number; activo?: boolean }>(
+        '/admin/servicios-adicionales',
+        {
+          nombre: payload.nombre,
+          descripcion: payload.descripcion,
+          precioSugeridoCentavos: rdToCentavos(payload.precioSugeridoRD),
+          activo: payload.activo,
+        }
+      );
+      return {
+        id: res.id,
+        nombre: res.nombre,
+        descripcion: res.descripcion || '',
+        precioSugeridoRD: centavosToRD(res.precioSugeridoCentavos ?? 0),
+        activo: res.activo ?? true,
+      };
+    }
+    const snap = readSnapshot();
+    const created: CatalogAddon = { id: `add-${Date.now().toString().slice(-4)}`, ...payload };
+    snap.addons = [...snap.addons, created];
+    writeSnapshot(snap);
+    return created;
+  },
+
+  async updateAddon(
+    actor: AdminUser,
+    id: string,
+    patch: Partial<Omit<CatalogAddon, 'id'>>
+  ): Promise<CatalogAddon> {
+    assertPermission(actor.role, 'catalog:manage', 'editar servicios adicionales');
+    if (!isMockMode()) {
+      const res = await apiClient.patch<{ id: string; nombre: string; descripcion?: string; precioSugeridoCentavos?: number; activo?: boolean }>(
+        `/admin/servicios-adicionales/${encodeURIComponent(id)}`,
+        {
+          nombre: patch.nombre,
+          descripcion: patch.descripcion,
+          precioSugeridoCentavos:
+            patch.precioSugeridoRD !== undefined ? rdToCentavos(patch.precioSugeridoRD) : undefined,
+          activo: patch.activo,
+        }
+      );
+      return {
+        id: res.id,
+        nombre: res.nombre,
+        descripcion: res.descripcion || '',
+        precioSugeridoRD: centavosToRD(res.precioSugeridoCentavos ?? 0),
+        activo: res.activo ?? true,
+      };
+    }
+    const snap = readSnapshot();
+    const idx = snap.addons.findIndex((a) => a.id === id);
+    if (idx === -1) throw new Error('Servicio adicional no encontrado.');
+    snap.addons[idx] = { ...snap.addons[idx], ...patch };
+    writeSnapshot(snap);
+    return snap.addons[idx];
+  },
+
+  async deleteAddon(actor: AdminUser, id: string): Promise<void> {
+    assertPermission(actor.role, 'catalog:manage', 'eliminar servicios adicionales');
+    if (!isMockMode()) {
+      await apiClient.delete(`/admin/servicios-adicionales/${encodeURIComponent(id)}`);
+      return;
+    }
+    const snap = readSnapshot();
+    snap.addons = snap.addons.filter((a) => a.id !== id);
+    writeSnapshot(snap);
+  },
+
+  /** Ofertas por empresa (en modo prueba; pendiente de endpoint global en backend). */
+  async listOffers(): Promise<(AdminServiceOffer & { companyStatus: CertificationStatus; eligible: boolean })[]> {
     const snap = readSnapshot();
     return snap.catalog.map((offer) => {
       const comp = snap.companies.find((c) => c.id === offer.companyId);
-      const companyStatus = comp?.status ?? 'PENDIENTE';
-      const eligible = offer.active && companyStatus === 'CERTIFICADA';
+      const companyStatus = comp?.status ?? 'pendiente';
+      const eligible = offer.active && companyStatus === 'certificada';
       return { ...offer, companyStatus, eligible };
     });
   },
 };
 
+/* ==========================================================================
+ * A08 · Soporte (/admin/tickets)
+ * Estados: abierto | en_proceso | respondido | resuelto. Prioridad no editable.
+ * ========================================================================== */
 export const adminTicketRepo = {
   async list(): Promise<SupportTicket[]> {
+    if (!isMockMode()) {
+      const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>('/admin/tickets', {
+        query: { pagina: 1, limite: clampPageLimit(50) },
+      });
+      return (res.elementos ?? []).map((t) => ({
+        id: String(t.id ?? ''),
+        subject: String(t.descripcion ?? ''),
+        category: String(t.tipo ?? 'otro'),
+        customerName: String(t.nombreAutor ?? 'Usuario'),
+        companyName: String(t.nombreEmpresa ?? ''),
+        bookingId: String(t.idReserva ?? ''),
+        status: (t.estado as SupportTicket['status']) ?? 'abierto',
+        priority: (t.prioridad as SupportTicket['priority']) ?? 'media',
+        assignee: String(t.asignadoA ?? 'Sin asignar'),
+        createdAt: String(t.creadoEn ?? new Date().toISOString()),
+        resolutionNote: (t.resolucion as string) ?? undefined,
+        messages: Array.isArray(t.mensajes)
+          ? (t.mensajes as Array<Record<string, unknown>>).map((m, idx) => ({
+              id: String(m.id ?? idx),
+              senderRole: String(m.rolAutor ?? 'sistema'),
+              senderName: String(m.autor ?? 'Poppins'),
+              body: String(m.mensaje ?? ''),
+              timestamp: String(m.creadoEn ?? new Date().toISOString()),
+            }))
+          : [],
+      }));
+    }
     return readSnapshot().tickets;
   },
 
-  async listByCompany(companyName: string): Promise<SupportTicket[]> {
-    const target = companyName.toLowerCase().trim();
-    return readSnapshot().tickets.filter(
-      (t) => t.companyName.toLowerCase().trim() === target
-    );
-  },
-
-  async replyAsCompany(
-    companyName: string,
-    ticketId: string,
-    body: string
-  ): Promise<SupportTicket> {
-    const clean = body.trim();
-    if (!clean) throw new Error('Escribe una respuesta antes de enviar.');
+  async assign(actor: AdminUser, ticketId: string): Promise<SupportTicket> {
+    assertPermission(actor.role, 'tickets:manage', 'asignar tickets');
+    if (!isMockMode()) {
+      await apiClient.post(`/admin/tickets/${encodeURIComponent(ticketId)}/asignar`, {});
+      const list = await this.list();
+      const found = list.find((t) => t.id === ticketId);
+      if (!found) throw new Error('Ticket no encontrado.');
+      return found;
+    }
     const snap = readSnapshot();
     const idx = snap.tickets.findIndex((t) => t.id === ticketId);
     if (idx === -1) throw new Error(`Ticket "${ticketId}" no encontrado.`);
     const current = snap.tickets[idx];
-    if (current.companyName.toLowerCase().trim() !== companyName.toLowerCase().trim()) {
-      throw new Error('No tienes permiso para responder tickets de otra empresa.');
-    }
-    const nextStatus: TicketStatus =
-      current.status === 'ABIERTO' ? 'EN_ATENCION' : current.status;
     const updated: SupportTicket = {
       ...current,
-      status: nextStatus,
-      messages: [
-        ...current.messages,
-        {
-          id: `tm-${Date.now()}`,
-          senderRole: 'EMPRESA',
-          senderName: companyName,
-          body: clean,
-          timestamp: new Date().toISOString(),
-        },
-      ],
+      assignee: actor.name,
+      status: current.status === 'abierto' ? 'en_proceso' : current.status,
     };
     snap.tickets[idx] = updated;
     writeSnapshot(snap);
@@ -356,24 +897,33 @@ export const adminTicketRepo = {
   },
 
   async reply(actor: AdminUser, ticketId: string, body: string): Promise<SupportTicket> {
-    assertPermission(actor.role, 'tickets:manage', 'responder tickets de soporte');
+    assertPermission(actor.role, 'tickets:manage', 'responder tickets');
     const clean = body.trim();
     if (!clean) throw new Error('Escribe una respuesta antes de enviar.');
+
+    if (!isMockMode()) {
+      await apiClient.post(`/admin/tickets/${encodeURIComponent(ticketId)}/mensajes`, {
+        mensaje: clean,
+      });
+      const list = await this.list();
+      const found = list.find((t) => t.id === ticketId);
+      if (!found) throw new Error('Ticket no encontrado.');
+      return found;
+    }
+
     const snap = readSnapshot();
     const idx = snap.tickets.findIndex((t) => t.id === ticketId);
     if (idx === -1) throw new Error(`Ticket "${ticketId}" no encontrado.`);
     const current = snap.tickets[idx];
-    const nextStatus: TicketStatus =
-      current.status === 'ABIERTO' ? 'EN_ATENCION' : current.status;
     const updated: SupportTicket = {
       ...current,
-      status: nextStatus,
+      status: 'respondido',
       assignee: current.assignee === 'Sin asignar' ? actor.name : current.assignee,
       messages: [
         ...current.messages,
         {
           id: `tm-${Date.now()}`,
-          senderRole: actor.role === 'SOPORTE' ? 'SOPORTE' : 'SUPERVISOR',
+          senderRole: actor.role,
           senderName: actor.name,
           body: clean,
           timestamp: new Date().toISOString(),
@@ -385,143 +935,48 @@ export const adminTicketRepo = {
     return updated;
   },
 
-  async updateTicket(
-    actor: AdminUser,
-    ticketId: string,
-    patch: { status?: TicketStatus; priority?: TicketPriority; assignee?: string; resolutionNote?: string }
-  ): Promise<SupportTicket> {
-    assertPermission(actor.role, 'tickets:manage', 'gestionar tickets de soporte');
-    const snap = readSnapshot();
-    const idx = snap.tickets.findIndex((t) => t.id === ticketId);
-    if (idx === -1) throw new Error(`Ticket "${ticketId}" no encontrado.`);
-    const current = snap.tickets[idx];
+  async resolve(actor: AdminUser, ticketId: string, resolucion: string): Promise<SupportTicket> {
+    assertPermission(actor.role, 'tickets:manage', 'resolver tickets');
+    const clean = resolucion.trim();
+    if (!clean) throw new Error('Debes ingresar una nota de resolución.');
 
-    if ((patch.status === 'RESUELTO' || patch.status === 'CERRADO') && !patch.resolutionNote?.trim() && !current.resolutionNote) {
-      throw new Error('Debes registrar una nota de resolución para resolver o cerrar el ticket.');
-    }
-
-    const updated: SupportTicket = {
-      ...current,
-      status: patch.status ?? current.status,
-      priority: patch.priority ?? current.priority,
-      assignee: patch.assignee ?? current.assignee,
-      resolutionNote: patch.resolutionNote?.trim() || current.resolutionNote,
-      messages:
-        patch.status && patch.status !== current.status
-          ? [
-            ...current.messages,
-            {
-              id: `tm-${Date.now()}`,
-              senderRole: 'SISTEMA',
-              senderName: actor.name,
-              body:
-                patch.status === 'ESCALADO'
-                  ? `Caso escalado por ${actor.name}.`
-                  : `Estado actualizado a ${patch.status}${patch.resolutionNote ? `: ${patch.resolutionNote}` : ''}.`,
-              timestamp: new Date().toISOString(),
-            },
-          ]
-          : current.messages,
-    };
-    snap.tickets[idx] = updated;
-
-    if (patch.status && patch.status !== current.status) {
-      appendAudit(snap, actor, {
-        action: `TICKET_${patch.status}`,
-        entityType: 'Ticket',
-        entityId: updated.id,
-        entityLabel: `${updated.id} · ${updated.bookingId}`,
-        before: current.status,
-        after: patch.status,
-        reason: patch.resolutionNote?.trim() || `Cambio de estado a ${patch.status}`,
+    if (!isMockMode()) {
+      await apiClient.post(`/admin/tickets/${encodeURIComponent(ticketId)}/resolver`, {
+        resolucion: clean,
       });
+      const list = await this.list();
+      const found = list.find((t) => t.id === ticketId);
+      if (!found) throw new Error('Ticket no encontrado.');
+      return found;
     }
 
-    writeSnapshot(snap);
-    return updated;
-  },
-
-  async createFromBooking(
-    actor: AdminUser,
-    bookingId: string,
-    customerName: string,
-    companyName: string,
-    subject: string
-  ): Promise<SupportTicket> {
-    assertPermission(actor.role, 'tickets:manage', 'escalar incidencias desde reservas');
-    const clean = subject.trim();
-    if (!clean) throw new Error('Describe brevemente la incidencia a escalar.');
-    const snap = readSnapshot();
-    const num = 27 + snap.tickets.length;
-    const ticket: SupportTicket = {
-      id: `TCK-0${num}`,
-      subject: clean,
-      category: 'Incidencia',
-      customerName,
-      companyName,
-      bookingId,
-      status: 'ESCALADO',
-      priority: 'ALTA',
-      assignee: actor.name,
-      createdAt: new Date().toISOString(),
-      messages: [
-        {
-          id: `tm-${Date.now()}`,
-          senderRole: 'SISTEMA',
-          senderName: actor.name,
-          body: `Incidencia escalada desde supervisión de reserva ${bookingId}: ${clean}`,
-          timestamp: new Date().toISOString(),
-        },
-      ],
-    };
-    snap.tickets = [ticket, ...snap.tickets];
-    appendAudit(snap, actor, {
-      action: 'ESCALAR_INCIDENCIA_RESERVA',
-      entityType: 'Ticket',
-      entityId: ticket.id,
-      entityLabel: `${ticket.id} · ${bookingId}`,
-      after: 'ESCALADO',
-      reason: clean,
-    });
-    writeSnapshot(snap);
-    return ticket;
-  },
-
-  async registerRefundDemo(actor: AdminUser, ticketId: string, reason: string): Promise<SupportTicket> {
-    assertPermission(actor.role, 'tickets:manage', 'registrar solicitud de reembolso demo');
-    const clean = reason.trim();
-    if (!clean) throw new Error('Indica el motivo de la solicitud de reembolso demo.');
     const snap = readSnapshot();
     const idx = snap.tickets.findIndex((t) => t.id === ticketId);
     if (idx === -1) throw new Error(`Ticket "${ticketId}" no encontrado.`);
     const current = snap.tickets[idx];
     const updated: SupportTicket = {
       ...current,
-      refundDemo: {
-        id: `RFD-${Date.now().toString().slice(-4)}`,
-        requestedAt: new Date().toISOString(),
-        requestedBy: actor.name,
-        reason: clean,
-        status: 'SIMULACION_PENDIENTE_POLITICA',
-      },
+      status: 'resuelto',
+      resolutionNote: clean,
       messages: [
         ...current.messages,
         {
           id: `tm-${Date.now()}`,
-          senderRole: 'SISTEMA',
+          senderRole: 'sistema',
           senderName: actor.name,
-          body: `[SIMULACIÓN] Solicitud de reembolso registrada (${clean}). No mueve dinero real; política pendiente de aprobación.`,
+          body: `Ticket resuelto: ${clean}`,
           timestamp: new Date().toISOString(),
         },
       ],
     };
     snap.tickets[idx] = updated;
     appendAudit(snap, actor, {
-      action: 'SOLICITUD_REEMBOLSO_DEMO',
+      action: 'RESOLVER_TICKET',
       entityType: 'Ticket',
       entityId: updated.id,
-      entityLabel: `${updated.id} · ${updated.bookingId}`,
-      after: 'SIMULACION_PENDIENTE_POLITICA',
+      entityLabel: updated.id,
+      before: current.status,
+      after: 'resuelto',
       reason: clean,
     });
     writeSnapshot(snap);
@@ -529,64 +984,284 @@ export const adminTicketRepo = {
   },
 };
 
+/* ==========================================================================
+ * A09 · Reseñas (/admin/resenas)
+ * Estados OpenAPI: visible | reportada | oculta.
+ * ========================================================================== */
 export const adminReviewRepo = {
   async list(): Promise<AdminReview[]> {
+    if (!isMockMode()) {
+      const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>('/admin/resenas', {
+        query: { pagina: 1, limite: clampPageLimit(50) },
+      });
+      return (res.elementos ?? []).map((r) => ({
+        id: String(r.id ?? ''),
+        companyId: String(r.idEmpresa ?? ''),
+        companyName: String(r.nombreEmpresa ?? 'Empresa'),
+        bookingId: String(r.idReserva ?? ''),
+        author: String(r.autor ?? 'Cliente'),
+        rating: Number(r.calificacion ?? 0),
+        comment: String(r.comentario ?? ''),
+        date: String(r.creadoEn ?? '').slice(0, 10),
+        status: (r.estado as ReviewModerationStatus) ?? 'visible',
+        reportReason: (r.motivoReporte as string) ?? undefined,
+      }));
+    }
     return readSnapshot().reviews;
   },
 
   async moderate(
     actor: AdminUser,
     reviewId: string,
-    nextStatus: Extract<ReviewModerationStatus, 'PUBLICADA' | 'OCULTA'>,
-    reason: string
+    estado: Extract<ReviewModerationStatus, 'visible' | 'oculta'>
   ): Promise<AdminReview> {
     assertPermission(actor.role, 'reviews:moderate', 'moderar reseñas');
-    const clean = reason.trim();
-    if (!clean) throw new Error('Debes indicar un motivo de moderación.');
+    if (!isMockMode()) {
+      await apiClient.post(`/admin/resenas/${encodeURIComponent(reviewId)}/moderar`, { estado });
+      const list = await this.list();
+      const found = list.find((r) => r.id === reviewId);
+      if (!found) throw new Error('Reseña no encontrada.');
+      return found;
+    }
     const snap = readSnapshot();
     const idx = snap.reviews.findIndex((r) => r.id === reviewId);
     if (idx === -1) throw new Error(`Reseña "${reviewId}" no encontrada.`);
     const current = snap.reviews[idx];
-    const updated: AdminReview = {
-      ...current,
-      status: nextStatus,
-      moderationReason: clean,
-    };
+    const updated: AdminReview = { ...current, status: estado };
     snap.reviews[idx] = updated;
-
-    const visibleCompanyReviews = snap.reviews.filter(
-      (r) => r.companyId === updated.companyId && r.status !== 'OCULTA'
-    );
-    const compIdx = snap.companies.findIndex((c) => c.id === updated.companyId);
-    if (compIdx !== -1 && visibleCompanyReviews.length > 0) {
-      const avg =
-        visibleCompanyReviews.reduce((sum, r) => sum + r.rating, 0) /
-        visibleCompanyReviews.length;
-      snap.companies[compIdx].rating = Math.round(avg * 10) / 10;
-    }
-
     appendAudit(snap, actor, {
-      action: nextStatus === 'OCULTA' ? 'OCULTAR_RESENA' : 'RESTAURAR_RESENA',
+      action: estado === 'oculta' ? 'OCULTAR_RESENA' : 'RESTAURAR_RESENA',
       entityType: 'Reseña',
       entityId: updated.id,
       entityLabel: `${updated.companyName} · ${updated.author}`,
       before: current.status,
-      after: nextStatus,
-      reason: clean,
+      after: estado,
+      reason: `Moderación: ${estado}`,
     });
-
     writeSnapshot(snap);
     return updated;
   },
 };
 
+/* ==========================================================================
+ * Finanzas (/admin/pagos, /admin/liquidaciones, /admin/reembolsos/pendientes)
+ * ========================================================================== */
+export const adminFinanceRepo = {
+  async listPayments(actor: AdminUser): Promise<AdminPayment[]> {
+    assertPermission(actor.role, 'finances:manage', 'consultar pagos');
+    if (!isMockMode()) {
+      const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>('/admin/pagos', {
+        query: { pagina: 1, limite: clampPageLimit(50) },
+      });
+      return (res.elementos ?? []).map((p) => ({
+        id: String(p.id ?? ''),
+        bookingId: String(p.idReserva ?? ''),
+        companyId: String(p.idEmpresa ?? ''),
+        companyName: String(p.nombreEmpresa ?? 'Empresa'),
+        customerName: String(p.nombreHogar ?? 'Cliente'),
+        subtotalRD: centavosToRD(Number(p.subtotalCentavos ?? 0)),
+        itbisRD: centavosToRD(Number(p.itbisCentavos ?? 0)),
+        totalRD: centavosToRD(Number(p.montoCobradoCentavos ?? p.totalCentavos ?? 0)),
+        commissionRD: centavosToRD(Number(p.comisionCentavos ?? 0)),
+        netRD: centavosToRD(Number(p.netoCentavos ?? 0)),
+        refundedRD: centavosToRD(Number(p.reembolsadoCentavos ?? 0)),
+        status: String(p.estado ?? 'aprobado'),
+        createdAt: String(p.creadoEn ?? ''),
+      }));
+    }
+    return readSnapshot().payments;
+  },
+
+  async refundPayment(
+    actor: AdminUser,
+    paymentId: string,
+    payload: { montoRD?: number; motivo: string }
+  ): Promise<void> {
+    assertPermission(actor.role, 'finances:manage', 'emitir reembolsos');
+    const clean = payload.motivo.trim();
+    if (!clean) throw new Error('Debes indicar el motivo del reembolso.');
+
+    if (!isMockMode()) {
+      await apiClient.post(
+        `/admin/pagos/${encodeURIComponent(paymentId)}/reembolsar`,
+        {
+          ...(payload.montoRD !== undefined ? { montoCentavos: rdToCentavos(payload.montoRD) } : {}),
+          motivo: clean,
+        },
+        { idempotencyKey: true }
+      );
+      return;
+    }
+
+    const snap = readSnapshot();
+    const idx = snap.payments.findIndex((p) => p.id === paymentId);
+    if (idx === -1) throw new Error('Pago no encontrado.');
+    const cur = snap.payments[idx];
+    const amount = payload.montoRD ?? cur.totalRD;
+    snap.payments[idx] = {
+      ...cur,
+      refundedRD: Math.min(cur.totalRD, cur.refundedRD + amount),
+      status: amount >= cur.totalRD ? 'reembolsado' : 'reembolso_parcial',
+    };
+    appendAudit(snap, actor, {
+      action: 'REEMBOLSAR_PAGO',
+      entityType: 'Pago',
+      entityId: paymentId,
+      entityLabel: `${paymentId} · ${cur.bookingId}`,
+      after: `RD$ ${amount}`,
+      reason: clean,
+    });
+    writeSnapshot(snap);
+  },
+
+  async createSettlement(
+    actor: AdminUser,
+    payload: { idEmpresa: string; desde?: string; hasta?: string; referencia?: string }
+  ): Promise<void> {
+    assertPermission(actor.role, 'finances:manage', 'registrar liquidaciones');
+    if (!isMockMode()) {
+      await apiClient.post('/admin/liquidaciones', payload, { idempotencyKey: true });
+      return;
+    }
+    const snap = readSnapshot();
+    snap.payments = snap.payments.map((p) =>
+      p.companyId === payload.idEmpresa && p.status === 'aprobado'
+        ? { ...p, status: 'liquidado' }
+        : p
+    );
+    appendAudit(snap, actor, {
+      action: 'REGISTRAR_LIQUIDACION',
+      entityType: 'Empresa',
+      entityId: payload.idEmpresa,
+      entityLabel: payload.idEmpresa,
+      reason: payload.referencia || 'Liquidación registrada',
+    });
+    writeSnapshot(snap);
+  },
+
+  async getReconciliation(actor: AdminUser, fecha: string): Promise<ReconciliationSummary> {
+    assertPermission(actor.role, 'finances:manage', 'consultar conciliación diaria');
+    if (!isMockMode()) {
+      const res = await apiClient.get<Record<string, unknown>>('/admin/pagos/conciliacion', {
+        query: { fecha },
+      });
+      return {
+        fecha,
+        totalPagos: Number(res.totalPagos ?? 0),
+        montoCobradoRD: centavosToRD(Number(res.montoCobradoCentavos ?? 0)),
+        reembolsadoRD: centavosToRD(Number(res.reembolsadoCentavos ?? 0)),
+        comisionRD: centavosToRD(Number(res.comisionCentavos ?? 0)),
+        netoRD: centavosToRD(Number(res.netoCentavos ?? 0)),
+        discrepancias: Number(res.discrepancias ?? 0),
+      };
+    }
+    const payments = readSnapshot().payments;
+    return {
+      fecha,
+      totalPagos: payments.length,
+      montoCobradoRD: payments.reduce((s, p) => s + p.totalRD, 0),
+      reembolsadoRD: payments.reduce((s, p) => s + p.refundedRD, 0),
+      comisionRD: payments.reduce((s, p) => s + p.commissionRD, 0),
+      netoRD: payments.reduce((s, p) => s + p.netRD, 0),
+      discrepancias: 0,
+    };
+  },
+
+  async listPendingRefunds(actor: AdminUser): Promise<PendingRefundItem[]> {
+    assertPermission(actor.role, 'finances:manage', 'consultar reembolsos pendientes');
+    if (!isMockMode()) {
+      const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>(
+        '/admin/reembolsos/pendientes',
+        { query: { pagina: 1, limite: clampPageLimit(50) } }
+      );
+      return (res.elementos ?? []).map((r) => ({
+        id: String(r.id ?? ''),
+        paymentId: String(r.idPago ?? ''),
+        bookingId: String(r.idReserva ?? ''),
+        amountRD: centavosToRD(Number(r.montoCentavos ?? 0)),
+        reason: String(r.motivo ?? ''),
+        attempts: Number(r.intentos ?? 0),
+        createdAt: String(r.creadoEn ?? ''),
+      }));
+    }
+    return readSnapshot().pendingRefunds;
+  },
+};
+
+/* ==========================================================================
+ * A10 · Bitácora de Auditoría (/admin/bitacora — SOLO superadmin)
+ * ========================================================================== */
 export const adminAuditRepo = {
   async list(actor: AdminUser): Promise<AuditEvent[]> {
     assertPermission(actor.role, 'audit:view', 'consultar la bitácora de auditoría');
-    const all = readSnapshot().audit;
-    if (actor.role === 'SOPORTE') {
-      return all.filter((e) => e.entityType === 'Ticket' || e.actorRole === 'SOPORTE');
+    if (!isMockMode()) {
+      const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>('/admin/bitacora', {
+        query: { pagina: 1, limite: clampPageLimit(50) },
+      });
+      return (res.elementos ?? []).map((e) => ({
+        id: String(e.id ?? ''),
+        timestamp: String(e.creadoEn ?? ''),
+        actorName: String(e.actorNombre ?? e.idActor ?? 'Admin'),
+        actorRole: (e.actorNivel as AdminRole) ?? 'superadmin',
+        action: String(e.accion ?? ''),
+        entityType: String(e.entidad ?? ''),
+        entityId: String(e.idEntidad ?? ''),
+        entityLabel: String(e.idEntidad ?? ''),
+        before: e.valorAnterior ? JSON.stringify(e.valorAnterior) : undefined,
+        after: e.valorNuevo ? JSON.stringify(e.valorNuevo) : undefined,
+        reason: String(e.motivo ?? ''),
+      }));
     }
-    return all;
+    return readSnapshot().audit;
+  },
+};
+
+/* ==========================================================================
+ * A11 · Reportes (/admin/reportes/{tipo})
+ * ========================================================================== */
+export const adminReportRepo = {
+  async downloadCsv(
+    actor: AdminUser,
+    tipo: 'ingresos' | 'reservas' | 'calificaciones' | 'empresas'
+  ): Promise<string> {
+    assertPermission(actor.role, 'reports:view', 'exportar reportes');
+    if (!isMockMode()) {
+      return apiClient.getText(`/admin/reportes/${tipo}`, { query: { formato: 'csv' } });
+    }
+    return `tipo,generadoEn\n${tipo},${new Date().toISOString()}`;
+  },
+};
+
+/* ==========================================================================
+ * A12 · Configuración Global (/admin/configuracion — SOLO superadmin)
+ * ========================================================================== */
+export const adminConfigRepo = {
+  async get(actor: AdminUser): Promise<AdminConfigParams> {
+    assertPermission(actor.role, 'config:manage', 'consultar la configuración global');
+    if (!isMockMode()) {
+      return apiClient.get<AdminConfigParams>('/admin/configuracion');
+    }
+    return readSnapshot().config;
+  },
+
+  async update(actor: AdminUser, params: AdminConfigParams): Promise<AdminConfigParams> {
+    assertPermission(actor.role, 'config:manage', 'modificar la configuración global');
+    if (!isMockMode()) {
+      return apiClient.patch<AdminConfigParams>('/admin/configuracion', params);
+    }
+    const snap = readSnapshot();
+    const prev = snap.config;
+    snap.config = params;
+    appendAudit(snap, actor, {
+      action: 'ACTUALIZAR_CONFIGURACION',
+      entityType: 'Configuración',
+      entityId: 'global',
+      entityLabel: 'Parámetros globales',
+      before: JSON.stringify(prev),
+      after: JSON.stringify(params),
+      reason: 'Actualización de parámetros de plataforma',
+    });
+    writeSnapshot(snap);
+    return params;
   },
 };

@@ -53,16 +53,12 @@ export const AdminDashboardPage: React.FC = () => {
   if (loading || !snap || !user) return <LoadingSkeleton rows={5} />;
   if (error) return <ErrorState message={error} onRetry={load} />;
 
-  const activeUsers = snap.users.filter((u) => u.status === 'ACTIVA').length;
-  const certifiedCompanies = snap.companies.filter((c) => c.status === 'CERTIFICADA').length;
-  const pendingCompanies = snap.companies.filter(
-    (c) => c.status === 'PENDIENTE' || c.status === 'EN_REVISION'
-  ).length;
-  const pendingVerifications = snap.verifications.filter((v) => v.status === 'PENDIENTE').length;
-  const openTickets = snap.tickets.filter(
-    (t) => t.status !== 'RESUELTO' && t.status !== 'CERRADO'
-  ).length;
-  const reportedReviews = snap.reviews.filter((r) => r.status === 'REPORTADA').length;
+  const activeUsers = snap.users.filter((u) => u.status === 'activa').length;
+  const certifiedCompanies = snap.companies.filter((c) => c.status === 'certificada').length;
+  const pendingCompanies = snap.companies.filter((c) => c.status === 'pendiente').length;
+  const pendingVerifications = snap.verifications.filter((v) => v.status === 'pendiente').length;
+  const openTickets = snap.tickets.filter((t) => t.status !== 'resuelto').length;
+  const reportedReviews = snap.reviews.filter((r) => r.status === 'reportada').length;
 
   const statusCounts = countByStatus(filteredBookings);
   const statusBars = (Object.keys(STATUS_LABELS) as (keyof typeof STATUS_LABELS)[]).map((st) => ({
@@ -155,7 +151,7 @@ export const AdminDashboardPage: React.FC = () => {
             {statusBars.map((s) => (
               <div
                 key={s.key}
-                className={`bar ${s.key === 'CONFIRMADA' ? 'hl' : ''}`}
+                className={`bar ${s.key === 'confirmada' ? 'hl' : ''}`}
                 title={`${s.label}: ${s.count}`}
               >
                 <div

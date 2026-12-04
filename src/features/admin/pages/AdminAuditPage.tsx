@@ -1,124 +1,85 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { adminAuditRepo } from '../services';
+import { useAdminAuthStore } from '../store';
+import { ROLE_LABELS } from '../permissions';
+import { AuditEvent } from '../types';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { formatDateTime } from '@/utils/format';
-import { adminAuditRepo } from '../services';
-import { AdminRole, AuditEvent } from '../types';
-import { useAdminAuthStore } from '../store';
+import { getErrorMessage } from '@/lib/api';
+import { showToast } from '@/utils/toast';
 
 /**
  * A10 · Bitácora de auditoría (/admin/auditoria)
- * Solo añadir registros (inmutable, no editar ni borrar). Sin inventar IP ni evidencias reales.
+ * Visible exclusivamente para nivel `superadmin`.
  */
 export const AdminAuditPage: React.FC = () => {
-  const { user: admin } = useAdminAuthStore();
+  const { user: actor } = useAdminAuthStore();
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState<AuditEvent[]>([]);
-  const [roleFilter, setRoleFilter] = useState<'TODOS' | AdminRole>('TODOS');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    if (!admin) return;
+    if (!actor) return;
     setLoading(true);
     adminAuditRepo
-      .list(admin)
+      .list(actor)
       .then(setEvents)
+      .catch((err) => showToast(getErrorMessage(err, 'No se pudo cargar la bitácora.'), 'error'))
       .finally(() => setLoading(false));
-  }, [admin]);
-
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim();
-    return events.filter((e) => {
-      if (roleFilter !== 'TODOS' && e.actorRole !== roleFilter) return false;
-      if (
-        q &&
-        !`${e.actorName} ${e.action} ${e.entityLabel} ${e.reason}`.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [events, roleFilter, search]);
+  }, [actor]);
 
   if (loading) return <LoadingSkeleton rows={5} />;
+
+  const q = search.toLowerCase().trim();
+  const filtered = events.filter((e) =>
+    q ? `${e.action} ${e.actorName} ${e.entityType} ${e.entityId} ${e.reason}`.toLowerCase().includes(q) : true
+  );
 
   return (
     <div className="proto-pane">
       <div className="filterbar" style={{ alignItems: 'center' }}>
-        {(['TODOS', 'SUPERVISOR', 'SUPERADMIN', 'SOPORTE'] as const).map((r) => (
-          <div
-            key={r}
-            className={`fchip ${roleFilter === r ? 'on' : ''}`}
-            onClick={() => setRoleFilter(r)}
-            role="button"
-            tabIndex={0}
-          >
-            {r === 'TODOS' ? `Todos · ${events.length}` : r}
-          </div>
-        ))}
-        <div className="search" style={{ marginLeft: 'auto', width: '240px' }}>
+        <span className="proto-muted">Registro inmutable de auditoría ({filtered.length} eventos)</span>
+        <div className="search" style={{ marginLeft: 'auto', width: 240 }}>
           <span>🔎</span>
           <input
-            placeholder="Actor, acción o entidad…"
+            placeholder="Acción, actor o entidad…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            aria-label="Buscar en bitácora"
           />
         </div>
       </div>
 
       <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-        <div className="proto-muted" style={{ padding: '6px 12px 10px' }}>
-          Bitácora inmutable de demostración (solo lectura, sin edición ni borrado).
-          {admin?.role === 'SOPORTE' && ' Vista limitada a eventos de soporte para tu rol.'}
-        </div>
         <table className="proto-table">
           <thead>
             <tr>
+              <th>Fecha</th>
               <th>Actor</th>
               <th>Acción</th>
               <th>Entidad</th>
-              <th>Antes → Después</th>
+              <th>Anterior → Nuevo</th>
               <th>Motivo</th>
-              <th>Fecha</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="proto-muted" style={{ textAlign: 'center', padding: 28 }}>
-                  No hay eventos de auditoría que coincidan con el filtro.
+            {filtered.map((e) => (
+              <tr key={e.id}>
+                <td style={{ fontSize: 11.5 }}>{e.timestamp ? formatDateTime(e.timestamp) : '—'}</td>
+                <td>
+                  <b>{e.actorName}</b>
+                  <div className="proto-muted" style={{ fontSize: 11 }}>
+                    {ROLE_LABELS[e.actorRole] ?? e.actorRole}
+                  </div>
                 </td>
+                <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{e.action}</td>
+                <td>{e.entityType} · {e.entityId}</td>
+                <td style={{ fontSize: 11.5 }}>
+                  {e.before ? `${e.before} → ` : ''}
+                  <b>{e.after || '—'}</b>
+                </td>
+                <td style={{ fontSize: 12 }}>{e.reason || '—'}</td>
               </tr>
-            ) : (
-              filtered.map((e) => (
-                <tr key={e.id}>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{e.actorName}</div>
-                    <div className="proto-muted" style={{ fontSize: '10.5px' }}>{e.actorRole}</div>
-                  </td>
-                  <td>
-                    <span className="proto-badge b-gray">{e.action}</span>
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{e.entityLabel}</div>
-                    <div className="proto-muted" style={{ fontSize: '10.5px' }}>
-                      {e.entityType} · {e.entityId}
-                    </div>
-                  </td>
-                  <td>
-                    {e.before || e.after ? (
-                      <span style={{ fontSize: '11.5px', fontFamily: 'monospace' }}>
-                        {e.before ?? '—'} → <b>{e.after ?? '—'}</b>
-                      </span>
-                    ) : (
-                      <span className="proto-muted">Consulta</span>
-                    )}
-                  </td>
-                  <td className="proto-muted" style={{ maxWidth: '280px' }}>{e.reason}</td>
-                  <td className="proto-muted">{formatDateTime(e.timestamp)}</td>
-                </tr>
-              ))
-            )}
+            ))}
           </tbody>
         </table>
       </div>

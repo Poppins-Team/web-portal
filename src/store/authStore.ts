@@ -1,53 +1,199 @@
 import { create } from 'zustand';
+import { apiClient, getErrorMessage, onApiSessionExpired, type CompanyStatus, type YoResponse } from '@/lib/api';
+import { isMockMode, isSupabaseConfigured } from '@/lib/env';
+import { getSupabaseClient, signOutSupabase } from '@/lib/supabase';
+import { showToast } from '@/utils/toast';
 
-interface AuthUser {
+export interface CompanyAuthUser {
+  idPerfil: string;
   email: string;
   name: string;
-  role: 'empresa' | 'administrador';
+  nombres: string;
+  apellidos: string;
+  role: 'responsable';
+  empresa: {
+    id: string;
+    nombreComercial: string;
+    razonSocial?: string;
+    estado: CompanyStatus;
+  } | null;
+}
+
+interface AuthResult {
+  ok: boolean;
+  error?: string;
 }
 
 interface AuthState {
+  initialized: boolean;
+  loading: boolean;
   isAuthenticated: boolean;
-  user: AuthUser | null;
-  login: (email: string, pass: string, role?: AuthUser['role']) => boolean;
-  logout: () => void;
+  user: CompanyAuthUser | null;
+  hydrate: () => Promise<void>;
+  login: (email: string, password: string) => Promise<AuthResult>;
+  logout: () => Promise<void>;
+  /** Solo para pruebas automatizadas / modo VITE_USE_MOCKS=true */
+  setMockUser: (user: CompanyAuthUser | null) => void;
 }
 
-const DEMO_USER: AuthUser = {
-  email: 'empresa@demo.test',
-  name: 'Hogar Claro (demo)',
-  role: 'empresa',
-};
+function mapYoToCompanyUser(yo: YoResponse): CompanyAuthUser {
+  const fullName = `${yo.nombres} ${yo.apellidos}`.trim() || yo.correo;
+  return {
+    idPerfil: yo.idPerfil,
+    email: yo.correo,
+    name: yo.empresa?.nombreComercial || fullName,
+    nombres: yo.nombres,
+    apellidos: yo.apellidos,
+    role: 'responsable',
+    empresa: yo.empresa ?? null,
+  };
+}
 
-const DEMO_ADMIN: AuthUser = {
-  email: 'admin@demo.test',
-  name: 'Admin Poppins',
-  role: 'administrador',
-};
-
-export const useAuthStore = create<AuthState>((set) => {
-  const storedAuth = localStorage.getItem('poppins_auth_session');
-  const initialAuth = storedAuth ? JSON.parse(storedAuth) : { isAuthenticated: true, user: DEMO_USER };
+export const useAuthStore = create<AuthState>((set, get) => {
+  onApiSessionExpired(() => {
+    if (get().isAuthenticated) {
+      set({ isAuthenticated: false, user: null, initialized: true, loading: false });
+      showToast('Tu sesión ha vencido. Inicia sesión nuevamente.', 'error');
+    }
+  });
 
   return {
-    isAuthenticated: initialAuth.isAuthenticated ?? true,
-    user: initialAuth.user ?? DEMO_USER,
-    login: (email: string, _pass: string, role: AuthUser['role'] = 'empresa') => {
-      // Validación demo: cualquier ingreso con credenciales no vacías
-      const valid = email.trim().length > 0 && _pass !== undefined;
-      if (valid) {
-        const base = role === 'administrador' ? DEMO_ADMIN : DEMO_USER;
-        const session = { isAuthenticated: true, user: { ...base, email } };
-        localStorage.setItem('poppins_auth_session', JSON.stringify(session));
-        set(session);
-        return true;
+    initialized: false,
+    loading: false,
+    isAuthenticated: false,
+    user: null,
+
+    hydrate: async () => {
+      if (get().initialized) return;
+
+      if (isMockMode()) {
+        set({ initialized: true, loading: false });
+        return;
       }
-      return false;
+
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        set({ initialized: true, loading: false, isAuthenticated: false, user: null });
+        return;
+      }
+
+      set({ loading: true });
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) {
+          set({ initialized: true, loading: false, isAuthenticated: false, user: null });
+          return;
+        }
+
+        const yo = await apiClient.get<YoResponse>('/yo');
+        if (yo.rol !== 'responsable') {
+          set({ initialized: true, loading: false, isAuthenticated: false, user: null });
+          return;
+        }
+
+        set({
+          initialized: true,
+          loading: false,
+          isAuthenticated: true,
+          user: mapYoToCompanyUser(yo),
+        });
+      } catch {
+        set({ initialized: true, loading: false, isAuthenticated: false, user: null });
+      }
     },
-    logout: () => {
-      const session = { isAuthenticated: false, user: null };
-      localStorage.setItem('poppins_auth_session', JSON.stringify(session));
-      set(session);
+
+    login: async (email: string, password: string): Promise<AuthResult> => {
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail || !password) {
+        return { ok: false, error: 'Ingresa tu correo y contraseña.' };
+      }
+
+      if (isMockMode()) {
+        const mockUser: CompanyAuthUser = {
+          idPerfil: 'mock-resp-01',
+          email: trimmedEmail,
+          name: 'CleanPro RD',
+          nombres: 'Responsable',
+          apellidos: 'Demo',
+          role: 'responsable',
+          empresa: {
+            id: 'emp-001',
+            nombreComercial: 'CleanPro RD',
+            estado: 'certificada',
+          },
+        };
+        set({ isAuthenticated: true, user: mockUser, initialized: true, loading: false });
+        return { ok: true };
+      }
+
+      if (!isSupabaseConfigured()) {
+        return {
+          ok: false,
+          error: 'Supabase Auth no está configurado. Define VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.',
+        };
+      }
+
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        return { ok: false, error: 'No se pudo inicializar el cliente de autenticación.' };
+      }
+
+      set({ loading: true });
+      try {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: trimmedEmail,
+          password,
+        });
+
+        if (signInError) {
+          set({ loading: false });
+          return {
+            ok: false,
+            error:
+              signInError.status === 429
+                ? 'Demasiados intentos de acceso. Espera unos minutos e intenta de nuevo.'
+                : 'Credenciales inválidas. Verifica tu correo y contraseña.',
+          };
+        }
+
+        const yo = await apiClient.get<YoResponse>('/yo');
+        if (yo.rol !== 'responsable') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
+          return {
+            ok: false,
+            error: 'Esta cuenta no corresponde a un responsable de empresa.',
+          };
+        }
+
+        set({
+          initialized: true,
+          loading: false,
+          isAuthenticated: true,
+          user: mapYoToCompanyUser(yo),
+        });
+        return { ok: true };
+      } catch (err) {
+        await signOutSupabase();
+        set({ loading: false, isAuthenticated: false, user: null });
+        return { ok: false, error: getErrorMessage(err, 'No se pudo iniciar sesión.') };
+      }
+    },
+
+    logout: async () => {
+      if (!isMockMode()) {
+        await signOutSupabase();
+      }
+      set({ isAuthenticated: false, user: null, initialized: true, loading: false });
+    },
+
+    setMockUser: (user) => {
+      set({
+        initialized: true,
+        loading: false,
+        isAuthenticated: Boolean(user),
+        user,
+      });
     },
   };
 });

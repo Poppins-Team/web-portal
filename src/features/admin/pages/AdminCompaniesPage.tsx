@@ -1,39 +1,53 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
-import { Drawer } from '@/components/ui/Drawer';
-import { showToast } from '@/utils/toast';
-import { formatDateShort } from '@/utils/format';
+import React, { useEffect, useState } from 'react';
 import { adminCompanyRepo } from '../services';
-import { AdminCompany, CertificationStatus } from '../types';
 import { useAdminAuthStore } from '../store';
+import { hasPermission } from '../permissions';
+import { AdminCompany, CertificationStatus } from '../types';
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import { getErrorMessage } from '@/lib/api';
+import { showToast } from '@/utils/toast';
 
-const CERT_BADGE: Record<CertificationStatus, string> = {
-  CERTIFICADA: 'b-ok',
-  EN_REVISION: 'b-tang',
-  PENDIENTE: 'b-warn',
-  RECHAZADA: 'b-wine',
-  SUSPENDIDA: 'b-wine',
+const COMPANY_STATUS_LABELS: Record<CertificationStatus, string> = {
+  pendiente: 'Pendiente',
+  certificada: 'Certificada',
+  suspendida: 'Suspendida',
+};
+
+const COMPANY_STATUS_BADGE: Record<CertificationStatus, string> = {
+  pendiente: 'b-warn',
+  certificada: 'b-ok',
+  suspendida: 'b-wine',
 };
 
 /**
  * A04 · Certificación de empresas (/admin/empresas)
- * Flujo: PENDIENTE -> EN_REVISION -> CERTIFICADA, ramas RECHAZADA / SUSPENDIDA.
- * Solo CERTIFICADA es elegible en catálogo. Cada cambio exige motivo y genera auditoría.
+ * Estados oficiales: pendiente | certificada | suspendida (sin EN_REVISION).
+ * Al rechazar, la empresa permanece en estado `pendiente`.
  */
 export const AdminCompaniesPage: React.FC = () => {
-  const { user: admin } = useAdminAuthStore();
+  const { user: actor } = useAdminAuthStore();
   const [loading, setLoading] = useState(true);
   const [companies, setCompanies] = useState<AdminCompany[]>([]);
-  const [statusFilter, setStatusFilter] = useState<'TODAS' | CertificationStatus>('TODAS');
-  const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<AdminCompany | null>(null);
-  const [reason, setReason] = useState('');
+  const [filter, setFilter] = useState<'todas' | CertificationStatus>('todas');
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [note, setNote] = useState('');
+  const [commissionInput, setCommissionInput] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const canCertify = actor ? hasPermission(actor.role, 'companies:certify') : false;
+  const canEditCommission = actor ? hasPermission(actor.role, 'companies:commission') : false;
 
   const load = async () => {
     setLoading(true);
     try {
-      setCompanies(await adminCompanyRepo.list());
+      const list = await adminCompanyRepo.list();
+      setCompanies(list);
+      if (!selectedId && list.length > 0) {
+        setSelectedId(list[0].id);
+        setCommissionInput(String(list[0].commissionRate ?? 15));
+      }
+    } catch (err) {
+      showToast(getErrorMessage(err, 'No se pudieron cargar las empresas.'), 'error');
     } finally {
       setLoading(false);
     }
@@ -41,37 +55,52 @@ export const AdminCompaniesPage: React.FC = () => {
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim();
-    return companies.filter((c) => {
-      if (statusFilter !== 'TODAS' && c.status !== statusFilter) return false;
-      if (q && !`${c.name} ${c.zone} ${c.rnc}`.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [companies, statusFilter, search]);
+  const filtered = companies.filter((c) => (filter === 'todas' ? true : c.status === filter));
+  const selected = companies.find((c) => c.id === selectedId) ?? filtered[0] ?? null;
 
-  const handleTransition = async (nextStatus: CertificationStatus) => {
-    if (!admin || !selected) return;
-    if (!reason.trim()) {
-      showToast('Debes ingresar un motivo para guardar el cambio de certificación.', 'warning');
+  const runAction = async (action: 'certify' | 'reject' | 'suspend' | 'reactivate') => {
+    if (!actor || !selected) return;
+    setSaving(true);
+    try {
+      if (action === 'certify') {
+        await adminCompanyRepo.certify(actor, selected.id, note || 'Certificada');
+        showToast(`${selected.name} certificada.`, 'success');
+      } else if (action === 'reject') {
+        await adminCompanyRepo.reject(actor, selected.id, note);
+        showToast(`Observaciones enviadas. ${selected.name} permanece pendiente.`, 'info');
+      } else if (action === 'suspend') {
+        await adminCompanyRepo.suspend(actor, selected.id, note);
+        showToast(`${selected.name} suspendida.`, 'warning');
+      } else {
+        await adminCompanyRepo.reactivate(actor, selected.id, note || 'Reactivada');
+        showToast(`${selected.name} reactivada.`, 'success');
+      }
+      setNote('');
+      await load();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'No se pudo completar la acción.'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveCommission = async () => {
+    if (!actor || !selected) return;
+    const rate = Number(commissionInput);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      showToast('Porcentaje de comisión inválido.', 'warning');
       return;
     }
     setSaving(true);
     try {
-      const updated = await adminCompanyRepo.transitionCertification(
-        admin,
-        selected.id,
-        nextStatus,
-        reason
-      );
-      setCompanies(await adminCompanyRepo.list());
-      setSelected(updated);
-      setReason('');
-      showToast(`${updated.name} pasó a estado ${nextStatus}. Evento registrado en auditoría.`, 'success');
+      await adminCompanyRepo.updateCommission(actor, selected.id, rate);
+      showToast(`Comisión de ${selected.name} actualizada a ${rate}%.`, 'success');
+      await load();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo completar el cambio.', 'error');
+      showToast(getErrorMessage(err, 'No se pudo actualizar la comisión.'), 'error');
     } finally {
       setSaving(false);
     }
@@ -81,210 +110,168 @@ export const AdminCompaniesPage: React.FC = () => {
 
   return (
     <div className="proto-pane">
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        {(['TODAS', 'CERTIFICADA', 'EN_REVISION', 'PENDIENTE', 'RECHAZADA', 'SUSPENDIDA'] as const).map(
-          (st) => (
-            <div
-              key={st}
-              className={`fchip ${statusFilter === st ? 'on' : ''}`}
-              onClick={() => setStatusFilter(st)}
-              role="button"
-              tabIndex={0}
-            >
-              {st === 'TODAS' ? `Todas · ${companies.length}` : st}
-            </div>
-          )
-        )}
-        <div className="search" style={{ marginLeft: 'auto', width: '220px' }}>
-          <span>🔎</span>
-          <input
-            placeholder="Buscar empresa o zona…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Buscar empresas"
-          />
-        </div>
+      <div className="filterbar">
+        {(['todas', 'pendiente', 'certificada', 'suspendida'] as const).map((st) => (
+          <div
+            key={st}
+            className={`fchip ${filter === st ? 'on' : ''}`}
+            onClick={() => setFilter(st)}
+            role="button"
+            tabIndex={0}
+          >
+            {st === 'todas'
+              ? `Todas · ${companies.length}`
+              : `${COMPANY_STATUS_LABELS[st]} · ${companies.filter((c) => c.status === st).length}`}
+          </div>
+        ))}
       </div>
 
-      <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-        <table className="proto-table">
-          <thead>
-            <tr>
-              <th>Empresa</th>
-              <th>Zona</th>
-              <th>Personal</th>
-              <th>Certificación</th>
-              <th>Elegible catálogo</th>
-              <th style={{ textAlign: 'right' }}>Acción</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="proto-muted" style={{ textAlign: 'center', padding: 28 }}>
-                  No hay empresas que coincidan con el filtro.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((c) => (
-                <tr
-                  key={c.id}
-                  className="clickable"
-                  onClick={() => {
-                    setSelected(c);
-                    setReason('');
+      <div className="proto-grid2">
+        <div className="proto-card">
+          <div className="cardhead">
+            <div className="t">Empresas ({filtered.length})</div>
+          </div>
+          {filtered.map((c) => (
+            <div
+              key={c.id}
+              className="vitem"
+              onClick={() => {
+                setSelectedId(c.id);
+                setCommissionInput(String(c.commissionRate ?? 15));
+              }}
+              style={{
+                cursor: 'pointer',
+                borderColor: selected?.id === c.id ? 'var(--wine)' : undefined,
+                background: selected?.id === c.id ? '#fdf6f2' : '#fff',
+              }}
+            >
+              <div className="info">
+                <div className="nm">{c.name}</div>
+                <div className="proto-muted">
+                  RNC {c.rnc} · {c.zone} · Comisión {c.commissionRate ?? 15}%
+                </div>
+              </div>
+              <span className={`proto-badge ${COMPANY_STATUS_BADGE[c.status]}`}>
+                {COMPANY_STATUS_LABELS[c.status]}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div className="proto-card" style={{ alignSelf: 'start' }}>
+          {!selected ? (
+            <p className="proto-muted">Selecciona una empresa.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="cardhead" style={{ marginBottom: 0 }}>
+                <div>
+                  <div className="t">{selected.name}</div>
+                  <div className="proto-muted">
+                    {selected.legalName || selected.email} · RNC {selected.rnc}
+                  </div>
+                </div>
+                <span className={`proto-badge ${COMPANY_STATUS_BADGE[selected.status]}`}>
+                  {COMPANY_STATUS_LABELS[selected.status]}
+                </span>
+              </div>
+
+              {selected.lastReason && (
+                <div className="proto-muted" style={{ fontSize: 12 }}>
+                  Última observación: <b>{selected.lastReason}</b>
+                </div>
+              )}
+
+              {canCertify && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <textarea
+                    rows={2}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Observaciones o motivo (obligatorio para rechazar o suspender)…"
+                    style={{
+                      width: '100%',
+                      padding: '9px 12px',
+                      borderRadius: 10,
+                      border: '1px solid var(--line)',
+                      fontSize: 12.5,
+                    }}
+                  />
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {selected.status === 'pendiente' && (
+                      <>
+                        <button
+                          className="tbtn pri"
+                          disabled={saving}
+                          onClick={() => runAction('certify')}
+                        >
+                          ✓ Certificar empresa
+                        </button>
+                        <button
+                          className="tbtn dg"
+                          disabled={saving}
+                          onClick={() => runAction('reject')}
+                        >
+                          Rechazar (permanece pendiente)
+                        </button>
+                      </>
+                    )}
+                    {selected.status === 'certificada' && (
+                      <button
+                        className="tbtn dg"
+                        disabled={saving}
+                        onClick={() => runAction('suspend')}
+                      >
+                        Suspender empresa
+                      </button>
+                    )}
+                    {selected.status === 'suspendida' && (
+                      <button
+                        className="tbtn pri"
+                        disabled={saving}
+                        onClick={() => runAction('reactivate')}
+                      >
+                        Reactivar empresa
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {canEditCommission && (
+                <div
+                  style={{
+                    paddingTop: 12,
+                    borderTop: '1px solid var(--line)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
                   }}
                 >
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{c.name}</div>
-                    <div className="proto-muted" style={{ fontSize: '11px' }}>
-                      RNC ficticio: {c.rnc} · Alta {formatDateShort(c.submittedAt)}
-                    </div>
-                  </td>
-                  <td>{c.zone}</td>
-                  <td>{c.staffCount} especialistas</td>
-                  <td>
-                    <span className={`proto-badge ${CERT_BADGE[c.status]}`}>{c.status}</span>
-                  </td>
-                  <td>
-                    {c.status === 'CERTIFICADA' ? (
-                      <span className="proto-badge b-ok">✔ Sí</span>
-                    ) : (
-                      <span className="proto-badge b-gray">No elegible</span>
-                    )}
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button
-                      className="tbtn pri"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelected(c);
-                        setReason('');
-                      }}
-                    >
-                      Ver
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <Drawer
-        isOpen={Boolean(selected)}
-        onClose={() => setSelected(null)}
-        title={selected ? selected.name : 'Expediente de empresa'}
-        description="Flujo permitido: PENDIENTE → EN_REVISION → CERTIFICADA (ramas RECHAZADA / SUSPENDIDA)."
-      >
-        {selected && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <span className={`proto-badge ${CERT_BADGE[selected.status]}`}>{selected.status}</span>
-              <span className="proto-muted">RNC: {selected.rnc}</span>
-              <span className="proto-muted">· {selected.zone}</span>
-            </div>
-
-            <div className="proto-card" style={{ padding: '14px', fontSize: '12.5px' }}>
-              <div><b>Correo demo:</b> {selected.email}</div>
-              <div><b>Personal registrado:</b> {selected.staffCount}</div>
-              <div><b>Servicios completados:</b> {selected.completedJobs}</div>
-              {selected.lastReason && (
-                <div style={{ marginTop: '8px' }} className="proto-muted">
-                  <b>Última nota:</b> {selected.lastReason}
+                  <span style={{ fontSize: 12, fontWeight: 600 }}>Comisión (%):</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    value={commissionInput}
+                    onChange={(e) => setCommissionInput(e.target.value)}
+                    style={{
+                      width: 80,
+                      padding: '6px 8px',
+                      borderRadius: 8,
+                      border: '1px solid var(--line)',
+                      fontSize: 12.5,
+                    }}
+                  />
+                  <button className="tbtn pri" disabled={saving} onClick={handleSaveCommission}>
+                    Guardar comisión
+                  </button>
                 </div>
               )}
             </div>
-
-            <div>
-              <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Motivo / justificación (obligatorio)
-              </label>
-              <textarea
-                rows={3}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Registra el motivo de aprobación, revisión, rechazo o suspensión…"
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--line)',
-                  font: 'inherit',
-                  fontSize: '12px',
-                }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {selected.status === 'PENDIENTE' && (
-                <>
-                  <button
-                    className="tbtn pri"
-                    disabled={saving}
-                    onClick={() => handleTransition('EN_REVISION')}
-                  >
-                    Mover a EN_REVISION
-                  </button>
-                  <button
-                    className="tbtn dg"
-                    disabled={saving}
-                    onClick={() => handleTransition('RECHAZADA')}
-                  >
-                    Rechazar solicitud
-                  </button>
-                </>
-              )}
-              {selected.status === 'EN_REVISION' && (
-                <>
-                  <button
-                    className="tbtn pri"
-                    disabled={saving}
-                    onClick={() => handleTransition('CERTIFICADA')}
-                  >
-                    ✔ Aprobar certificación
-                  </button>
-                  <button
-                    className="tbtn dg"
-                    disabled={saving}
-                    onClick={() => handleTransition('RECHAZADA')}
-                  >
-                    Rechazar
-                  </button>
-                </>
-              )}
-              {selected.status === 'CERTIFICADA' && (
-                <button
-                  className="tbtn dg"
-                  disabled={saving}
-                  onClick={() => handleTransition('SUSPENDIDA')}
-                >
-                  Suspender certificación
-                </button>
-              )}
-              {selected.status === 'SUSPENDIDA' && (
-                <button
-                  className="tbtn pri"
-                  disabled={saving}
-                  onClick={() => handleTransition('CERTIFICADA')}
-                >
-                  Restaurar certificación
-                </button>
-              )}
-              {selected.status === 'RECHAZADA' && (
-                <button
-                  className="tbtn"
-                  disabled={saving}
-                  onClick={() => handleTransition('EN_REVISION')}
-                >
-                  Reabrir en EN_REVISION
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </Drawer>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

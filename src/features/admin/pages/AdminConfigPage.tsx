@@ -1,117 +1,222 @@
-import React, { useState } from 'react';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { showToast } from '@/utils/toast';
+import React, { useEffect, useState } from 'react';
+import { adminConfigRepo } from '../services';
+import { useAdminAuthStore } from '../store';
+import { AdminConfigParams } from '../types';
 import { PERMISSION_MATRIX_ROWS } from '../permissions';
-import { adminStorage } from '../services';
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import { getErrorMessage } from '@/lib/api';
+import { showToast } from '@/utils/toast';
 
 /**
  * A12 · Configuración general (/admin/configuracion)
- * Acceso exclusivo Superadmin. Muestra parámetros aprobados, matriz de roles,
- * estado de política de reembolso y restablecimiento confirmado de datos demo.
+ * Parámetros reales editables exclusivamente por `superadmin` contra GET/PATCH /api/v1/admin/configuracion.
  */
 export const AdminConfigPage: React.FC = () => {
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const { user: actor } = useAdminAuthStore();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<AdminConfigParams>({
+    comisionPorDefecto: 15,
+    itbis: 18,
+    penalidadConfirmada: 15,
+    penalidadEnCamino: 30,
+    toleranciaPuntualidadMinutos: 15,
+    slaHoras: { alta: 4, media: 12, baja: 24 },
+  });
 
-  const handleConfirmReset = () => {
-    adminStorage.resetDemo();
-    setConfirmOpen(false);
-    showToast('Fixtures de demostración restablecidos al estado inicial.', 'success');
-    window.location.reload();
+  useEffect(() => {
+    if (!actor) return;
+    setLoading(true);
+    adminConfigRepo
+      .get(actor)
+      .then(setForm)
+      .catch((err) => showToast(getErrorMessage(err, 'No se pudo cargar la configuración.'), 'error'))
+      .finally(() => setLoading(false));
+  }, [actor]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actor) return;
+    setSaving(true);
+    try {
+      const updated = await adminConfigRepo.update(actor, form);
+      setForm(updated);
+      showToast('Configuración global guardada correctamente.', 'success');
+    } catch (err) {
+      showToast(getErrorMessage(err, 'No se pudo guardar la configuración.'), 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
+  if (loading) return <LoadingSkeleton rows={5} />;
+
   return (
-    <div className="proto-pane" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <div className="proto-grid2b">
-        <div className="proto-card">
-          <div className="cardhead">
-            <div className="t">Parámetros de demostración</div>
-            <span className="proto-badge b-ok">Solo Superadmin</span>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '12.5px' }}>
-            <div className="vitem" style={{ marginBottom: 0 }}>
-              <div className="info">
-                <div className="nm">Roles administrativos</div>
-                <div className="proto-muted">3 perfiles definidos: Soporte, Supervisor y Superadmin</div>
-              </div>
-              <span className="proto-badge b-ok">3 activos</span>
-            </div>
-
-            <div className="vitem" style={{ marginBottom: 0 }}>
-              <div className="info">
-                <div className="nm">Categorías MVP</div>
-                <div className="proto-muted">Express · Limpieza profunda · Mudanza</div>
-              </div>
-              <span className="proto-badge b-ok">3 habilitadas</span>
-            </div>
-
-            <div className="vitem" style={{ marginBottom: 0 }}>
-              <div className="info">
-                <div className="nm">Política de reembolso</div>
-                <div className="proto-muted">
-                  Sin plazos ni porcentajes definidos todavía; trámites solo en modo simulación.
-                </div>
-              </div>
-              <span className="proto-badge b-warn">Pendiente de aprobación</span>
-            </div>
-          </div>
+    <div className="proto-pane" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="proto-card">
+        <div className="cardhead">
+          <div className="t">Parámetros globales de la plataforma</div>
+          <span className="proto-badge b-wine">Solo Superadmin</span>
         </div>
 
-        <div className="proto-card">
-          <div className="cardhead">
-            <div className="t">Restablecer datos de demo</div>
-            <span className="proto-badge b-tang">Acción con confirmación</span>
+        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            <label style={{ fontSize: 12, fontWeight: 600 }}>
+              Comisión por defecto (% sobre subtotal, provisional)
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={0.5}
+                value={form.comisionPorDefecto}
+                onChange={(e) => setForm({ ...form, comisionPorDefecto: Number(e.target.value) })}
+                style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
+              />
+            </label>
+
+            <label style={{ fontSize: 12, fontWeight: 600 }}>
+              ITBIS (%)
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={0.5}
+                value={form.itbis}
+                onChange={(e) => setForm({ ...form, itbis: Number(e.target.value) })}
+                style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
+              />
+            </label>
+
+            <label style={{ fontSize: 12, fontWeight: 600 }}>
+              Penalidad cancelación confirmada (%)
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                value={form.penalidadConfirmada}
+                onChange={(e) => setForm({ ...form, penalidadConfirmada: Number(e.target.value) })}
+                style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
+              />
+            </label>
+
+            <label style={{ fontSize: 12, fontWeight: 600 }}>
+              Penalidad cancelación en camino (%)
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                value={form.penalidadEnCamino}
+                onChange={(e) => setForm({ ...form, penalidadEnCamino: Number(e.target.value) })}
+                style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
+              />
+            </label>
+
+            <label style={{ fontSize: 12, fontWeight: 600 }}>
+              Tolerancia de puntualidad (minutos)
+              <input
+                type="number"
+                min={0}
+                max={120}
+                step={1}
+                value={form.toleranciaPuntualidadMinutos}
+                onChange={(e) =>
+                  setForm({ ...form, toleranciaPuntualidadMinutos: Number(e.target.value) })
+                }
+                style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
+              />
+            </label>
           </div>
-          <p className="proto-muted" style={{ lineHeight: 1.6, marginBottom: '16px' }}>
-            Restaura todos los registros almacenados localmente (empresas, verificaciones,
-            tickets, reseñas, auditoría y reservas del portal empresarial) a los fixtures
-            originales de demostración. No afecta sistemas externos.
-          </p>
-          <button className="tbtn dg" onClick={() => setConfirmOpen(true)}>
-            🔄 Restablecer escenario de demostración
-          </button>
-        </div>
+
+          <div style={{ paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+            <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--wine)', marginBottom: 8 }}>
+              SLA de soporte (horas por prioridad)
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+              <label style={{ fontSize: 12, fontWeight: 600 }}>
+                Prioridad Alta (h)
+                <input
+                  type="number"
+                  min={1}
+                  value={form.slaHoras.alta ?? ''}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      slaHoras: { ...form.slaHoras, alta: e.target.value ? Number(e.target.value) : null },
+                    })
+                  }
+                  style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
+                />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 600 }}>
+                Prioridad Media (h)
+                <input
+                  type="number"
+                  min={1}
+                  value={form.slaHoras.media ?? ''}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      slaHoras: { ...form.slaHoras, media: e.target.value ? Number(e.target.value) : null },
+                    })
+                  }
+                  style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
+                />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 600 }}>
+                Prioridad Baja (h)
+                <input
+                  type="number"
+                  min={1}
+                  value={form.slaHoras.baja ?? ''}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      slaHoras: { ...form.slaHoras, baja: e.target.value ? Number(e.target.value) : null },
+                    })
+                  }
+                  style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="submit" className="tbtn pri" disabled={saving}>
+              {saving ? 'Guardando…' : 'Guardar configuración'}
+            </button>
+          </div>
+        </form>
       </div>
 
-      {/* Matriz de permisos administrativos */}
-      <div className="proto-card" style={{ padding: '14px 12px 8px', overflowX: 'auto' }}>
-        <div className="cardhead" style={{ padding: '0 8px' }}>
-          <div className="t">Matriz de permisos administrativos (RBAC demo)</div>
-          <span className="proto-muted">Secretos de pago nunca se exponen a ningún rol</span>
+      <div className="proto-card" style={{ padding: '12px 14px', overflowX: 'auto' }}>
+        <div className="cardhead">
+          <div className="t">Matriz de permisos por nivel administrativo</div>
         </div>
         <table className="proto-table">
           <thead>
             <tr>
-              <th>Operación / módulo</th>
+              <th>Operación</th>
               <th>Soporte</th>
-              <th>Supervisor</th>
+              <th>Operaciones</th>
+              <th>Finanzas</th>
               <th>Superadmin</th>
             </tr>
           </thead>
           <tbody>
             {PERMISSION_MATRIX_ROWS.map((row) => (
               <tr key={row.operation}>
-                <td style={{ fontWeight: 600 }}>{row.operation}</td>
+                <td><b>{row.operation}</b></td>
                 <td>{row.soporte}</td>
-                <td>{row.supervisor}</td>
-                <td>
-                  <b>{row.superadmin}</b>
-                </td>
+                <td>{row.operaciones}</td>
+                <td>{row.finanzas}</td>
+                <td>{row.superadmin}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-
-      <ConfirmDialog
-        isOpen={confirmOpen}
-        onCancel={() => setConfirmOpen(false)}
-        onConfirm={handleConfirmReset}
-        title="¿Restablecer datos de demostración?"
-        description="Se restaurarán los fixtures iniciales en localStorage para el backoffice y el portal empresarial."
-        confirmLabel="Sí, restablecer"
-        cancelLabel="Cancelar"
-        variant="danger"
-      />
     </div>
   );
 };

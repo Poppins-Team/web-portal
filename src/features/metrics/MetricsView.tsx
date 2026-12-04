@@ -7,7 +7,14 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { formatCurrencyRD } from '@/utils/format';
 import { downloadCSV } from '@/utils/csv';
 import { showToast } from '@/utils/toast';
-import { buildTransactions, categoryMix, countByStatus, summarizeTransactions } from '@/utils/metrics';
+import {
+  buildTransactions,
+  categoryMix,
+  countByStatus,
+  STAFF_STATUS_BADGE,
+  STAFF_STATUS_LABELS,
+  summarizeTransactions,
+} from '@/utils/metrics';
 import { MONTH_LABELS } from '@/utils/dates';
 
 export const MetricsView: React.FC = () => {
@@ -53,7 +60,7 @@ export const MetricsView: React.FC = () => {
 
     const customers = new Map<string, number>();
     bookings
-      .filter((b) => b.status !== 'CANCELADA')
+      .filter((b) => b.status !== 'cancelada')
       .forEach((b) => customers.set(b.customerName, (customers.get(b.customerName) ?? 0) + 1));
     const repeat = Array.from(customers.values()).filter((n) => n > 1).length;
     const repeatRate = customers.size ? Math.round((repeat / customers.size) * 100) : 0;
@@ -74,8 +81,8 @@ export const MetricsView: React.FC = () => {
 
     const staffRows = staff
       .map((s) => {
-        const assigned = bookings.filter((b) => b.assignedStaffId === s.id && b.status !== 'CANCELADA');
-        const completed = assigned.filter((b) => b.status === 'COMPLETADA');
+        const assigned = bookings.filter((b) => b.assignedStaffId === s.id && b.status !== 'cancelada');
+        const completed = assigned.filter((b) => b.status === 'completada');
         const revenue = assigned.filter((b) => b.paymentApproved).reduce((sum, b) => sum + b.totalAmount, 0);
         const staffReviews = reviews.filter((r) => r.staffName === s.name);
         const avg = staffReviews.length ? staffReviews.reduce((x, r) => x + r.rating, 0) / staffReviews.length : null;
@@ -86,8 +93,8 @@ export const MetricsView: React.FC = () => {
     return {
       summary,
       ticket: summary.count ? summary.gross / summary.count : 0,
-      completionRate: Math.round((counts.COMPLETADA / total) * 100),
-      cancelRate: Math.round((counts.CANCELADA / total) * 100),
+      completionRate: Math.round((counts.completada / total) * 100),
+      cancelRate: Math.round((counts.cancelada / total) * 100),
       repeatRate,
       mix,
       ratingTrend,
@@ -263,15 +270,8 @@ export const MetricsView: React.FC = () => {
                 <td style={{ fontWeight: 600 }}>{r.staff.name}</td>
                 <td>{r.staff.zone}</td>
                 <td>
-                  <span
-                    className={`proto-badge ${r.staff.status === 'VERIFICADO' || r.staff.status === 'VERIFICADA'
-                        ? 'b-ok'
-                        : r.staff.status === 'PENDIENTE'
-                          ? 'b-warn'
-                          : 'b-wine'
-                      }`}
-                  >
-                    {r.staff.status}
+                  <span className={`proto-badge ${STAFF_STATUS_BADGE[r.staff.status]}`}>
+                    {STAFF_STATUS_LABELS[r.staff.status]}
                   </span>
                 </td>
                 <td>{r.assigned}</td>

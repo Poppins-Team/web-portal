@@ -18,11 +18,11 @@ const AVATAR_GRADIENTS = [
 
 const STATUS_CHIPS: { value: BookingStatus | 'todas'; label: string }[] = [
   { value: 'todas', label: 'Todas' },
-  { value: 'CONFIRMADA', label: 'Confirmadas' },
-  { value: 'EN_CAMINO', label: 'En camino' },
-  { value: 'EN_EJECUCION', label: 'En ejecución' },
-  { value: 'COMPLETADA', label: 'Completadas' },
-  { value: 'CANCELADA', label: 'Canceladas' },
+  { value: 'confirmada', label: 'Confirmadas' },
+  { value: 'en_camino', label: 'En camino' },
+  { value: 'en_ejecucion', label: 'En ejecución' },
+  { value: 'completada', label: 'Completadas' },
+  { value: 'cancelada', label: 'Canceladas' },
 ];
 
 type SortKey = 'id' | 'customerName' | 'date' | 'totalAmount';
@@ -257,7 +257,7 @@ export const BookingsListView: React.FC = () => {
                   <td>
                     {b.assignedStaffName ? (
                       <span style={{ fontWeight: 500 }}>{b.assignedStaffName}</span>
-                    ) : b.status === 'CANCELADA' ? (
+                    ) : b.status === 'cancelada' ? (
                       <span className="proto-muted">—</span>
                     ) : (
                       <span className="proto-badge b-warn">Sin asignar</span>
@@ -265,13 +265,13 @@ export const BookingsListView: React.FC = () => {
                   </td>
                   <td style={{ textAlign: 'right' }}>
                     <button
-                      className={`tbtn ${!b.assignedStaffId && b.status === 'CONFIRMADA' ? 'pri' : ''}`}
+                      className={`tbtn ${!b.assignedStaffId && b.status === 'confirmada' ? 'pri' : ''}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         navigate(`/empresa/reservas/${b.id}`);
                       }}
                     >
-                      {!b.assignedStaffId && b.status === 'CONFIRMADA' ? 'Asignar' : 'Ver detalle'}
+                      {!b.assignedStaffId && b.status === 'confirmada' ? 'Asignar' : 'Ver detalle'}
                     </button>
                   </td>
                 </tr>

@@ -52,7 +52,7 @@ export const CompanyProfileView: React.FC = () => {
       setProfile(updated);
       addToast({
         title: 'Perfil actualizado',
-        description: 'Los datos comerciales se han guardado exitosamente en el almacenamiento local.',
+        description: 'Los datos comerciales de la empresa se guardaron correctamente.',
         type: 'success',
       });
     } finally {
@@ -266,7 +266,7 @@ export const CompanyProfileView: React.FC = () => {
               disabled={saving}
               style={{ padding: '10px 24px', fontSize: '13px' }}
             >
-              {saving ? 'Guardando…' : 'Guardar cambios locales'}
+              {saving ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>
         </form>

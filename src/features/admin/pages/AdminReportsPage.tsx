@@ -40,7 +40,7 @@ export const AdminReportsPage: React.FC = () => {
   }, [bookings, categoryFilter, period]);
 
   const report = useMemo(() => {
-    const active = filtered.filter((b) => b.status !== 'CANCELADA');
+    const active = filtered.filter((b) => b.status !== 'cancelada');
     const total = active.length || 1;
     const catCounts = {
       Express: active.filter((b) => mapCategory(b.serviceName) === 'Express').length,
@@ -66,9 +66,9 @@ export const AdminReportsPage: React.FC = () => {
     const snap = adminStorage.getSnapshot();
     return {
       activeCount: active.length,
-      completedCount: active.filter((b) => b.status === 'COMPLETADA').length,
+      completedCount: active.filter((b) => b.status === 'completada').length,
       totalVolume: active.reduce((s, b) => s + b.totalAmount, 0),
-      certifiedCompanies: snap.companies.filter((c) => c.status === 'CERTIFICADA').length,
+      certifiedCompanies: snap.companies.filter((c) => c.status === 'certificada').length,
       catRows: [
         { name: 'Express', count: catCounts.Express, pct: Math.round((catCounts.Express / total) * 100), color: 'var(--coral)' },
         { name: 'Profunda', count: catCounts.Profunda, pct: Math.round((catCounts.Profunda / total) * 100), color: 'var(--wine)' },

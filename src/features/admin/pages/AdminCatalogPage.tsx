@@ -1,147 +1,388 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { adminCatalogRepo } from '../services';
+import { useAdminAuthStore } from '../store';
+import { hasPermission } from '../permissions';
+import { AdminServiceOffer, CatalogAddon, CatalogCategory, CertificationStatus } from '../types';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { formatCurrencyRD } from '@/utils/format';
-import { adminCatalogRepo } from '../services';
-import { AdminServiceOffer, CertificationStatus } from '../types';
+import { getErrorMessage } from '@/lib/api';
+import { showToast } from '@/utils/toast';
+import { isMockMode } from '@/lib/env';
 
-type OfferWithEligibility = AdminServiceOffer & {
-  companyStatus: CertificationStatus;
-  eligible: boolean;
-};
+type CatalogTab = 'categorias' | 'adicionales' | 'ofertas';
 
 /**
- * A07 · Supervisión del catálogo (/admin/servicios)
- * Revisa ofertas activas por empresa y categoría MVP (Express, Profunda, Mudanza),
- * detectando publicaciones de empresas suspendidas o no certificadas.
+ * A07 · Catálogo general (/admin/servicios)
+ * CRUD de categorías (/admin/categorias) y servicios adicionales (/admin/servicios-adicionales),
+ * más revisión de ofertas por empresa.
  */
 export const AdminCatalogPage: React.FC = () => {
+  const { user: actor } = useAdminAuthStore();
+  const [tab, setTab] = useState<CatalogTab>('categorias');
   const [loading, setLoading] = useState(true);
-  const [offers, setOffers] = useState<OfferWithEligibility[]>([]);
-  const [categoryFilter, setCategoryFilter] = useState<'TODAS' | 'Express' | 'Profunda' | 'Mudanza'>('TODAS');
-  const [onlyAlerts, setOnlyAlerts] = useState(false);
-  const [search, setSearch] = useState('');
+  const [categories, setCategories] = useState<CatalogCategory[]>([]);
+  const [addons, setAddons] = useState<CatalogAddon[]>([]);
+  const [offers, setOffers] = useState<
+    (AdminServiceOffer & { companyStatus: CertificationStatus; eligible: boolean })[]
+  >([]);
+
+  // Form categoría
+  const [catCodigo, setCatCodigo] = useState('');
+  const [catNombre, setCatNombre] = useState('');
+  const [catDesc, setCatDesc] = useState('');
+
+  // Form adicional
+  const [addNombre, setAddNombre] = useState('');
+  const [addDesc, setAddDesc] = useState('');
+  const [addPrice, setAddPrice] = useState('350');
+  const [saving, setSaving] = useState(false);
+
+  const canManage = actor ? hasPermission(actor.role, 'catalog:manage') : false;
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [cats, adds, offs] = await Promise.all([
+        adminCatalogRepo.listCategories(),
+        adminCatalogRepo.listAddons(),
+        adminCatalogRepo.listOffers(),
+      ]);
+      setCategories(cats);
+      setAddons(adds);
+      setOffers(offs);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'No se pudo cargar el catálogo general.'), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    adminCatalogRepo
-      .list()
-      .then(setOffers)
-      .finally(() => setLoading(false));
+    load();
   }, []);
 
-  const alertsCount = offers.filter((o) => o.active && o.companyStatus !== 'CERTIFICADA').length;
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actor || !catCodigo.trim() || !catNombre.trim()) return;
+    setSaving(true);
+    try {
+      await adminCatalogRepo.createCategory(actor, {
+        codigo: catCodigo.trim().toLowerCase(),
+        nombre: catNombre.trim(),
+        descripcion: catDesc.trim(),
+        activa: true,
+      });
+      setCatCodigo('');
+      setCatNombre('');
+      setCatDesc('');
+      showToast('Categoría creada.', 'success');
+      await load();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim();
-    return offers.filter((o) => {
-      if (categoryFilter !== 'TODAS' && o.category !== categoryFilter) return false;
-      if (onlyAlerts && !(o.active && o.companyStatus !== 'CERTIFICADA')) return false;
-      if (q && !`${o.name} ${o.companyName} ${o.category}`.toLowerCase().includes(q)) return false;
-      return true;
-    });
-  }, [offers, categoryFilter, onlyAlerts, search]);
+  const handleToggleCategory = async (cat: CatalogCategory) => {
+    if (!actor) return;
+    try {
+      await adminCatalogRepo.updateCategory(actor, cat.id, { activa: !cat.activa });
+      showToast(`Categoría "${cat.nombre}" ${cat.activa ? 'desactivada' : 'activada'}.`, 'info');
+      await load();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    }
+  };
+
+  const handleDeleteCategory = async (cat: CatalogCategory) => {
+    if (!actor || !window.confirm(`¿Eliminar la categoría "${cat.nombre}"?`)) return;
+    try {
+      await adminCatalogRepo.deleteCategory(actor, cat.id);
+      showToast('Categoría eliminada.', 'success');
+      await load();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    }
+  };
+
+  const handleCreateAddon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actor || !addNombre.trim()) return;
+    setSaving(true);
+    try {
+      await adminCatalogRepo.createAddon(actor, {
+        nombre: addNombre.trim(),
+        descripcion: addDesc.trim(),
+        precioSugeridoRD: Number(addPrice) || 0,
+        activo: true,
+      });
+      setAddNombre('');
+      setAddDesc('');
+      setAddPrice('350');
+      showToast('Servicio adicional creado.', 'success');
+      await load();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleAddon = async (addon: CatalogAddon) => {
+    if (!actor) return;
+    try {
+      await adminCatalogRepo.updateAddon(actor, addon.id, { activo: !addon.activo });
+      showToast(`Servicio adicional "${addon.nombre}" actualizado.`, 'info');
+      await load();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    }
+  };
+
+  const handleDeleteAddon = async (addon: CatalogAddon) => {
+    if (!actor || !window.confirm(`¿Eliminar "${addon.nombre}"?`)) return;
+    try {
+      await adminCatalogRepo.deleteAddon(actor, addon.id);
+      showToast('Servicio adicional eliminado.', 'success');
+      await load();
+    } catch (err) {
+      showToast(getErrorMessage(err), 'error');
+    }
+  };
 
   if (loading) return <LoadingSkeleton rows={5} />;
 
   return (
     <div className="proto-pane">
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        {(['TODAS', 'Express', 'Profunda', 'Mudanza'] as const).map((cat) => (
-          <div
-            key={cat}
-            className={`fchip ${categoryFilter === cat ? 'on' : ''}`}
-            onClick={() => setCategoryFilter(cat)}
-            role="button"
-            tabIndex={0}
-          >
-            {cat === 'TODAS' ? `Todas · ${offers.length}` : cat}
-          </div>
-        ))}
+      <div className="filterbar">
         <div
-          className={`fchip ${onlyAlerts ? 'on' : ''}`}
-          onClick={() => setOnlyAlerts((v) => !v)}
+          className={`fchip ${tab === 'categorias' ? 'on' : ''}`}
+          onClick={() => setTab('categorias')}
           role="button"
           tabIndex={0}
         >
-          ⚠ Alertas de elegibilidad · {alertsCount}
+          Categorías ({categories.length})
         </div>
-        <div className="search" style={{ marginLeft: 'auto', width: '220px' }}>
-          <span>🔎</span>
-          <input
-            placeholder="Buscar empresa o servicio…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="Buscar ofertas del catálogo"
-          />
+        <div
+          className={`fchip ${tab === 'adicionales' ? 'on' : ''}`}
+          onClick={() => setTab('adicionales')}
+          role="button"
+          tabIndex={0}
+        >
+          Servicios adicionales ({addons.length})
+        </div>
+        <div
+          className={`fchip ${tab === 'ofertas' ? 'on' : ''}`}
+          onClick={() => setTab('ofertas')}
+          role="button"
+          tabIndex={0}
+        >
+          Ofertas por empresa
         </div>
       </div>
 
-      <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-        <div className="proto-muted" style={{ padding: '6px 12px 10px' }}>
-          Categorías MVP habilitadas: Express, Profunda y Mudanza. Las variaciones de tarifa nunca modifican reservas ya agendadas (RN-07).
-        </div>
-        <table className="proto-table">
-          <thead>
-            <tr>
-              <th>Categoría</th>
-              <th>Servicio</th>
-              <th>Empresa</th>
-              <th>Duración</th>
-              <th>Tarifa</th>
-              <th>Estado oferta</th>
-              <th>Elegible en marketplace</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="proto-muted" style={{ textAlign: 'center', padding: 28 }}>
-                  No hay ofertas que coincidan con el filtro.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((o) => {
-                const suspendedAlert = o.active && o.companyStatus !== 'CERTIFICADA';
-                return (
-                  <tr key={o.id}>
+      {tab === 'categorias' && (
+        <div className="proto-grid2">
+          <div className="proto-card" style={{ padding: '8px 10px' }}>
+            <table className="proto-table">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Nombre</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {categories.map((c) => (
+                  <tr key={c.id}>
+                    <td style={{ fontFamily: 'monospace' }}>{c.codigo}</td>
                     <td>
-                      <span className="proto-badge b-gray">{o.category}</span>
-                    </td>
-                    <td style={{ fontWeight: 600 }}>{o.name}</td>
-                    <td>
-                      <div>{o.companyName}</div>
-                      <div className="proto-muted" style={{ fontSize: '10.5px' }}>
-                        Certificación: {o.companyStatus}
-                      </div>
-                    </td>
-                    <td>{o.durationHours} h</td>
-                    <td>
-                      <b style={{ color: 'var(--red)', fontFamily: 'monospace' }}>
-                        {formatCurrencyRD(o.price)}
-                      </b>
+                      <b>{c.nombre}</b>
+                      <div className="proto-muted" style={{ fontSize: 11 }}>{c.descripcion}</div>
                     </td>
                     <td>
-                      <span className={`proto-badge ${o.active ? 'b-ok' : 'b-gray'}`}>
-                        {o.active ? 'ACTIVO' : 'INACTIVO'}
+                      <span className={`proto-badge ${c.activa ? 'b-ok' : 'b-gray'}`}>
+                        {c.activa ? 'Activa' : 'Inactiva'}
                       </span>
                     </td>
                     <td>
-                      {o.eligible ? (
-                        <span className="proto-badge b-ok">✔ Elegible</span>
-                      ) : suspendedAlert ? (
-                        <span className="proto-badge b-wine">
-                          ⚠ Bloqueado ({o.companyStatus})
-                        </span>
-                      ) : (
-                        <span className="proto-badge b-gray">No publicado</span>
+                      {canManage && (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button className="tbtn" onClick={() => handleToggleCategory(c)}>
+                            {c.activa ? 'Desactivar' : 'Activar'}
+                          </button>
+                          <button className="tbtn dg" onClick={() => handleDeleteCategory(c)}>
+                            Eliminar
+                          </button>
+                        </div>
                       )}
                     </td>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {canManage && (
+            <div className="proto-card" style={{ alignSelf: 'start' }}>
+              <div className="cardhead">
+                <div className="t">Nueva categoría</div>
+              </div>
+              <form onSubmit={handleCreateCategory} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <input
+                  type="text"
+                  placeholder="Código (ej. express, profunda, mudanza)"
+                  value={catCodigo}
+                  onChange={(e) => setCatCodigo(e.target.value)}
+                  required
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', fontSize: 12.5 }}
+                />
+                <input
+                  type="text"
+                  placeholder="Nombre visible"
+                  value={catNombre}
+                  onChange={(e) => setCatNombre(e.target.value)}
+                  required
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', fontSize: 12.5 }}
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Descripción"
+                  value={catDesc}
+                  onChange={(e) => setCatDesc(e.target.value)}
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', fontSize: 12.5 }}
+                />
+                <button type="submit" className="tbtn pri" disabled={saving}>
+                  {saving ? 'Guardando…' : 'Crear categoría'}
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'adicionales' && (
+        <div className="proto-grid2">
+          <div className="proto-card" style={{ padding: '8px 10px' }}>
+            <table className="proto-table">
+              <thead>
+                <tr>
+                  <th>Servicio adicional</th>
+                  <th>Precio sugerido</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {addons.map((a) => (
+                  <tr key={a.id}>
+                    <td>
+                      <b>{a.nombre}</b>
+                      <div className="proto-muted" style={{ fontSize: 11 }}>{a.descripcion}</div>
+                    </td>
+                    <td>{formatCurrencyRD(a.precioSugeridoRD)}</td>
+                    <td>
+                      <span className={`proto-badge ${a.activo ? 'b-ok' : 'b-gray'}`}>
+                        {a.activo ? 'Activo' : 'Inactivo'}
+                      </span>
+                    </td>
+                    <td>
+                      {canManage && (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button className="tbtn" onClick={() => handleToggleAddon(a)}>
+                            {a.activo ? 'Desactivar' : 'Activar'}
+                          </button>
+                          <button className="tbtn dg" onClick={() => handleDeleteAddon(a)}>
+                            Eliminar
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {canManage && (
+            <div className="proto-card" style={{ alignSelf: 'start' }}>
+              <div className="cardhead">
+                <div className="t">Nuevo servicio adicional</div>
+              </div>
+              <form onSubmit={handleCreateAddon} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <input
+                  type="text"
+                  placeholder="Nombre (ej. Limpieza de horno)"
+                  value={addNombre}
+                  onChange={(e) => setAddNombre(e.target.value)}
+                  required
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', fontSize: 12.5 }}
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Descripción"
+                  value={addDesc}
+                  onChange={(e) => setAddDesc(e.target.value)}
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', fontSize: 12.5 }}
+                />
+                <input
+                  type="number"
+                  min={0}
+                  step={50}
+                  placeholder="Precio sugerido RD$"
+                  value={addPrice}
+                  onChange={(e) => setAddPrice(e.target.value)}
+                  required
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--line)', fontSize: 12.5 }}
+                />
+                <button type="submit" className="tbtn pri" disabled={saving}>
+                  {saving ? 'Guardando…' : 'Crear servicio adicional'}
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === 'ofertas' && (
+        <div className="proto-card" style={{ padding: '14px 16px' }}>
+          {!isMockMode() ? (
+            <p className="proto-muted" style={{ fontSize: 12.5 }}>
+              Pendiente con backend: el OpenAPI v1 aún no expone un endpoint global para listar
+              ofertas de servicio de todas las empresas (`GET /admin/servicios` o similar).
+            </p>
+          ) : (
+            <table className="proto-table">
+              <thead>
+                <tr>
+                  <th>Empresa</th>
+                  <th>Categoría</th>
+                  <th>Servicio</th>
+                  <th>Precio</th>
+                  <th>Elegible</th>
+                </tr>
+              </thead>
+              <tbody>
+                {offers.map((o) => (
+                  <tr key={o.id}>
+                    <td><b>{o.companyName}</b> ({o.companyStatus})</td>
+                    <td>{o.category}</td>
+                    <td>{o.name}</td>
+                    <td>{formatCurrencyRD(o.price)}</td>
+                    <td>
+                      <span className={`proto-badge ${o.eligible ? 'b-ok' : 'b-wine'}`}>
+                        {o.eligible ? 'Elegible' : 'No elegible'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
     </div>
   );
 };

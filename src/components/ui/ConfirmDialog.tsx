@@ -12,6 +12,7 @@ interface ConfirmDialogProps {
   isLoading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  children?: React.ReactNode;
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -24,6 +25,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   isLoading = false,
   onConfirm,
   onCancel,
+  children,
 }) => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -60,9 +62,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           >
             <AlertCircle className="w-5 h-5" />
           </div>
-          <div>
+          <div className="flex-1">
             <h3 className="text-base font-semibold text-gray-900">{title}</h3>
             <p className="text-xs text-gray-600 mt-1 leading-relaxed">{description}</p>
+            {children}
           </div>
         </div>
 
