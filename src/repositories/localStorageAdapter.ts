@@ -1,4 +1,4 @@
-﻿import {
+import {
   initialBookingsList,
   initialCompanyProfile,
   initialFinanceSummary,

@@ -2,11 +2,10 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ENV, isSupabaseConfigured } from './env';
 
 let cachedClient: SupabaseClient | null = null;
+let cachedRecoveryClient: SupabaseClient | null = null;
 
 /**
- * Devuelve el cliente singleton de Supabase Auth.
- * Si faltan VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY, retorna null
- * para que la UI muestre un error controlado en lugar de fallar al cargar.
+ * Cliente singleton de Supabase Auth para sesiones persistentes del portal y backoffice.
  */
 export function getSupabaseClient(): SupabaseClient | null {
   if (cachedClient) return cachedClient;
@@ -20,6 +19,24 @@ export function getSupabaseClient(): SupabaseClient | null {
     },
   });
   return cachedClient;
+}
+
+/**
+ * Cliente dedicado para el flujo de restablecimiento y recuperación de contraseña (ORDEN-ALAN-WEB-1, D-2).
+ * No persiste sesión en localStorage, no refresca tokens automáticamente y no lee la URL al cargar.
+ */
+export function getRecoverySupabaseClient(): SupabaseClient | null {
+  if (cachedRecoveryClient) return cachedRecoveryClient;
+  if (!isSupabaseConfigured()) return null;
+
+  cachedRecoveryClient = createClient(ENV.SUPABASE_URL, ENV.SUPABASE_ANON_KEY, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+  return cachedRecoveryClient;
 }
 
 export async function getAccessToken(): Promise<string | null> {

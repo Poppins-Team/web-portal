@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { useUIStore } from '@/store/uiStore';
 import { PoppinsLogo } from '@/assets/PoppinsLogo';
@@ -82,6 +82,16 @@ export const LoginView: React.FC = () => {
           autoComplete="current-password"
           required
         />
+
+        <div className="flex justify-end">
+          <Link
+            to="/cuenta/recuperar"
+            state={{ from: '/empresa/login' }}
+            className="text-xs font-semibold text-poppins-brandred hover:underline py-1"
+          >
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </div>
 
         <div className="pt-2">
           <Button
