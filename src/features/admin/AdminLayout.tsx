@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '@/components/ui/BrandLogo';
-import { NAV_ICONS } from '@/assets/prototypeAssets';
+import { NAV_ICONS } from '@/assets/iconos';
 import { ToastContainer } from '@/components/ui/Toast';
 import { useAdminAuthStore } from './store';
 import { AdminPermission } from './types';
@@ -10,10 +10,9 @@ import {
   canAccessAdminRoute,
   hasPermission,
 } from './permissions';
-import { adminStorage } from './services';
 import { AccessDenied } from './components/AccessDenied';
-import { showToast } from '@/utils/toast';
-import { isMockMode } from '@/lib/env';
+import { entorno } from '@/config/entorno';
+import { NotConfiguredScreen } from '@/components/layout/NotConfiguredScreen';
 
 interface AdminNavItem {
   code: string;
@@ -157,23 +156,19 @@ export const AdminLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { initialized, isAuthenticated, aal, user, hydrate, logout } = useAdminAuthStore();
-  const [badges, setBadges] = useState({ verifications: 0, tickets: 0, companies: 0 });
 
   useEffect(() => {
     hydrate();
   }, [hydrate]);
 
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    if (isMockMode()) {
-      const snap = adminStorage.getSnapshot();
-      setBadges({
-        verifications: snap.verifications.filter((v) => v.status === 'pendiente').length,
-        tickets: snap.tickets.filter((t) => t.status !== 'resuelto').length,
-        companies: snap.companies.filter((c) => c.status === 'pendiente').length,
-      });
-    }
-  }, [isAuthenticated, location.pathname, location.search]);
+  if (!entorno.portalConfigurado) {
+    return (
+      <NotConfiguredScreen
+        missing={entorno.faltantesPortal}
+        invalid={entorno.invalidasPortal}
+      />
+    );
+  }
 
   if (!initialized) {
     return (
@@ -192,14 +187,6 @@ export const AdminLayout: React.FC = () => {
   const visibleNav = ADMIN_NAV.filter((item) => hasPermission(user.role, item.permission));
   const routeAllowed = canAccessAdminRoute(user.role, location.pathname);
 
-  const handleReset = () => {
-    if (window.confirm('¿Restablecer los datos locales de prueba?')) {
-      adminStorage.resetDemo();
-      showToast('Datos de prueba restablecidos.', 'success');
-      window.location.reload();
-    }
-  };
-
   return (
     <div className="app-layout">
       <aside className="app-sidebar" aria-label="Navegación de administración">
@@ -211,7 +198,6 @@ export const AdminLayout: React.FC = () => {
         <nav className="app-nav" style={{ overflowY: 'auto' }}>
           {visibleNav.map((item) => {
             const isActive = location.pathname.startsWith(item.path);
-            const badgeCount = item.badgeKey ? badges[item.badgeKey] : 0;
             return (
               <div
                 key={item.path}
@@ -230,7 +216,6 @@ export const AdminLayout: React.FC = () => {
                   <path d={NAV_ICONS[item.iconKey]} />
                 </svg>
                 <span>{item.label}</span>
-                {badgeCount > 0 && <span className="n">{badgeCount}</span>}
               </div>
             );
           })}
@@ -259,16 +244,6 @@ export const AdminLayout: React.FC = () => {
           </div>
 
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {isMockMode() && (
-              <button
-                className="tbtn"
-                onClick={handleReset}
-                title="Restaurar fixtures de prueba"
-              >
-                🔄 Restablecer pruebas
-              </button>
-            )}
-
             <button
               className="tbtn dg"
               onClick={async () => {

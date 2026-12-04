@@ -1,7 +1,9 @@
-import { ENV } from '@/lib/env';
-import { getAccessToken, refreshAccessToken } from '@/lib/supabase';
+import { entorno } from '@/config/entorno';
+import { getAccessToken, refreshAccessToken, signOutSupabase } from '@/lib/supabase';
 import { ApiError, parseApiError } from './errors';
 import { buildQueryString } from './mappers';
+
+export const TIEMPO_MAXIMO_MS = 20_000;
 
 export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined | null>;
@@ -46,6 +48,24 @@ export function generateUuid(): string {
   });
 }
 
+function createTimeoutSignal(externalSignal?: AbortSignal): {
+  signal: AbortSignal | undefined;
+  cleanup: () => void;
+} {
+  if (externalSignal) {
+    return { signal: externalSignal, cleanup: () => {} };
+  }
+  if (typeof AbortController === 'undefined') {
+    return { signal: undefined, cleanup: () => {} };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIEMPO_MAXIMO_MS);
+  return {
+    signal: controller.signal,
+    cleanup: () => clearTimeout(timer),
+  };
+}
+
 async function performRequest<T>(
   method: string,
   path: string,
@@ -54,11 +74,17 @@ async function performRequest<T>(
   responseType: 'json' | 'text' = 'json'
 ): Promise<T> {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const url = `${ENV.API_BASE_URL}${normalizedPath}${buildQueryString(options.query)}`;
-  const correlationId = generateUuid();
+  const url = `${entorno.apiBaseUrl}${normalizedPath}${buildQueryString(options.query)}`;
+  const correlationId = `web-${generateUuid().slice(0, 18)}`;
+  const idempotencyValue = options.idempotencyKey
+    ? typeof options.idempotencyKey === 'string'
+      ? options.idempotencyKey
+      : generateUuid()
+    : undefined;
 
   const buildHeaders = (token: string | null): Record<string, string> => {
     const headers: Record<string, string> = {
+      Accept: responseType === 'text' ? 'text/csv, text/plain, */*' : 'application/json',
       'X-Correlation-Id': correlationId,
       ...(options.headers || {}),
     };
@@ -67,11 +93,8 @@ async function performRequest<T>(
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    if (options.idempotencyKey) {
-      headers['Idempotency-Key'] =
-        typeof options.idempotencyKey === 'string'
-          ? options.idempotencyKey
-          : generateUuid();
+    if (idempotencyValue) {
+      headers['Idempotency-Key'] = idempotencyValue;
     }
 
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
@@ -84,65 +107,90 @@ async function performRequest<T>(
 
   const execute = async (token: string | null): Promise<Response> => {
     const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
-    const init: RequestInit = {
-      method,
-      headers: buildHeaders(token),
-      signal: options.signal,
-    };
-    if (body !== undefined && method !== 'GET' && method !== 'HEAD') {
-      init.body = isFormData ? (body as FormData) : JSON.stringify(body);
+    const { signal, cleanup } = createTimeoutSignal(options.signal);
+    try {
+      const init: RequestInit = {
+        method,
+        headers: buildHeaders(token),
+        signal,
+      };
+      if (body !== undefined && method !== 'GET' && method !== 'HEAD') {
+        init.body = isFormData ? (body as FormData) : JSON.stringify(body);
+      }
+      return await fetch(url, init);
+    } finally {
+      cleanup();
     }
-    return fetch(url, init);
   };
 
-  const token = options.skipAuth ? null : await getAccessToken();
-  let response = await execute(token);
+  // D-5: solo los GET se reintentan una vez ante red, tiempo agotado o 503 (arranque en frío Vercel)
+  const maxAttempts = method === 'GET' ? 2 : 1;
 
-  // En 401 intenta refrescar el token de Supabase una vez y reintentar la petición.
-  if (response.status === 401 && !options.skipAuth && !options.skipAuthRetry) {
-    const refreshed = await refreshAccessToken();
-    if (refreshed) {
-      response = await execute(refreshed);
-    }
-  }
-
-  const responseCorrelationId = response.headers.get('X-Correlation-Id') || correlationId;
-
-  if (!response.ok) {
-    let errorBody: unknown = null;
+  for (let attempt = 1; ; attempt++) {
     try {
-      const contentType = response.headers.get('Content-Type') || '';
-      if (contentType.includes('application/json')) {
-        errorBody = await response.json();
-      } else {
-        const text = await response.text();
-        errorBody = text ? { error: { mensaje: text } } : null;
+      const token = options.skipAuth ? null : await getAccessToken();
+      let response = await execute(token);
+
+      if (response.status === 401 && !options.skipAuth && !options.skipAuthRetry) {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+          response = await execute(refreshed);
+        }
       }
-    } catch {
-      errorBody = null;
+
+      if (response.status === 503 && attempt < maxAttempts) {
+        continue;
+      }
+
+      const responseCorrelationId = response.headers.get('X-Correlation-Id') || correlationId;
+
+      if (!response.ok) {
+        let errorBody: unknown = null;
+        try {
+          const contentType = response.headers.get('Content-Type') || '';
+          if (contentType.includes('application/json')) {
+            errorBody = await response.json();
+          } else {
+            const text = await response.text();
+            errorBody = text ? { error: { mensaje: text } } : null;
+          }
+        } catch {
+          errorBody = null;
+        }
+
+        const apiError = parseApiError(response.status, errorBody, responseCorrelationId);
+        if (apiError.status === 401 && !options.skipAuth) {
+          await signOutSupabase().catch(() => {});
+          notifySessionExpired(apiError);
+        }
+        throw apiError;
+      }
+
+      if (response.status === 204) {
+        return undefined as T;
+      }
+
+      if (responseType === 'text') {
+        return (await response.text()) as T;
+      }
+
+      const contentType = response.headers.get('Content-Type') || '';
+      if (!contentType.includes('application/json')) {
+        return (await response.text()) as T;
+      }
+
+      return (await response.json()) as T;
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      if (attempt < maxAttempts) continue;
+      throw new ApiError({
+        status: 0,
+        codigo: 'sin_conexion',
+        mensaje: 'El servicio no responde. Intenta de nuevo en unos segundos.',
+        referencia: correlationId,
+      });
     }
-
-    const apiError = parseApiError(response.status, errorBody, responseCorrelationId);
-    if (apiError.status === 401 && !options.skipAuth) {
-      notifySessionExpired(apiError);
-    }
-    throw apiError;
   }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  if (responseType === 'text') {
-    return (await response.text()) as T;
-  }
-
-  const contentType = response.headers.get('Content-Type') || '';
-  if (!contentType.includes('application/json')) {
-    return (await response.text()) as T;
-  }
-
-  return (await response.json()) as T;
 }
 
 export const apiClient = {

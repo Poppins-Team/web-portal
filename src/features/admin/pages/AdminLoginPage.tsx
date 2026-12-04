@@ -6,7 +6,6 @@ import { Input } from '@/components/ui/Input';
 import { FormError } from '@/components/ui/ErrorState';
 import { useUIStore } from '@/store/uiStore';
 import { useAdminAuthStore } from '../store';
-import { isMockMode } from '@/lib/env';
 import { ArrowRight, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
 
 /**
@@ -19,8 +18,8 @@ export const AdminLoginPage: React.FC = () => {
   const { mfaStep, enrollment, loginWithPassword, verifyTotpCode, cancelMfa } = useAdminAuthStore();
   const { addToast } = useUIStore();
 
-  const [email, setEmail] = useState(isMockMode() ? 'admin@poppins.do' : '');
-  const [password, setPassword] = useState(isMockMode() ? 'demo123' : '');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);

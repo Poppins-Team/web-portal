@@ -40,7 +40,7 @@ describe('API Errors (contrato { error: { codigo, mensaje, referencia } })', () 
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(401);
     expect(err.codigo).toBe('unauthenticated');
-    expect(err.userMessage.toLowerCase()).toContain('sesión ha vencido');
+    expect(err.userMessage).toBe('Tu sesión terminó. Vuelve a entrar.');
   });
 
   it('entrega mensaje dedicado para 429 (límite de intentos)', () => {
@@ -48,7 +48,9 @@ describe('API Errors (contrato { error: { codigo, mensaje, referencia } })', () 
       error: { codigo: 'rate_limit_exceeded', mensaje: 'Too many requests', referencia: 'corr-429' },
     });
     expect(err.status).toBe(429);
-    expect(err.userMessage.toLowerCase()).toContain('límite de intentos');
+    expect(err.userMessage).toBe(
+      'Demasiadas solicitudes seguidas. Espera un momento e inténtalo de nuevo.'
+    );
   });
 
   it('incluye la referencia en errores inesperados 5xx', () => {

@@ -1,6 +1,14 @@
 import { create } from 'zustand';
-import { apiClient, getErrorMessage, onApiSessionExpired, type CompanyStatus, type YoResponse } from '@/lib/api';
-import { isMockMode, isSupabaseConfigured } from '@/lib/env';
+import {
+  apiClient,
+  construirRuta,
+  getErrorMessage,
+  onApiSessionExpired,
+  RUTAS,
+  type CompanyStatus,
+  type YoResponse,
+} from '@/lib/api';
+import { entorno } from '@/config/entorno';
 import { getSupabaseClient, signOutSupabase } from '@/lib/supabase';
 import { showToast } from '@/utils/toast';
 
@@ -22,6 +30,7 @@ export interface CompanyAuthUser {
 interface AuthResult {
   ok: boolean;
   error?: string;
+  wrongPortalPath?: '/admin/login';
 }
 
 interface AuthState {
@@ -32,8 +41,6 @@ interface AuthState {
   hydrate: () => Promise<void>;
   login: (email: string, password: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
-  /** Solo para pruebas automatizadas / modo VITE_USE_MOCKS=true */
-  setMockUser: (user: CompanyAuthUser | null) => void;
 }
 
 function mapYoToCompanyUser(yo: YoResponse): CompanyAuthUser {
@@ -53,7 +60,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
   onApiSessionExpired(() => {
     if (get().isAuthenticated) {
       set({ isAuthenticated: false, user: null, initialized: true, loading: false });
-      showToast('Tu sesión ha vencido. Inicia sesión nuevamente.', 'error');
+      showToast('Tu sesión terminó. Vuelve a entrar.', 'error');
     }
   });
 
@@ -66,13 +73,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
     hydrate: async () => {
       if (get().initialized) return;
 
-      if (isMockMode()) {
-        set({ initialized: true, loading: false });
-        return;
-      }
-
       const supabase = getSupabaseClient();
-      if (!supabase) {
+      if (!supabase || !entorno.portalConfigurado) {
         set({ initialized: true, loading: false, isAuthenticated: false, user: null });
         return;
       }
@@ -85,7 +87,7 @@ export const useAuthStore = create<AuthState>((set, get) => {
           return;
         }
 
-        const yo = await apiClient.get<YoResponse>('/yo');
+        const yo = await apiClient.get<YoResponse>(construirRuta(RUTAS.yo));
         if (yo.rol !== 'responsable') {
           set({ initialized: true, loading: false, isAuthenticated: false, user: null });
           return;
@@ -108,61 +110,72 @@ export const useAuthStore = create<AuthState>((set, get) => {
         return { ok: false, error: 'Ingresa tu correo y contraseña.' };
       }
 
-      if (isMockMode()) {
-        const mockUser: CompanyAuthUser = {
-          idPerfil: 'mock-resp-01',
-          email: trimmedEmail,
-          name: 'CleanPro RD',
-          nombres: 'Responsable',
-          apellidos: 'Demo',
-          role: 'responsable',
-          empresa: {
-            id: 'emp-001',
-            nombreComercial: 'CleanPro RD',
-            estado: 'certificada',
-          },
-        };
-        set({ isAuthenticated: true, user: mockUser, initialized: true, loading: false });
-        return { ok: true };
-      }
-
-      if (!isSupabaseConfigured()) {
-        return {
-          ok: false,
-          error: 'Supabase Auth no está configurado. Define VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.',
-        };
-      }
-
       const supabase = getSupabaseClient();
       if (!supabase) {
-        return { ok: false, error: 'No se pudo inicializar el cliente de autenticación.' };
+        return {
+          ok: false,
+          error: 'El portal no está configurado. Verifica las variables de entorno.',
+        };
       }
 
       set({ loading: true });
       try {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
+        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
           email: trimmedEmail,
           password,
         });
 
         if (signInError) {
           set({ loading: false });
-          return {
-            ok: false,
-            error:
-              signInError.status === 429
-                ? 'Demasiados intentos de acceso. Espera unos minutos e intenta de nuevo.'
-                : 'Credenciales inválidas. Verifica tu correo y contraseña.',
-          };
+          const code = (signInError.code || '').toLowerCase();
+          if (signInError.status === 429 || code.includes('rate_limit')) {
+            return {
+              ok: false,
+              error: 'Demasiadas solicitudes seguidas. Espera un momento e inténtalo de nuevo.',
+            };
+          }
+          if (code === 'email_not_confirmed') {
+            return { ok: false, error: 'Confirma tu correo antes de entrar.' };
+          }
+          return { ok: false, error: 'Correo o contraseña incorrectos.' };
         }
 
-        const yo = await apiClient.get<YoResponse>('/yo');
-        if (yo.rol !== 'responsable') {
+        // D-7: leer rol en app_metadata antes de cargar perfil
+        const metaRol = signInData.session?.user?.app_metadata?.rol as string | undefined;
+        if (metaRol === 'hogar' || metaRol === 'personal') {
           await signOutSupabase();
           set({ loading: false, isAuthenticated: false, user: null });
           return {
             ok: false,
-            error: 'Esta cuenta no corresponde a un responsable de empresa.',
+            error: 'Esta cuenta es de la app Poppins. Inicia sesión desde tu teléfono.',
+          };
+        }
+        if (metaRol === 'administrador') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
+          return {
+            ok: false,
+            error: 'Esta cuenta es de administrador. Usa el acceso administrativo.',
+            wrongPortalPath: '/admin/login',
+          };
+        }
+
+        const yo = await apiClient.get<YoResponse>(construirRuta(RUTAS.yo));
+        if (yo.rol === 'hogar' || yo.rol === 'personal') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
+          return {
+            ok: false,
+            error: 'Esta cuenta es de la app Poppins. Inicia sesión desde tu teléfono.',
+          };
+        }
+        if (yo.rol === 'administrador') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
+          return {
+            ok: false,
+            error: 'Esta cuenta es de administrador. Usa el acceso administrativo.',
+            wrongPortalPath: '/admin/login',
           };
         }
 
@@ -174,26 +187,18 @@ export const useAuthStore = create<AuthState>((set, get) => {
         });
         return { ok: true };
       } catch (err) {
-        await signOutSupabase();
+        // D-7: si GET /yo falla por red, no cerramos la sesión para permitir reintentar
         set({ loading: false, isAuthenticated: false, user: null });
-        return { ok: false, error: getErrorMessage(err, 'No se pudo iniciar sesión.') };
+        return {
+          ok: false,
+          error: getErrorMessage(err, 'No pudimos conectar con el servicio. Intenta de nuevo.'),
+        };
       }
     },
 
     logout: async () => {
-      if (!isMockMode()) {
-        await signOutSupabase();
-      }
+      await signOutSupabase();
       set({ isAuthenticated: false, user: null, initialized: true, loading: false });
-    },
-
-    setMockUser: (user) => {
-      set({
-        initialized: true,
-        loading: false,
-        isAuthenticated: Boolean(user),
-        user,
-      });
     },
   };
 });

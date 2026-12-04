@@ -122,7 +122,7 @@ export const CompanyProfileView: React.FC = () => {
                 type="text"
                 value={commercialName}
                 onChange={(e) => setCommercialName(e.target.value)}
-                placeholder="Hogar Claro (demo)"
+                placeholder="Nombre comercial"
                 required
                 style={{
                   width: '100%',
@@ -168,7 +168,7 @@ export const CompanyProfileView: React.FC = () => {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="contacto@demo.test"
+                placeholder="contacto@empresa.do"
                 required
                 style={{
                   width: '100%',

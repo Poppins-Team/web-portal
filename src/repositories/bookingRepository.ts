@@ -1,10 +1,13 @@
 import { Booking, BookingEvent, BookingStatus, ScheduleSlot } from '@/types';
 import { IBookingRepository } from './contracts';
-import { LocalStorageAdapter, STORAGE_KEYS } from './localStorageAdapter';
-import { initialBookingsList, initialScheduleSlots } from '@/mocks/seeds';
-import { staffRepository } from './staffRepository';
-import { apiClient, centavosToRD, clampPageLimit, type PaginatedResponse } from '@/lib/api';
-import { isMockMode } from '@/lib/env';
+import {
+  apiClient,
+  centavosToRD,
+  clampPageLimit,
+  construirRuta,
+  RUTAS,
+  type PaginatedResponse,
+} from '@/lib/api';
 
 interface ApiReserva {
   id: string;
@@ -101,62 +104,35 @@ export class BookingRepository implements IBookingRepository {
     pagina?: number;
     limite?: number;
   }): Promise<Booking[]> {
-    if (!isMockMode()) {
-      const res = await apiClient.get<PaginatedResponse<ApiReserva>>('/empresa/reservas', {
+    const res = await apiClient.get<PaginatedResponse<ApiReserva>>(
+      construirRuta(RUTAS.empresaReservas),
+      {
         query: {
           estado: filters?.status && filters.status !== 'todas' ? filters.status : undefined,
           pagina: filters?.pagina ?? 1,
           limite: clampPageLimit(filters?.limite),
         },
-      });
-      const list = (res.elementos ?? []).map(mapApiReserva);
-      if (filters?.search) {
-        const q = filters.search.toLowerCase().trim();
-        return list.filter((b) =>
-          `${b.id} ${b.customerName} ${b.zone} ${b.serviceName}`.toLowerCase().includes(q)
-        );
       }
-      return list;
-    }
-
-    const bookings = LocalStorageAdapter.get<Booking[]>(
-      STORAGE_KEYS.BOOKINGS,
-      initialBookingsList
     );
-
-    return bookings.filter((b) => {
-      if (filters?.status && filters.status !== 'todas' && b.status !== filters.status) {
-        return false;
-      }
-      if (filters?.serviceId && b.serviceId !== filters.serviceId) {
-        return false;
-      }
-      if (filters?.search) {
-        const query = filters.search.toLowerCase().trim();
-        const matchesName = b.customerName.toLowerCase().includes(query);
-        const matchesId = b.id.toLowerCase().includes(query);
-        const matchesService = b.serviceName.toLowerCase().includes(query);
-        const matchesZone = b.zone.toLowerCase().includes(query);
-        if (!matchesName && !matchesId && !matchesService && !matchesZone) {
-          return false;
-        }
-      }
-      return true;
-    });
+    const list = (res.elementos ?? []).map(mapApiReserva);
+    if (filters?.search) {
+      const q = filters.search.toLowerCase().trim();
+      return list.filter((b) =>
+        `${b.id} ${b.customerName} ${b.zone} ${b.serviceName}`.toLowerCase().includes(q)
+      );
+    }
+    return list;
   }
 
   async getById(id: string): Promise<Booking | null> {
-    if (!isMockMode()) {
-      try {
-        const res = await apiClient.get<ApiReserva>(`/empresa/reservas/${encodeURIComponent(id)}`);
-        return mapApiReserva(res);
-      } catch {
-        return null;
-      }
+    try {
+      const res = await apiClient.get<ApiReserva>(
+        construirRuta(RUTAS.empresaReservaDetalle, { id })
+      );
+      return mapApiReserva(res);
+    } catch {
+      return null;
     }
-
-    const bookings = await this.list();
-    return bookings.find((b) => b.id.toLowerCase() === id.toLowerCase()) || null;
   }
 
   async assignStaff(
@@ -164,63 +140,15 @@ export class BookingRepository implements IBookingRepository {
     staffId: string,
     motivoReasignacion?: string
   ): Promise<Booking> {
-    if (!isMockMode()) {
-      const current = await this.getById(bookingId);
-      const isReassign = Boolean(current?.assignedStaffId);
-      const path = isReassign
-        ? `/empresa/reservas/${encodeURIComponent(bookingId)}/reasignar`
-        : `/empresa/reservas/${encodeURIComponent(bookingId)}/asignar`;
-      const body = isReassign
-        ? { idPersonal: staffId, motivo: motivoReasignacion || 'Reasignación operativa' }
-        : { idPersonal: staffId };
-      const res = await apiClient.post<ApiReserva>(path, body, { idempotencyKey: true });
-      return mapApiReserva(res);
-    }
-
-    const staff = await staffRepository.getById(staffId);
-    if (!staff) {
-      throw new Error(`Personal con ID "${staffId}" no encontrado.`);
-    }
-
-    if (staff.status !== 'aprobada') {
-      throw new Error(
-        `No se puede asignar personal con estado "${staff.status}". Solo personal con verificación aprobada puede atender reservas.`
-      );
-    }
-
-    const bookings = LocalStorageAdapter.get<Booking[]>(
-      STORAGE_KEYS.BOOKINGS,
-      initialBookingsList
-    );
-
-    const index = bookings.findIndex((b) => b.id === bookingId);
-    if (index === -1) {
-      throw new Error(`Reserva "${bookingId}" no encontrada.`);
-    }
-
-    const currentBooking = bookings[index];
-    const newEvent: BookingEvent = {
-      id: `evt-${Date.now()}`,
-      bookingId,
-      timestamp: new Date().toISOString(),
-      previousStatus: currentBooking.status,
-      newStatus: currentBooking.status,
-      note: currentBooking.assignedStaffId
-        ? `Personal reasignado a ${staff.name}${motivoReasignacion ? ` (${motivoReasignacion})` : ''}`
-        : `Personal asignado: ${staff.name} (${staff.zone})`,
-      actor: 'Portal Empresa',
-    };
-
-    const updatedBooking: Booking = {
-      ...currentBooking,
-      assignedStaffId: staff.id,
-      assignedStaffName: staff.name,
-      events: [newEvent, ...currentBooking.events],
-    };
-
-    bookings[index] = updatedBooking;
-    LocalStorageAdapter.set(STORAGE_KEYS.BOOKINGS, bookings);
-    return updatedBooking;
+    const isReassign = Boolean(motivoReasignacion);
+    const path = isReassign
+      ? construirRuta(RUTAS.empresaReservaReasignar, { id: bookingId })
+      : construirRuta(RUTAS.empresaReservaAsignar, { id: bookingId });
+    const body = isReassign
+      ? { idPersonal: staffId, motivo: motivoReasignacion }
+      : { idPersonal: staffId };
+    const res = await apiClient.post<ApiReserva>(path, body, { idempotencyKey: true });
+    return mapApiReserva(res);
   }
 
   async cancelNoStaff(bookingId: string, motivo: string): Promise<Booking> {
@@ -228,59 +156,19 @@ export class BookingRepository implements IBookingRepository {
     if (!cleanMotivo) {
       throw new Error('Debes indicar el motivo de la cancelación.');
     }
-
-    if (!isMockMode()) {
-      const res = await apiClient.post<ApiReserva>(
-        `/empresa/reservas/${encodeURIComponent(bookingId)}/cancelar`,
-        { motivo: cleanMotivo },
-        { idempotencyKey: true }
-      );
-      return mapApiReserva(res);
-    }
-
-    const bookings = LocalStorageAdapter.get<Booking[]>(
-      STORAGE_KEYS.BOOKINGS,
-      initialBookingsList
+    const res = await apiClient.post<ApiReserva>(
+      construirRuta(RUTAS.empresaReservaCancelar, { id: bookingId }),
+      { motivo: cleanMotivo },
+      { idempotencyKey: true }
     );
-
-    const index = bookings.findIndex((b) => b.id === bookingId);
-    if (index === -1) {
-      throw new Error(`Reserva "${bookingId}" no encontrada.`);
-    }
-
-    const current = bookings[index];
-    if (current.status !== 'confirmada') {
-      throw new Error('Solo se pueden cancelar por falta de personal reservas en estado confirmada.');
-    }
-
-    const newEvent: BookingEvent = {
-      id: `evt-${Date.now()}`,
-      bookingId,
-      timestamp: new Date().toISOString(),
-      previousStatus: current.status,
-      newStatus: 'cancelada',
-      note: `Cancelada por falta de personal: ${cleanMotivo}`,
-      actor: 'Portal Empresa',
-    };
-
-    const updated: Booking = {
-      ...current,
-      status: 'cancelada',
-      assignedStaffId: null,
-      assignedStaffName: null,
-      events: [newEvent, ...current.events],
-    };
-
-    bookings[index] = updated;
-    LocalStorageAdapter.set(STORAGE_KEYS.BOOKINGS, bookings);
-    return updated;
+    return mapApiReserva(res);
   }
 
   async getScheduleSlots(): Promise<ScheduleSlot[]> {
-    return LocalStorageAdapter.get<ScheduleSlot[]>(
-      STORAGE_KEYS.SCHEDULE,
-      initialScheduleSlots
+    const res = await apiClient.get<{ elementos?: ScheduleSlot[] } | ScheduleSlot[]>(
+      construirRuta(RUTAS.empresaAgenda)
     );
+    return Array.isArray(res) ? res : res.elementos ?? [];
   }
 }
 

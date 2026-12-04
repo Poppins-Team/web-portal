@@ -15,7 +15,6 @@ import {
   ChevronLeft,
   ChevronRight,
   LogOut,
-  RotateCcw,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
@@ -78,13 +77,13 @@ const navItems: NavItem[] = [
 ];
 
 export const Sidebar: React.FC = () => {
-  const { sidebarCollapsed, toggleSidebar, resetDemoScenario, setMobileMenuOpen } = useUIStore();
+  const { sidebarCollapsed, toggleSidebar, setMobileMenuOpen } = useUIStore();
   const { logout } = useAuthStore();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    navigate('/empresa/login');
+  const handleLogout = async () => {
+    await logout();
+    navigate('/empresa/login', { replace: true });
   };
 
   return (
@@ -160,20 +159,8 @@ export const Sidebar: React.FC = () => {
         </nav>
       </div>
 
-      {/* Bottom Actions: Scenario Reset & Logout */}
+      {/* Bottom Actions: Logout */}
       <div className="p-3 border-t border-white/10 space-y-1.5 bg-[#430009]">
-        <button
-          onClick={resetDemoScenario}
-          title={sidebarCollapsed ? 'Restablecer datos demo' : undefined}
-          className={cn(
-            'w-full flex items-center gap-2 px-3 py-2 rounded-xl text-[11px] text-[#FF9B54] hover:bg-white/10 transition-colors font-medium',
-            sidebarCollapsed && 'justify-center px-0'
-          )}
-        >
-          <RotateCcw className="w-3.5 h-3.5 flex-shrink-0" />
-          {!sidebarCollapsed && <span>Restablecer demo</span>}
-        </button>
-
         <button
           onClick={handleLogout}
           title={sidebarCollapsed ? 'Cerrar sesión' : undefined}

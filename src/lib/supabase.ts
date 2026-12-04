@@ -1,43 +1,48 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { ENV, isSupabaseConfigured } from './env';
+import { entorno } from '@/config/entorno';
 
 let cachedClient: SupabaseClient | null = null;
 let cachedRecoveryClient: SupabaseClient | null = null;
 
 /**
- * Cliente singleton de Supabase Auth para sesiones persistentes del portal y backoffice.
+ * Cliente persistente de Supabase Auth para el portal de empresa y backoffice (D-6).
  */
 export function getSupabaseClient(): SupabaseClient | null {
   if (cachedClient) return cachedClient;
-  if (!isSupabaseConfigured()) return null;
+  if (!entorno.cuentaConfigurada) return null;
 
-  cachedClient = createClient(ENV.SUPABASE_URL, ENV.SUPABASE_ANON_KEY, {
+  cachedClient = createClient(entorno.supabaseUrl, entorno.supabaseAnonKey, {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: false,
+      storageKey: 'poppins-portal-auth',
     },
   });
   return cachedClient;
 }
 
 /**
- * Cliente dedicado para el flujo de restablecimiento y recuperación de contraseña (ORDEN-ALAN-WEB-1, D-2).
- * No persiste sesión en localStorage, no refresca tokens automáticamente y no lee la URL al cargar.
+ * Cliente sin sesión persistente para /cuenta/restablecer y /cuenta/recuperar (ORDEN-ALAN-WEB-1, D-2 & ORDEN-ALAN-WEB-2, D-6).
+ * Usa su propio `storageKey` para no interferir con la sesión del portal.
  */
 export function getRecoverySupabaseClient(): SupabaseClient | null {
   if (cachedRecoveryClient) return cachedRecoveryClient;
-  if (!isSupabaseConfigured()) return null;
+  if (!entorno.cuentaConfigurada) return null;
 
-  cachedRecoveryClient = createClient(ENV.SUPABASE_URL, ENV.SUPABASE_ANON_KEY, {
+  cachedRecoveryClient = createClient(entorno.supabaseUrl, entorno.supabaseAnonKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
       detectSessionInUrl: false,
+      storageKey: 'poppins-recovery-auth',
     },
   });
   return cachedRecoveryClient;
 }
+
+export const supabase = getSupabaseClient();
+export const supabaseSinSesion = getRecoverySupabaseClient();
 
 export async function getAccessToken(): Promise<string | null> {
   const client = getSupabaseClient();
@@ -57,5 +62,5 @@ export async function refreshAccessToken(): Promise<string | null> {
 export async function signOutSupabase(): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;
-  await client.auth.signOut();
+  await client.auth.signOut({ scope: 'local' });
 }

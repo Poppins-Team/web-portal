@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   adminAuditRepo,
   adminBookingRepo,
@@ -7,25 +7,54 @@ import {
   adminConfigRepo,
   adminFinanceRepo,
   adminReviewRepo,
-  adminStorage,
   adminTicketRepo,
   adminUserRepo,
   adminVerificationRepo,
 } from '@/features/admin/services';
 import { canAccessAdminRoute } from '@/features/admin/permissions';
-import { ADMIN_TEST_PROFILES } from '@/features/admin/mocks';
+import type { AdminUser } from '@/features/admin/types';
 
-const superadmin = ADMIN_TEST_PROFILES.find((p) => p.role === 'superadmin')!;
-const operaciones = ADMIN_TEST_PROFILES.find((p) => p.role === 'operaciones')!;
-const soporte = ADMIN_TEST_PROFILES.find((p) => p.role === 'soporte')!;
-const finanzas = ADMIN_TEST_PROFILES.find((p) => p.role === 'finanzas')!;
+const superadmin: AdminUser = {
+  id: 'adm-sa',
+  name: 'Superadmin Test',
+  email: 'sa@poppins.do',
+  role: 'superadmin',
+  title: 'Superadmin',
+};
+const operaciones: AdminUser = {
+  id: 'adm-ops',
+  name: 'Operaciones Test',
+  email: 'ops@poppins.do',
+  role: 'operaciones',
+  title: 'Operaciones',
+};
+const soporte: AdminUser = {
+  id: 'adm-sop',
+  name: 'Soporte Test',
+  email: 'sop@poppins.do',
+  role: 'soporte',
+  title: 'Soporte',
+};
+const finanzas: AdminUser = {
+  id: 'adm-fin',
+  name: 'Finanzas Test',
+  email: 'fin@poppins.do',
+  role: 'finanzas',
+  title: 'Finanzas',
+};
 
-describe('Backoffice Administrativo (A01–A12 + Finanzas) · Contrato OpenAPI', () => {
+describe('PW-14, PW-15 & PW-16 · Backoffice Administrativo (HTTP y RBAC)', () => {
+  const originalFetch = globalThis.fetch;
+
   beforeEach(() => {
-    adminStorage.resetDemo();
+    vi.restoreAllMocks();
   });
 
-  it('RBAC: Niveles oficiales (superadmin, operaciones, soporte, finanzas) controlan acceso a rutas', () => {
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('PW-16 · Niveles oficiales (superadmin, operaciones, soporte, finanzas) controlan acceso a rutas', () => {
     expect(canAccessAdminRoute('soporte', '/admin/soporte')).toBe(true);
     expect(canAccessAdminRoute('soporte', '/admin/empresas')).toBe(false);
     expect(canAccessAdminRoute('soporte', '/admin/pagos')).toBe(false);
@@ -47,121 +76,86 @@ describe('Backoffice Administrativo (A01–A12 + Finanzas) · Contrato OpenAPI',
     expect(canAccessAdminRoute('superadmin', '/admin/pagos')).toBe(true);
   });
 
-  it('A04 Empresas: certifica pendiente → certificada y al rechazar permanece pendiente', async () => {
-    await expect(adminCompanyRepo.certify(soporte, 'EMP-02')).rejects.toThrow(/Acceso denegado/);
+  it('PW-14 · A04 Empresas llama a /admin/empresas/{id}/certificar y /rechazar', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 'emp-2', nombreComercial: 'Clean', estado: 'certificada' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    const rejected = await adminCompanyRepo.reject(operaciones, 'EMP-02', 'Falta póliza vigente');
-    expect(rejected.status).toBe('pendiente');
+    const res = await adminCompanyRepo.certify(operaciones, 'emp-2');
+    expect(res.status).toBe('certificada');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/admin/empresas/emp-2/certificar');
 
-    const certified = await adminCompanyRepo.certify(operaciones, 'EMP-02', 'Expediente completo');
-    expect(certified.status).toBe('certificada');
+    await expect(adminCompanyRepo.reject(operaciones, 'emp-2', '   ')).rejects.toThrow(/observaciones/);
   });
 
-  it('A05 Verificaciones: exige observación al rechazar y usa estados en minúscula', async () => {
+  it('PW-14 · A05 Verificaciones exige observación al rechazar y llama a /aprobar', async () => {
     await expect(
-      adminVerificationRepo.resolve(operaciones, 'ID-049', 'rechazada', '   ')
+      adminVerificationRepo.resolve(operaciones, 'per-1', 'rechazada', '   ')
     ).rejects.toThrow(/observación/);
 
-    const approved = await adminVerificationRepo.resolve(operaciones, 'ID-049', 'aprobada', 'OK');
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 'per-1', nombres: 'Eva', estadoVerificacion: 'aprobada' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const approved = await adminVerificationRepo.resolve(operaciones, 'per-1', 'aprobada', 'OK');
     expect(approved.status).toBe('aprobada');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/admin/verificaciones/personal/per-1/aprobar');
   });
 
-  it('A06 Reservas: cancelar por intervención requiere permiso operaciones/superadmin y motivo', async () => {
-    await expect(
-      adminBookingRepo.cancelByIntervention(soporte, 'POP-125', 'Sin permiso')
-    ).rejects.toThrow(/Acceso denegado/);
+  it('PW-14 · A06 Reservas cancela por intervención con POST /admin/reservas/{id}/cancelar e Idempotency-Key', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    await expect(
-      adminBookingRepo.cancelByIntervention(operaciones, 'POP-125', '')
-    ).rejects.toThrow(/motivo/);
-
-    await adminBookingRepo.cancelByIntervention(operaciones, 'POP-125', 'Fuerza mayor confirmada');
-    const audit = await adminAuditRepo.list(superadmin);
-    expect(audit[0].action).toBe('CANCELAR_RESERVA_INTERVENCION');
+    await adminBookingRepo.cancelByIntervention(operaciones, 'res-99', 'Fuerza mayor');
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain('/api/v1/admin/reservas/res-99/cancelar');
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBeTruthy();
   });
 
-  it('A07 Catálogo: operaciones puede crear/editar/eliminar categorías y servicios adicionales', async () => {
-    const cat = await adminCatalogRepo.createCategory(operaciones, {
-      codigo: 'postobra',
-      nombre: 'Post-obra',
-      descripcion: 'Limpieza tras remodelación',
-      activa: true,
-    });
-    expect(cat.codigo).toBe('postobra');
-
-    const addon = await adminCatalogRepo.createAddon(operaciones, {
-      nombre: 'Planchado',
-      descripcion: 'Planchado de ropa',
-      precioSugeridoRD: 300,
-      activo: true,
-    });
-    expect(addon.precioSugeridoRD).toBe(300);
-
-    await adminCatalogRepo.deleteCategory(operaciones, cat.id);
-    await adminCatalogRepo.deleteAddon(operaciones, addon.id);
-  });
-
-  it('A08 Soporte: estados oficiales (abierto/en_proceso/respondido/resuelto) y resolución con nota', async () => {
-    const assigned = await adminTicketRepo.assign(soporte, 'TCK-025');
-    expect(assigned.status).toBe('en_proceso');
-
-    const replied = await adminTicketRepo.reply(soporte, 'TCK-025', 'Estamos revisando tu caso.');
-    expect(replied.status).toBe('respondido');
-
-    const resolved = await adminTicketRepo.resolve(soporte, 'TCK-025', 'Caso resuelto');
-    expect(resolved.status).toBe('resuelto');
-  });
-
-  it('A09 Reseñas: modera entre visible y oculta según OpenAPI', async () => {
-    const hidden = await adminReviewRepo.moderate(soporte, 'REV-A02', 'oculta');
-    expect(hidden.status).toBe('oculta');
-  });
-
-  it('Finanzas: finanzas puede emitir reembolsos, liquidaciones, conciliación y comisión por empresa', async () => {
-    await expect(adminFinanceRepo.listPayments(operaciones)).rejects.toThrow(/Acceso denegado/);
-
-    const payments = await adminFinanceRepo.listPayments(finanzas);
-    expect(payments.length).toBeGreaterThan(0);
-
-    await adminFinanceRepo.refundPayment(finanzas, 'PAY-001', {
-      montoRD: 500,
-      motivo: 'Reembolso parcial por incidencia',
-    });
-
-    const rec = await adminFinanceRepo.getReconciliation(finanzas, '2026-11-12');
-    expect(rec.totalPagos).toBeGreaterThan(0);
-
-    const updatedComp = await adminCompanyRepo.updateCommission(finanzas, 'EMP-01', 12);
-    expect(updatedComp.commissionRate).toBe(12);
-  });
-
-  it('A03 Usuarios, A10 Auditoría y A12 Configuración: restringidos a superadmin', async () => {
-    await expect(adminAuditRepo.list(operaciones)).rejects.toThrow(/Acceso denegado/);
-    await expect(adminConfigRepo.get(finanzas)).rejects.toThrow(/Acceso denegado/);
-
-    const createdAdmin = await adminUserRepo.createAdmin(superadmin, {
-      nombres: 'Nuevo',
-      apellidos: 'Admin',
-      correo: 'nuevo@poppins.do',
-      contrasena: 'Password123!',
-      nivel: 'finanzas',
-    });
-    expect(createdAdmin.role).toBe('administrador');
-    expect(createdAdmin.adminLevel).toBe('finanzas');
-
-    const updatedAdmin = await adminUserRepo.changeAdminLevel(superadmin, createdAdmin.id, 'operaciones');
-    expect(updatedAdmin.adminLevel).toBe('operaciones');
-
-    await adminUserRepo.deleteAccount(superadmin, updatedAdmin);
-
-    const updatedConfig = await adminConfigRepo.update(superadmin, {
+  it('PW-14/PW-15 · A07 Catálogo, A08 Soporte, A09 Reseñas, A10 Auditoría, A12 Config y Finanzas llaman a sus rutas HTTP', async () => {
+    const payload = JSON.stringify({
+      elementos: [],
+      pagina: 1,
+      limite: 50,
+      total: 0,
       comisionPorDefecto: 15,
       itbis: 18,
       penalidadConfirmada: 15,
       penalidadEnCamino: 30,
-      toleranciaPuntualidadMinutos: 20,
+      toleranciaPuntualidadMinutos: 15,
       slaHoras: { alta: 4, media: 12, baja: 24 },
     });
-    expect(updatedConfig.toleranciaPuntualidadMinutos).toBe(20);
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(payload, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await adminCatalogRepo.listCategories();
+    await adminTicketRepo.assign(soporte, 'tck-1');
+    await adminReviewRepo.moderate(soporte, 'rev-1', 'oculta');
+    await adminFinanceRepo.listPayments(finanzas);
+    await adminAuditRepo.list(superadmin);
+    await adminUserRepo.list();
+    const cfg = await adminConfigRepo.get(superadmin);
+    expect(cfg.itbis).toBe(18);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 });

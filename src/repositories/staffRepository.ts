@@ -1,9 +1,13 @@
 import { Staff, StaffVerificationStatus } from '@/types';
 import { IStaffRepository } from './contracts';
-import { LocalStorageAdapter, STORAGE_KEYS } from './localStorageAdapter';
-import { initialStaffList } from '@/mocks/seeds';
-import { apiClient, clampPageLimit, type PaginatedResponse } from '@/lib/api';
-import { isMockMode } from '@/lib/env';
+import {
+  apiClient,
+  clampPageLimit,
+  construirRuta,
+  RUTAS,
+  type PaginatedResponse,
+} from '@/lib/api';
+import { validarArchivosPeticion } from '@/config/limites';
 
 interface ApiPersonal {
   id: string;
@@ -38,28 +42,22 @@ function mapApiPersonal(p: ApiPersonal): Staff {
 
 export class StaffRepository implements IStaffRepository {
   async list(): Promise<Staff[]> {
-    if (!isMockMode()) {
-      const res = await apiClient.get<PaginatedResponse<ApiPersonal>>('/empresa/personal', {
-        query: { pagina: 1, limite: clampPageLimit(50) },
-      });
-      return (res.elementos ?? []).map(mapApiPersonal);
-    }
-
-    return LocalStorageAdapter.get<Staff[]>(STORAGE_KEYS.STAFF, initialStaffList);
+    const res = await apiClient.get<PaginatedResponse<ApiPersonal>>(
+      construirRuta(RUTAS.empresaPersonal),
+      { query: { pagina: 1, limite: clampPageLimit(50) } }
+    );
+    return (res.elementos ?? []).map(mapApiPersonal);
   }
 
   async getById(id: string): Promise<Staff | null> {
-    if (!isMockMode()) {
-      try {
-        const res = await apiClient.get<ApiPersonal>(`/empresa/personal/${encodeURIComponent(id)}`);
-        return mapApiPersonal(res);
-      } catch {
-        return null;
-      }
+    try {
+      const res = await apiClient.get<ApiPersonal>(
+        construirRuta(RUTAS.empresaPersonalDetalle, { id })
+      );
+      return mapApiPersonal(res);
+    } catch {
+      return null;
     }
-
-    const list = await this.list();
-    return list.find((s) => s.id === id) || null;
   }
 
   async getVerifiedStaff(): Promise<Staff[]> {
@@ -74,83 +72,49 @@ export class StaffRepository implements IStaffRepository {
       antecedentesPenales?: File | null;
     }
   ): Promise<Staff> {
-    if (!isMockMode()) {
-      const [nombres, ...rest] = data.name.trim().split(/\s+/);
-      const apellidos = rest.join(' ') || nombres;
-      const formData = new FormData();
-      formData.append(
-        'datos',
-        JSON.stringify({
-          nombres,
-          apellidos,
-          correo: data.email,
-          telefono: data.phone,
-          contrasena: data.contrasena,
-        })
-      );
-      if (data.cedula) formData.append('cedula', data.cedula);
-      if (data.antecedentesPenales) {
-        formData.append('antecedentes_penales', data.antecedentesPenales);
-      }
-      const res = await apiClient.post<ApiPersonal>('/empresa/personal', formData, {
-        idempotencyKey: true,
-      });
-      return mapApiPersonal(res);
+    const sizeError = validarArchivosPeticion([data.cedula, data.antecedentesPenales]);
+    if (sizeError) throw new Error(sizeError);
+
+    const [nombres, ...rest] = data.name.trim().split(/\s+/);
+    const apellidos = rest.join(' ') || nombres;
+    const formData = new FormData();
+    formData.append(
+      'datos',
+      JSON.stringify({
+        nombres,
+        apellidos,
+        correo: data.email,
+        telefono: data.phone,
+        contrasena: data.contrasena,
+      })
+    );
+    if (data.cedula) formData.append('cedula', data.cedula);
+    if (data.antecedentesPenales) {
+      formData.append('antecedentes_penales', data.antecedentesPenales);
     }
 
-    const list = await this.list();
-    const newStaff: Staff = {
-      id: `staff-${Date.now().toString().slice(-4)}`,
-      name: data.name,
-      zone: data.zone,
-      status: 'pendiente',
-      accountStatus: 'activa',
-      phone: data.phone,
-      email: data.email,
-      rating: 0,
-      completedJobs: 0,
-      activeAssignments: 0,
-    };
-
-    const updated = [newStaff, ...list];
-    LocalStorageAdapter.set(STORAGE_KEYS.STAFF, updated);
-    return newStaff;
+    const res = await apiClient.post<ApiPersonal>(
+      construirRuta(RUTAS.empresaPersonalCrear),
+      formData,
+      { idempotencyKey: true }
+    );
+    return mapApiPersonal(res);
   }
 
   async suspend(id: string, motivo = 'Suspendido por la empresa'): Promise<Staff> {
-    if (!isMockMode()) {
-      const res = await apiClient.post<ApiPersonal>(
-        `/empresa/personal/${encodeURIComponent(id)}/suspender`,
-        { motivo }
-      );
-      return mapApiPersonal(res);
-    }
-
-    const list = await this.list();
-    const index = list.findIndex((s) => s.id === id);
-    if (index === -1) throw new Error(`Personal "${id}" no encontrado.`);
-    const updated: Staff = { ...list[index], accountStatus: 'suspendida' };
-    list[index] = updated;
-    LocalStorageAdapter.set(STORAGE_KEYS.STAFF, list);
-    return updated;
+    const res = await apiClient.post<ApiPersonal>(
+      construirRuta(RUTAS.empresaPersonalSuspender, { id }),
+      { motivo }
+    );
+    return mapApiPersonal(res);
   }
 
   async reactivate(id: string): Promise<Staff> {
-    if (!isMockMode()) {
-      const res = await apiClient.post<ApiPersonal>(
-        `/empresa/personal/${encodeURIComponent(id)}/reactivar`,
-        {}
-      );
-      return mapApiPersonal(res);
-    }
-
-    const list = await this.list();
-    const index = list.findIndex((s) => s.id === id);
-    if (index === -1) throw new Error(`Personal "${id}" no encontrado.`);
-    const updated: Staff = { ...list[index], accountStatus: 'activa' };
-    list[index] = updated;
-    LocalStorageAdapter.set(STORAGE_KEYS.STAFF, list);
-    return updated;
+    const res = await apiClient.post<ApiPersonal>(
+      construirRuta(RUTAS.empresaPersonalReactivar, { id }),
+      {}
+    );
+    return mapApiPersonal(res);
   }
 }
 

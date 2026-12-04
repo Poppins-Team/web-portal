@@ -1,9 +1,13 @@
 import { FinanceSummary, FinanceTransaction } from '@/types';
 import { IFinanceRepository } from './contracts';
-import { LocalStorageAdapter, STORAGE_KEYS } from './localStorageAdapter';
-import { initialFinanceSummary } from '@/mocks/seeds';
-import { apiClient, centavosToRD, clampPageLimit, type PaginatedResponse } from '@/lib/api';
-import { isMockMode } from '@/lib/env';
+import {
+  apiClient,
+  centavosToRD,
+  clampPageLimit,
+  construirRuta,
+  RUTAS,
+  type PaginatedResponse,
+} from '@/lib/api';
 
 interface ApiEmpresaPago {
   id: string;
@@ -37,46 +41,29 @@ function mapApiPayment(p: ApiEmpresaPago): FinanceTransaction {
 
 export class FinanceRepository implements IFinanceRepository {
   async listPayments(params?: { pagina?: number; limite?: number }): Promise<FinanceTransaction[]> {
-    if (!isMockMode()) {
-      const res = await apiClient.get<PaginatedResponse<ApiEmpresaPago>>('/empresa/pagos', {
+    const res = await apiClient.get<PaginatedResponse<ApiEmpresaPago>>(
+      construirRuta(RUTAS.empresaPagos),
+      {
         query: {
           pagina: params?.pagina ?? 1,
           limite: clampPageLimit(params?.limite),
         },
-      });
-      return (res.elementos ?? []).map(mapApiPayment);
-    }
-
-    const summary = LocalStorageAdapter.get<FinanceSummary>(
-      STORAGE_KEYS.FINANCES,
-      initialFinanceSummary
+      }
     );
-    return summary.transactions;
+    return (res.elementos ?? []).map(mapApiPayment);
   }
 
   async getSummary(): Promise<FinanceSummary> {
-    if (!isMockMode()) {
-      const transactions = await this.listPayments({ pagina: 1, limite: 50 });
-      const subtotalIncome = transactions.reduce((s, t) => s + t.subtotalAmount, 0);
-      const itbisTotal = transactions.reduce((s, t) => s + t.itbisAmount, 0);
-      const grossIncome = transactions.reduce((s, t) => s + t.grossAmount, 0);
-      const commission = transactions.reduce((s, t) => s + t.commissionAmount, 0);
-      const netIncome = transactions.reduce((s, t) => s + t.netAmount, 0);
-      return {
-        subtotalIncome,
-        itbisTotal,
-        grossIncome,
-        commission,
-        netIncome,
-        weeklyChart: [],
-        transactions,
-      };
-    }
-
-    return LocalStorageAdapter.get<FinanceSummary>(
-      STORAGE_KEYS.FINANCES,
-      initialFinanceSummary
-    );
+    const transactions = await this.listPayments({ pagina: 1, limite: 50 });
+    return {
+      subtotalIncome: transactions.reduce((s, t) => s + t.subtotalAmount, 0),
+      itbisTotal: transactions.reduce((s, t) => s + t.itbisAmount, 0),
+      grossIncome: transactions.reduce((s, t) => s + t.grossAmount, 0),
+      commission: transactions.reduce((s, t) => s + t.commissionAmount, 0),
+      netIncome: transactions.reduce((s, t) => s + t.netAmount, 0),
+      weeklyChart: [],
+      transactions,
+    };
   }
 }
 

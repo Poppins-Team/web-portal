@@ -6,7 +6,6 @@ import { PoppinsLogo } from '@/assets/PoppinsLogo';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { FormError } from '@/components/ui/ErrorState';
-import { isMockMode } from '@/lib/env';
 import { Lock, Mail, ArrowRight } from 'lucide-react';
 
 export const LoginView: React.FC = () => {
@@ -15,8 +14,8 @@ export const LoginView: React.FC = () => {
   const { login } = useAuthStore();
   const { addToast } = useUIStore();
 
-  const [email, setEmail] = useState(isMockMode() ? 'empresa@demo.test' : '');
-  const [password, setPassword] = useState(isMockMode() ? 'demo123' : '');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 

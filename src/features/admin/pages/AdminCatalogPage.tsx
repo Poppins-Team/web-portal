@@ -2,19 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { adminCatalogRepo } from '../services';
 import { useAdminAuthStore } from '../store';
 import { hasPermission } from '../permissions';
-import { AdminServiceOffer, CatalogAddon, CatalogCategory, CertificationStatus } from '../types';
+import { CatalogAddon, CatalogCategory } from '../types';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { formatCurrencyRD } from '@/utils/format';
 import { getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
-import { isMockMode } from '@/lib/env';
 
-type CatalogTab = 'categorias' | 'adicionales' | 'ofertas';
+type CatalogTab = 'categorias' | 'adicionales';
 
 /**
  * A07 · Catálogo general (/admin/servicios)
- * CRUD de categorías (/admin/categorias) y servicios adicionales (/admin/servicios-adicionales),
- * más revisión de ofertas por empresa.
+ * CRUD de categorías (/admin/categorias) y servicios adicionales (/admin/servicios-adicionales).
  */
 export const AdminCatalogPage: React.FC = () => {
   const { user: actor } = useAdminAuthStore();
@@ -22,16 +20,11 @@ export const AdminCatalogPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [addons, setAddons] = useState<CatalogAddon[]>([]);
-  const [offers, setOffers] = useState<
-    (AdminServiceOffer & { companyStatus: CertificationStatus; eligible: boolean })[]
-  >([]);
 
-  // Form categoría
   const [catCodigo, setCatCodigo] = useState('');
   const [catNombre, setCatNombre] = useState('');
   const [catDesc, setCatDesc] = useState('');
 
-  // Form adicional
   const [addNombre, setAddNombre] = useState('');
   const [addDesc, setAddDesc] = useState('');
   const [addPrice, setAddPrice] = useState('350');
@@ -42,14 +35,12 @@ export const AdminCatalogPage: React.FC = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const [cats, adds, offs] = await Promise.all([
+      const [cats, adds] = await Promise.all([
         adminCatalogRepo.listCategories(),
         adminCatalogRepo.listAddons(),
-        adminCatalogRepo.listOffers(),
       ]);
       setCategories(cats);
       setAddons(adds);
-      setOffers(offs);
     } catch (err) {
       showToast(getErrorMessage(err, 'No se pudo cargar el catálogo general.'), 'error');
     } finally {
@@ -171,14 +162,6 @@ export const AdminCatalogPage: React.FC = () => {
           tabIndex={0}
         >
           Servicios adicionales ({addons.length})
-        </div>
-        <div
-          className={`fchip ${tab === 'ofertas' ? 'on' : ''}`}
-          onClick={() => setTab('ofertas')}
-          role="button"
-          tabIndex={0}
-        >
-          Ofertas por empresa
         </div>
       </div>
 
@@ -342,44 +325,6 @@ export const AdminCatalogPage: React.FC = () => {
                 </button>
               </form>
             </div>
-          )}
-        </div>
-      )}
-
-      {tab === 'ofertas' && (
-        <div className="proto-card" style={{ padding: '14px 16px' }}>
-          {!isMockMode() ? (
-            <p className="proto-muted" style={{ fontSize: 12.5 }}>
-              Pendiente con backend: el OpenAPI v1 aún no expone un endpoint global para listar
-              ofertas de servicio de todas las empresas (`GET /admin/servicios` o similar).
-            </p>
-          ) : (
-            <table className="proto-table">
-              <thead>
-                <tr>
-                  <th>Empresa</th>
-                  <th>Categoría</th>
-                  <th>Servicio</th>
-                  <th>Precio</th>
-                  <th>Elegible</th>
-                </tr>
-              </thead>
-              <tbody>
-                {offers.map((o) => (
-                  <tr key={o.id}>
-                    <td><b>{o.companyName}</b> ({o.companyStatus})</td>
-                    <td>{o.category}</td>
-                    <td>{o.name}</td>
-                    <td>{formatCurrencyRD(o.price)}</td>
-                    <td>
-                      <span className={`proto-badge ${o.eligible ? 'b-ok' : 'b-wine'}`}>
-                        {o.eligible ? 'Elegible' : 'No elegible'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           )}
         </div>
       )}

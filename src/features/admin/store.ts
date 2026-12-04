@@ -1,6 +1,14 @@
 import { create } from 'zustand';
-import { apiClient, getErrorMessage, onApiSessionExpired, type AdminLevel, type YoResponse } from '@/lib/api';
-import { isMockMode, isSupabaseConfigured } from '@/lib/env';
+import {
+  apiClient,
+  construirRuta,
+  getErrorMessage,
+  onApiSessionExpired,
+  RUTAS,
+  type AdminLevel,
+  type YoResponse,
+} from '@/lib/api';
+import { entorno } from '@/config/entorno';
 import { getSupabaseClient, signOutSupabase } from '@/lib/supabase';
 import { showToast } from '@/utils/toast';
 import { AdminRole, AdminUser } from './types';
@@ -19,6 +27,7 @@ interface SignInStepResult {
   ok: boolean;
   requiresMfa?: AdminMfaStep;
   error?: string;
+  wrongPortalPath?: '/empresa/login';
 }
 
 interface AdminAuthState {
@@ -36,8 +45,6 @@ interface AdminAuthState {
   verifyTotpCode: (code: string) => Promise<{ ok: boolean; error?: string }>;
   cancelMfa: () => Promise<void>;
   logout: () => Promise<void>;
-  /** Solo para pruebas automatizadas (Vitest / VITE_USE_MOCKS=true) */
-  setMockAdmin: (user: AdminUser | null) => void;
 }
 
 function normalizeAdminLevel(nivel?: AdminLevel | null): AdminRole {
@@ -73,7 +80,7 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
         initialized: true,
         loading: false,
       });
-      showToast('Tu sesión administrativa ha vencido. Inicia sesión nuevamente.', 'error');
+      showToast('Tu sesión terminó. Vuelve a entrar.', 'error');
     }
   });
 
@@ -91,13 +98,8 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
     hydrate: async () => {
       if (get().initialized) return;
 
-      if (isMockMode()) {
-        set({ initialized: true, loading: false });
-        return;
-      }
-
       const supabase = getSupabaseClient();
-      if (!supabase) {
+      if (!supabase || !entorno.portalConfigurado) {
         set({ initialized: true, loading: false, isAuthenticated: false, user: null, aal: null });
         return;
       }
@@ -122,7 +124,7 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
           return;
         }
 
-        const yo = await apiClient.get<YoResponse>('/yo');
+        const yo = await apiClient.get<YoResponse>(construirRuta(RUTAS.yo));
         if (yo.rol !== 'administrador') {
           set({ initialized: true, loading: false, isAuthenticated: false, user: null, aal: null });
           return;
@@ -143,63 +145,76 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
     loginWithPassword: async (email: string, password: string): Promise<SignInStepResult> => {
       const trimmedEmail = email.trim();
       if (!trimmedEmail || !password) {
-        return { ok: false, error: 'Ingresa tu correo y contraseña administrativa.' };
-      }
-
-      if (isMockMode()) {
-        const mockUser: AdminUser = {
-          id: 'adm-mock-01',
-          name: 'Administrador Poppins',
-          email: trimmedEmail,
-          role: 'superadmin',
-          title: ROLE_LABELS.superadmin,
-        };
-        set({
-          initialized: true,
-          loading: false,
-          isAuthenticated: true,
-          aal: 'aal2',
-          user: mockUser,
-          mfaStep: 'idle',
-        });
-        return { ok: true };
-      }
-
-      if (!isSupabaseConfigured()) {
-        return {
-          ok: false,
-          error: 'Supabase Auth no está configurado. Define VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY.',
-        };
+        return { ok: false, error: 'Ingresa tu correo y contraseña.' };
       }
 
       const supabase = getSupabaseClient();
       if (!supabase) {
-        return { ok: false, error: 'No se pudo inicializar el cliente de autenticación.' };
+        return {
+          ok: false,
+          error: 'El portal no está configurado. Verifica las variables de entorno.',
+        };
       }
 
       set({ loading: true });
       try {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
+        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
           email: trimmedEmail,
           password,
         });
 
         if (signInError) {
           set({ loading: false });
+          const code = (signInError.code || '').toLowerCase();
+          if (signInError.status === 429 || code.includes('rate_limit')) {
+            return {
+              ok: false,
+              error: 'Demasiadas solicitudes seguidas. Espera un momento e inténtalo de nuevo.',
+            };
+          }
+          if (code === 'email_not_confirmed') {
+            return { ok: false, error: 'Confirma tu correo antes de entrar.' };
+          }
+          return { ok: false, error: 'Correo o contraseña incorrectos.' };
+        }
+
+        // D-7: validar rol desde app_metadata
+        const metaRol = signInData.session?.user?.app_metadata?.rol as string | undefined;
+        if (metaRol === 'hogar' || metaRol === 'personal') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
           return {
             ok: false,
-            error:
-              signInError.status === 429
-                ? 'Has superado el límite de intentos. Espera unos minutos e intenta de nuevo.'
-                : 'Credenciales inválidas. Verifica tu correo y contraseña.',
+            error: 'Esta cuenta es de la app Poppins. Inicia sesión desde tu teléfono.',
+          };
+        }
+        if (metaRol === 'responsable') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
+          return {
+            ok: false,
+            error: 'Esta cuenta pertenece a una empresa. Usa el acceso del portal de empresas.',
+            wrongPortalPath: '/empresa/login',
           };
         }
 
-        const yo = await apiClient.get<YoResponse>('/yo');
+        const yo = await apiClient.get<YoResponse>(construirRuta(RUTAS.yo));
+        if (yo.rol === 'hogar' || yo.rol === 'personal') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
+          return {
+            ok: false,
+            error: 'Esta cuenta es de la app Poppins. Inicia sesión desde tu teléfono.',
+          };
+        }
         if (yo.rol !== 'administrador') {
           await signOutSupabase();
           set({ loading: false, isAuthenticated: false, user: null });
-          return { ok: false, error: 'Esta cuenta no tiene perfil de administrador.' };
+          return {
+            ok: false,
+            error: 'Esta cuenta pertenece a una empresa. Usa el acceso del portal de empresas.',
+            wrongPortalPath: '/empresa/login',
+          };
         }
 
         const adminUser = mapYoToAdminUser(yo);
@@ -237,6 +252,14 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
           return { ok: true, requiresMfa: 'verify' };
         }
 
+        // D-9: eliminar factores sin verificar de intentos previos antes de enrolar uno nuevo
+        const unverifiedFactors = (factorsData?.all ?? factorsData?.totp ?? []).filter(
+          (f) => f.status !== 'verified'
+        );
+        for (const f of unverifiedFactors) {
+          await supabase.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
+        }
+
         const { data: enrollData, error: enrollError } = await supabase.auth.mfa.enroll({
           factorType: 'totp',
           friendlyName: 'Poppins Admin',
@@ -246,7 +269,7 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
           set({ loading: false });
           return {
             ok: false,
-            error: enrollError?.message || 'No se pudo iniciar la configuración de TOTP (2FA).',
+            error: 'No se pudo iniciar la configuración de verificación en dos pasos.',
           };
         }
 
@@ -265,22 +288,24 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
         });
         return { ok: true, requiresMfa: 'enroll' };
       } catch (err) {
-        await signOutSupabase();
         set({ loading: false, isAuthenticated: false, user: null, pendingUser: null, mfaStep: 'idle' });
-        return { ok: false, error: getErrorMessage(err, 'No se pudo iniciar sesión.') };
+        return {
+          ok: false,
+          error: getErrorMessage(err, 'No pudimos conectar con el servicio. Intenta de nuevo.'),
+        };
       }
     },
 
     verifyTotpCode: async (code: string) => {
       const cleanCode = code.replace(/\s+/g, '');
       if (!/^\d{6}$/.test(cleanCode)) {
-        return { ok: false, error: 'Ingresa el código TOTP de 6 dígitos.' };
+        return { ok: false, error: 'Ingresa el código de verificación de 6 dígitos.' };
       }
 
       const supabase = getSupabaseClient();
       const factorId = get().mfaFactorId;
       if (!supabase || !factorId) {
-        return { ok: false, error: 'Sesión MFA expirada. Vuelve a iniciar sesión.' };
+        return { ok: false, error: 'Tu sesión terminó. Vuelve a entrar.' };
       }
 
       set({ loading: true });
@@ -290,7 +315,7 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
         });
         if (challengeError || !challengeData) {
           set({ loading: false });
-          return { ok: false, error: challengeError?.message || 'No se pudo crear el desafío TOTP.' };
+          return { ok: false, error: 'El código no es correcto o ya venció. Prueba con el siguiente.' };
         }
 
         const { error: verifyError } = await supabase.auth.mfa.verify({
@@ -301,10 +326,11 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
 
         if (verifyError) {
           set({ loading: false });
-          return { ok: false, error: 'Código TOTP incorrecto o vencido. Intenta nuevamente.' };
+          return { ok: false, error: 'El código no es correcto o ya venció. Prueba con el siguiente.' };
         }
 
-        const verifiedUser = get().pendingUser ?? mapYoToAdminUser(await apiClient.get<YoResponse>('/yo'));
+        const verifiedUser =
+          get().pendingUser ?? mapYoToAdminUser(await apiClient.get<YoResponse>(construirRuta(RUTAS.yo)));
         set({
           initialized: true,
           loading: false,
@@ -319,7 +345,10 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
         return { ok: true };
       } catch (err) {
         set({ loading: false });
-        return { ok: false, error: getErrorMessage(err, 'No se pudo verificar el código TOTP.') };
+        return {
+          ok: false,
+          error: getErrorMessage(err, 'El código no es correcto o ya venció. Prueba con el siguiente.'),
+        };
       }
     },
 
@@ -338,9 +367,7 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
     },
 
     logout: async () => {
-      if (!isMockMode()) {
-        await signOutSupabase();
-      }
+      await signOutSupabase();
       set({
         isAuthenticated: false,
         aal: null,
@@ -351,17 +378,6 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
         enrollment: null,
         initialized: true,
         loading: false,
-      });
-    },
-
-    setMockAdmin: (user) => {
-      set({
-        initialized: true,
-        loading: false,
-        isAuthenticated: Boolean(user),
-        aal: user ? 'aal2' : null,
-        user,
-        mfaStep: 'idle',
       });
     },
   };

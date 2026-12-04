@@ -1,9 +1,12 @@
 import { ReviewItem } from '@/types';
 import { IReviewRepository } from './contracts';
-import { LocalStorageAdapter, STORAGE_KEYS } from './localStorageAdapter';
-import { initialReviewsList } from '@/mocks/seeds';
-import { apiClient, clampPageLimit, type PaginatedResponse } from '@/lib/api';
-import { isMockMode } from '@/lib/env';
+import {
+  apiClient,
+  clampPageLimit,
+  construirRuta,
+  RUTAS,
+  type PaginatedResponse,
+} from '@/lib/api';
 
 interface ApiResena {
   id: string;
@@ -39,23 +42,15 @@ function mapApiReview(r: ApiResena): ReviewItem {
 
 export class ReviewRepository implements IReviewRepository {
   async list(): Promise<ReviewItem[]> {
-    if (!isMockMode()) {
-      const res = await apiClient.get<PaginatedResponse<ApiResena>>('/empresa/resenas', {
-        query: { pagina: 1, limite: clampPageLimit(50) },
-      });
-      return (res.elementos ?? []).map(mapApiReview);
-    }
-
-    return LocalStorageAdapter.get<ReviewItem[]>(
-      STORAGE_KEYS.REVIEWS,
-      initialReviewsList
+    const res = await apiClient.get<PaginatedResponse<ApiResena>>(
+      construirRuta(RUTAS.empresaResenas),
+      { query: { pagina: 1, limite: clampPageLimit(50) } }
     );
+    return (res.elementos ?? []).map(mapApiReview);
   }
 
   async report(id: string, motivo: string): Promise<void> {
-    if (!isMockMode()) {
-      await apiClient.post(`/empresa/resenas/${encodeURIComponent(id)}/reportar`, { motivo });
-    }
+    await apiClient.post(construirRuta(RUTAS.empresaResenaReportar, { id }), { motivo });
   }
 }
 

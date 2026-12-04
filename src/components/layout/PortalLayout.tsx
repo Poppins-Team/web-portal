@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { BrandLogo } from '@/components/ui/BrandLogo';
-import { NAV_ICONS } from '@/assets/prototypeAssets';
+import { NAV_ICONS } from '@/assets/iconos';
 import { ToastContainer } from '@/components/ui/Toast';
-import { LocalStorageAdapter } from '@/repositories/localStorageAdapter';
 import { bookingRepository } from '@/repositories';
 import { useAuthStore } from '@/store/authStore';
-import { isMockMode } from '@/lib/env';
+import { entorno } from '@/config/entorno';
+import { NotConfiguredScreen } from './NotConfiguredScreen';
 
 interface NavItem {
   id: string;
@@ -100,6 +100,15 @@ export const PortalLayout: React.FC = () => {
       .then((list) => setPendingCount(list.filter((b) => !b.assignedStaffId).length))
       .catch(() => setPendingCount(0));
   }, [isAuthenticated, location.pathname, location.search]);
+
+  if (!entorno.portalConfigurado) {
+    return (
+      <NotConfiguredScreen
+        missing={entorno.faltantesPortal}
+        invalid={entorno.invalidasPortal}
+      />
+    );
+  }
 
   if (!initialized) {
     return (
@@ -234,28 +243,6 @@ export const PortalLayout: React.FC = () => {
               onKeyDown={(e) => e.key === 'Enter' && submitSearch()}
             />
           </div>
-
-          {isMockMode() && (
-            <button
-              className="tbtn"
-              onClick={() => {
-                if (window.confirm('¿Deseas restablecer los datos locales de prueba?')) {
-                  LocalStorageAdapter.resetAll();
-                  window.location.reload();
-                }
-              }}
-              title="Restaurar datos locales de prueba"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '11.5px',
-                padding: '6px 12px',
-              }}
-            >
-              <span>🔄</span> Restablecer pruebas
-            </button>
-          )}
 
           <div
             className="iconbtn"

@@ -9,9 +9,7 @@ import { showToast } from '@/utils/toast';
 import { downloadCSV } from '@/utils/csv';
 import { buildTransactions, summarizeTransactions } from '@/utils/metrics';
 import { getErrorMessage } from '@/lib/api';
-import { isMockMode } from '@/lib/env';
 import {
-  DEMO_TODAY,
   DAY_LABELS,
   MONTH_LABELS,
   addDays,
@@ -57,8 +55,8 @@ export const FinancesView: React.FC = () => {
   }, []);
 
   const view = useMemo(() => {
-    const all = !isMockMode() && apiPayments.length > 0 ? apiPayments : buildTransactions(bookings);
-    const refDateStr = isMockMode() ? DEMO_TODAY : new Date().toISOString().slice(0, 10);
+    const all = apiPayments.length > 0 ? apiPayments : buildTransactions(bookings);
+    const refDateStr = new Date().toISOString().slice(0, 10);
     const ref = parseLocalDate(refDateStr);
     let txs = all;
     let chart: { key: string; label: string; amount: number; hl: boolean }[] = [];
@@ -140,7 +138,7 @@ export const FinancesView: React.FC = () => {
   if (loading) return <LoadingSkeleton rows={5} />;
   if (error) return <ErrorState message={error} onRetry={load} />;
 
-  const refDate = isMockMode() ? DEMO_TODAY : new Date().toISOString().slice(0, 10);
+  const refDate = new Date().toISOString().slice(0, 10);
   const periodLabels: Record<Period, string> = {
     semana: 'Esta semana',
     mes: `${MONTH_LABELS[parseLocalDate(refDate).getMonth()]}`,

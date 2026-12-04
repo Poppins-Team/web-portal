@@ -1,6 +1,8 @@
-export { apiClient, generateUuid, onApiSessionExpired } from './client';
+export { apiClient, generateUuid, onApiSessionExpired, TIEMPO_MAXIMO_MS } from './client';
 export type { RequestOptions } from './client';
 export { ApiError, parseApiError, getErrorMessage } from './errors';
+export { RUTAS, construirRuta } from './rutas';
+export type { HttpMethod, RutaApi } from './rutas';
 export {
   DEFAULT_PAGE_LIMIT,
   MAX_PAGE_LIMIT,

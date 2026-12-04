@@ -1,5 +1,4 @@
 export * from './contracts';
-export * from './localStorageAdapter';
 export * from './companyRepository';
 export * from './bookingRepository';
 export * from './staffRepository';

@@ -1,9 +1,12 @@
 import { CompanyTicket, CompanyTicketMessage, TicketPriority, TicketStatus, TicketType } from '@/types';
 import { ICompanyTicketRepository } from './contracts';
-import { LocalStorageAdapter, STORAGE_KEYS } from './localStorageAdapter';
-import { initialCompanyTickets } from '@/mocks/seeds';
-import { apiClient, clampPageLimit, type PaginatedResponse } from '@/lib/api';
-import { isMockMode } from '@/lib/env';
+import {
+  apiClient,
+  clampPageLimit,
+  construirRuta,
+  RUTAS,
+  type PaginatedResponse,
+} from '@/lib/api';
 
 interface ApiTicketMensaje {
   id: string;
@@ -53,41 +56,28 @@ export class CompanyTicketRepository implements ICompanyTicketRepository {
     pagina?: number;
     limite?: number;
   }): Promise<CompanyTicket[]> {
-    if (!isMockMode()) {
-      const res = await apiClient.get<PaginatedResponse<ApiEmpresaTicket>>('/empresa/tickets', {
+    const res = await apiClient.get<PaginatedResponse<ApiEmpresaTicket>>(
+      construirRuta(RUTAS.empresaTickets),
+      {
         query: {
           estado: params?.estado && params.estado !== 'todos' ? params.estado : undefined,
           pagina: params?.pagina ?? 1,
           limite: clampPageLimit(params?.limite),
         },
-      });
-      return (res.elementos ?? []).map(mapApiTicket);
-    }
-
-    const list = LocalStorageAdapter.get<CompanyTicket[]>(
-      STORAGE_KEYS.TICKETS,
-      initialCompanyTickets
+      }
     );
-    if (params?.estado && params.estado !== 'todos') {
-      return list.filter((t) => t.status === params.estado);
-    }
-    return list;
+    return (res.elementos ?? []).map(mapApiTicket);
   }
 
   async getById(id: string): Promise<CompanyTicket | null> {
-    if (!isMockMode()) {
-      try {
-        const res = await apiClient.get<ApiEmpresaTicket>(
-          `/empresa/tickets/${encodeURIComponent(id)}`
-        );
-        return mapApiTicket(res);
-      } catch {
-        return null;
-      }
+    try {
+      const res = await apiClient.get<ApiEmpresaTicket>(
+        construirRuta(RUTAS.empresaTicketDetalle, { id })
+      );
+      return mapApiTicket(res);
+    } catch {
+      return null;
     }
-
-    const list = await this.list();
-    return list.find((t) => t.id === id) ?? null;
   }
 
   async create(payload: {
@@ -100,45 +90,16 @@ export class CompanyTicketRepository implements ICompanyTicketRepository {
       throw new Error('Describe el motivo o detalle del ticket.');
     }
 
-    if (!isMockMode()) {
-      const res = await apiClient.post<ApiEmpresaTicket>(
-        '/empresa/tickets',
-        {
-          tipo: payload.tipo,
-          descripcion: cleanDesc,
-          ...(payload.idReserva?.trim() ? { idReserva: payload.idReserva.trim() } : {}),
-        },
-        { idempotencyKey: true }
-      );
-      return mapApiTicket(res);
-    }
-
-    const list = LocalStorageAdapter.get<CompanyTicket[]>(
-      STORAGE_KEYS.TICKETS,
-      initialCompanyTickets
+    const res = await apiClient.post<ApiEmpresaTicket>(
+      construirRuta(RUTAS.empresaTicketCrear),
+      {
+        tipo: payload.tipo,
+        descripcion: cleanDesc,
+        ...(payload.idReserva?.trim() ? { idReserva: payload.idReserva.trim() } : {}),
+      },
+      { idempotencyKey: true }
     );
-    const now = new Date().toISOString();
-    const created: CompanyTicket = {
-      id: `TCK-${Date.now().toString().slice(-4)}`,
-      bookingId: payload.idReserva?.trim() || null,
-      type: payload.tipo,
-      description: cleanDesc,
-      status: 'abierto',
-      // En producción la prioridad la asigna el servidor según el tipo
-      priority: payload.tipo === 'cobro_incorrecto' ? 'alta' : 'media',
-      createdAt: now,
-      messages: [
-        {
-          id: `msg-${Date.now()}`,
-          senderRole: 'responsable',
-          senderName: 'Empresa',
-          body: cleanDesc,
-          timestamp: now,
-        },
-      ],
-    };
-    LocalStorageAdapter.set(STORAGE_KEYS.TICKETS, [created, ...list]);
-    return created;
+    return mapApiTicket(res);
   }
 
   async reply(id: string, mensaje: string): Promise<CompanyTicket> {
@@ -147,44 +108,12 @@ export class CompanyTicketRepository implements ICompanyTicketRepository {
       throw new Error('Escribe un mensaje antes de enviar.');
     }
 
-    if (!isMockMode()) {
-      await apiClient.post(`/empresa/tickets/${encodeURIComponent(id)}/mensajes`, {
-        mensaje: cleanMsg,
-      });
-      const refreshed = await this.getById(id);
-      if (!refreshed) throw new Error('No se pudo recargar el ticket.');
-      return refreshed;
-    }
-
-    const list = LocalStorageAdapter.get<CompanyTicket[]>(
-      STORAGE_KEYS.TICKETS,
-      initialCompanyTickets
-    );
-    const idx = list.findIndex((t) => t.id === id);
-    if (idx === -1) throw new Error(`Ticket "${id}" no encontrado.`);
-
-    const current = list[idx];
-    if (current.status === 'resuelto') {
-      throw new Error('Este ticket ya fue resuelto y no admite más mensajes.');
-    }
-
-    const updated: CompanyTicket = {
-      ...current,
-      status: current.status === 'abierto' ? 'en_proceso' : current.status,
-      messages: [
-        ...current.messages,
-        {
-          id: `msg-${Date.now()}`,
-          senderRole: 'responsable',
-          senderName: 'Empresa',
-          body: cleanMsg,
-          timestamp: new Date().toISOString(),
-        },
-      ],
-    };
-    list[idx] = updated;
-    LocalStorageAdapter.set(STORAGE_KEYS.TICKETS, list);
-    return updated;
+    await apiClient.post(construirRuta(RUTAS.empresaTicketMensaje, { id }), {
+      mensaje: cleanMsg,
+    });
+    const refreshed = await this.getById(id);
+    if (!refreshed) throw new Error('No se pudo recargar el ticket.');
+    return refreshed;
   }
 }
 

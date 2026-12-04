@@ -1,9 +1,6 @@
 import { ServiceCategory, ServiceItem } from '@/types';
 import { ICatalogRepository } from './contracts';
-import { LocalStorageAdapter, STORAGE_KEYS } from './localStorageAdapter';
-import { initialServicesList } from '@/mocks/seeds';
-import { apiClient, centavosToRD, rdToCentavos } from '@/lib/api';
-import { isMockMode } from '@/lib/env';
+import { apiClient, centavosToRD, construirRuta, rdToCentavos, RUTAS } from '@/lib/api';
 
 interface ApiServicioEmpresa {
   id?: string;
@@ -39,18 +36,11 @@ function mapApiService(s: ApiServicioEmpresa): ServiceItem {
 
 export class CatalogRepository implements ICatalogRepository {
   async list(): Promise<ServiceItem[]> {
-    if (!isMockMode()) {
-      const res = await apiClient.get<{ elementos?: ApiServicioEmpresa[] } | ApiServicioEmpresa[]>(
-        '/empresa/servicios'
-      );
-      const items = Array.isArray(res) ? res : res.elementos ?? [];
-      return items.map(mapApiService);
-    }
-
-    return LocalStorageAdapter.get<ServiceItem[]>(
-      STORAGE_KEYS.SERVICES,
-      initialServicesList
+    const res = await apiClient.get<{ elementos?: ApiServicioEmpresa[] } | ApiServicioEmpresa[]>(
+      construirRuta(RUTAS.empresaServicios)
     );
+    const items = Array.isArray(res) ? res : res.elementos ?? [];
+    return items.map(mapApiService);
   }
 
   async getById(id: string): Promise<ServiceItem | null> {
@@ -59,57 +49,30 @@ export class CatalogRepository implements ICatalogRepository {
   }
 
   async create(data: Omit<ServiceItem, 'id'>): Promise<ServiceItem> {
-    if (!isMockMode()) {
-      const res = await apiClient.put<ApiServicioEmpresa>(
-        `/empresa/servicios/${encodeURIComponent(data.category)}`,
-        {
-          precioCentavos: rdToCentavos(data.price),
-          duracionMinutos: Math.round(data.durationHours * 60),
-          descripcion: data.description,
-          activo: data.active,
-        }
-      );
-      return mapApiService(res);
-    }
-
-    const list = await this.list();
-    const newService: ServiceItem = {
-      ...data,
-      id: `srv-${Date.now().toString().slice(-4)}`,
-    };
-    const updated = [...list, newService];
-    LocalStorageAdapter.set(STORAGE_KEYS.SERVICES, updated);
-    return newService;
+    const res = await apiClient.put<ApiServicioEmpresa>(
+      construirRuta(RUTAS.empresaServicioGuardar, { id: data.category }),
+      {
+        precioCentavos: rdToCentavos(data.price),
+        duracionMinutos: Math.round(data.durationHours * 60),
+        descripcion: data.description,
+        activo: data.active,
+      }
+    );
+    return mapApiService(res);
   }
 
   async update(id: string, data: Partial<ServiceItem>): Promise<ServiceItem> {
-    if (!isMockMode()) {
-      const current = await this.getById(id);
-      const res = await apiClient.put<ApiServicioEmpresa>(
-        `/empresa/servicios/${encodeURIComponent(id)}`,
-        {
-          precioCentavos: rdToCentavos(data.price ?? current?.price ?? 0),
-          duracionMinutos: Math.round((data.durationHours ?? current?.durationHours ?? 2) * 60),
-          descripcion: data.description ?? current?.description ?? '',
-          activo: data.active ?? current?.active ?? true,
-        }
-      );
-      return mapApiService(res);
-    }
-
-    const list = await this.list();
-    const index = list.findIndex((s) => s.id === id);
-    if (index === -1) {
-      throw new Error(`Servicio "${id}" no encontrado.`);
-    }
-
-    const updatedItem: ServiceItem = {
-      ...list[index],
-      ...data,
-    };
-    list[index] = updatedItem;
-    LocalStorageAdapter.set(STORAGE_KEYS.SERVICES, list);
-    return updatedItem;
+    const current = await this.getById(id);
+    const res = await apiClient.put<ApiServicioEmpresa>(
+      construirRuta(RUTAS.empresaServicioGuardar, { id }),
+      {
+        precioCentavos: rdToCentavos(data.price ?? current?.price ?? 0),
+        duracionMinutos: Math.round((data.durationHours ?? current?.durationHours ?? 2) * 60),
+        descripcion: data.description ?? current?.description ?? '',
+        activo: data.active ?? current?.active ?? true,
+      }
+    );
+    return mapApiService(res);
   }
 
   async toggleActive(id: string): Promise<ServiceItem> {

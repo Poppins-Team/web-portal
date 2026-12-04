@@ -1,9 +1,7 @@
 import { CompanyProfile, CompanyStatus } from '@/types';
 import { CompanyRegistrationInput, ICompanyRepository } from './contracts';
-import { LocalStorageAdapter, STORAGE_KEYS } from './localStorageAdapter';
-import { initialCompanyProfile } from '@/mocks/seeds';
-import { apiClient } from '@/lib/api';
-import { isMockMode } from '@/lib/env';
+import { apiClient, construirRuta, RUTAS } from '@/lib/api';
+import { validarArchivosPeticion } from '@/config/limites';
 
 interface ApiEmpresaPerfil {
   id: string;
@@ -42,35 +40,21 @@ function mapApiProfile(p: ApiEmpresaPerfil): CompanyProfile {
 
 export class CompanyRepository implements ICompanyRepository {
   async getProfile(): Promise<CompanyProfile> {
-    if (!isMockMode()) {
-      const res = await apiClient.get<ApiEmpresaPerfil>('/empresa/perfil');
-      return mapApiProfile(res);
-    }
-
-    return LocalStorageAdapter.get<CompanyProfile>(
-      STORAGE_KEYS.COMPANY,
-      initialCompanyProfile
-    );
+    const res = await apiClient.get<ApiEmpresaPerfil>(construirRuta(RUTAS.empresaPerfil));
+    return mapApiProfile(res);
   }
 
   async updateProfile(data: Partial<CompanyProfile>): Promise<CompanyProfile> {
-    if (!isMockMode()) {
-      const res = await apiClient.patch<ApiEmpresaPerfil>('/empresa/perfil', {
+    const res = await apiClient.patch<ApiEmpresaPerfil>(
+      construirRuta(RUTAS.empresaPerfilActualizar),
+      {
         nombreComercial: data.commercialName,
         correoEmpresarial: data.email,
         telefono: data.phone,
         direccionFiscal: data.address,
-      });
-      return mapApiProfile(res);
-    }
-
-    const current = await this.getProfile();
-    const updated: CompanyProfile = {
-      ...current,
-      ...data,
-    };
-    LocalStorageAdapter.set(STORAGE_KEYS.COMPANY, updated);
-    return updated;
+      }
+    );
+    return mapApiProfile(res);
   }
 
   async registerCompany(input: CompanyRegistrationInput): Promise<{ id: string; estado: string }> {
@@ -79,49 +63,53 @@ export class CompanyRepository implements ICompanyRepository {
       throw new Error('El RNC debe contener exactamente 9 u 11 dígitos sin guiones.');
     }
 
-    if (!isMockMode()) {
-      if (!input.documentos.rnc || !input.documentos.poliza || !input.documentos.representanteLegal) {
-        throw new Error(
-          'Debes adjuntar los tres documentos obligatorios: Certificado RNC, Póliza y Representante Legal.'
-        );
-      }
-
-      const formData = new FormData();
-      formData.append(
-        'datos',
-        JSON.stringify({
-          empresa: {
-            ...input.empresa,
-            rnc: cleanRnc,
-          },
-          zonas: input.zonas,
-          responsable: input.responsable,
-          versionPolitica: input.versionPolitica,
-        })
+    if (!input.documentos.rnc || !input.documentos.poliza || !input.documentos.representanteLegal) {
+      throw new Error(
+        'Debes adjuntar los tres documentos obligatorios: Certificado RNC, Póliza y Representante Legal.'
       );
-      formData.append('rnc', input.documentos.rnc);
-      formData.append('poliza', input.documentos.poliza);
-      formData.append('representante_legal', input.documentos.representanteLegal);
-
-      const res = await apiClient.post<{ id?: string; empresa?: { id: string; estado: string }; estado?: string }>(
-        '/registro/empresa',
-        formData,
-        { skipAuth: true, idempotencyKey: true }
-      );
-      return {
-        id: res.empresa?.id || res.id || 'registrada',
-        estado: res.empresa?.estado || res.estado || 'pendiente',
-      };
     }
 
+    // D-14: máximo 5 MB por archivo y 4 MB la petición completa (límite de Vercel)
+    const sizeError = validarArchivosPeticion([
+      input.documentos.rnc,
+      input.documentos.poliza,
+      input.documentos.representanteLegal,
+    ]);
+    if (sizeError) {
+      throw new Error(sizeError);
+    }
+
+    const formData = new FormData();
+    formData.append(
+      'datos',
+      JSON.stringify({
+        empresa: {
+          ...input.empresa,
+          rnc: cleanRnc,
+        },
+        zonas: input.zonas,
+        responsable: input.responsable,
+        versionPolitica: input.versionPolitica,
+      })
+    );
+    formData.append('rnc', input.documentos.rnc);
+    formData.append('poliza', input.documentos.poliza);
+    formData.append('representante_legal', input.documentos.representanteLegal);
+
+    const res = await apiClient.post<{
+      id?: string;
+      empresa?: { id: string; estado: string };
+      estado?: string;
+    }>(construirRuta(RUTAS.registroEmpresa), formData, { skipAuth: true, idempotencyKey: true });
+
     return {
-      id: `EMP-${Date.now().toString().slice(-4)}`,
-      estado: 'pendiente',
+      id: res.empresa?.id || res.id || 'registrada',
+      estado: res.empresa?.estado || res.estado || 'pendiente',
     };
   }
 
   async resetToDefaults(): Promise<void> {
-    LocalStorageAdapter.set(STORAGE_KEYS.COMPANY, initialCompanyProfile);
+    // No-op: los datos provienen de la API real.
   }
 }
 
