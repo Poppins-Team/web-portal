@@ -45,6 +45,27 @@ describe('Poppins Landing Comercial ("/")', () => {
     window.removeEventListener('pp-landing:route', routeSpy);
   });
 
+  it('"Soy una empresa" y "Únete como empresa" llevan al login; solo "Registrar mi empresa" y "Ir al registro" llevan al registro', () => {
+    const routes = (
+      <>
+        <Route path="/empresa/registro" element={<div>REGISTRO_OK</div>} />
+        <Route path="/empresa/login" element={<div>LOGIN_OK</div>} />
+      </>
+    );
+    const r1 = renderLanding(routes);
+    const soyLinks = Array.from(r1.container.querySelectorAll('a')).filter((a) => /Soy una empresa/i.test(a.textContent ?? ''));
+    expect(soyLinks.length).toBe(3);
+    soyLinks.forEach((a) => expect(a).toHaveAttribute('data-route', 'login'));
+    expect(screen.getByRole('link', { name: /Únete como empresa/i })).toHaveAttribute('data-route', 'login');
+    screen.getAllByRole('link', { name: /Registrar mi empresa/i }).forEach((a) => expect(a).toHaveAttribute('data-route', 'register'));
+    r1.unmount();
+
+    renderLanding(routes);
+    fireEvent.click(screen.getAllByRole('link', { name: /Soy una empresa/i })[0]);
+    expect(screen.getByText('LOGIN_OK')).toBeInTheDocument();
+    expect(screen.queryByText('REGISTRO_OK')).not.toBeInTheDocument();
+  });
+
   it('muestra aviso cuando terms o appStore no tienen ruta', () => {
     renderLanding();
     fireEvent.click(screen.getByRole('link', { name: /Términos de uso/i }));
