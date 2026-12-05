@@ -1,0 +1,46 @@
+/**
+ * Poppins Design System Tokens - Guía Oficial de Marca 2026
+ * ITSOLUCLICK · Santo Domingo, R.D.
+ */
+:root {
+  /* 01. Paleta Oficial de Marca (Pág. 3 Guía de Marca) */
+  --wine: #490007;       /* Wine Dark profundo para sidebar y fondos oscuros */
+  --wine2: #4F000B;      /* Wine Dark oficial */
+  --red: #720026;        /* Brand Red: títulos, bordes, botones primarios */
+  --coral: #CE4257;      /* Coral: subtítulos, divisores, alertas, badges */
+  --tang: #FF7F51;       /* Tangerine: highlights, iconos, hover states */
+  --tang2: #FF8A5C;      /* Tangerine suave */
+  --peach: #FF9B54;      /* Peach: acentos suaves, cards, fondos suaves */
+  --cream: #FDF3EC;      /* Cream: fondos claros */
+  --gray: #ECECEC;
+  --ink: #2A1418;        /* Color principal de texto */
+  --sub: #8A7A76;        /* Texto secundario y muted */
+  --line: #EEE2DB;       /* Líneas y bordes sutiles */
+  --ok: #2E8B57;         /* Éxito / Confirmado */
+  --warn: #C98A00;       /* Alerta / Por asignar */
+  --bg: #F6EFE9;         /* Fondo cálido de la aplicación */
+
+  /* Aliases para componentes */
+  --poppins-wine-dark: #4F000B;
+  --poppins-brand-red: #720026;
+  --poppins-coral: #CE4257;
+  --poppins-tangerine: #FF7F51;
+  --poppins-peach: #FF9B54;
+  --poppins-white: #FFFFFF;
+  --poppins-bg-app: #F6EFE9;
+  --poppins-bg-card: #FFFFFF;
+  --poppins-bg-subtle: #FDF3EC;
+  --poppins-border: #EEE2DB;
+  --poppins-border-subtle: #EEE2DB;
+  --poppins-text-primary: #2A1418;
+  --poppins-text-muted: #8A7A76;
+  --poppins-text-light: #8A7A76;
+
+  /* Tipografía y sombras */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 1px 3px rgba(73, 0, 7, 0.04);
+  --shadow-md: 0 4px 14px rgba(73, 0, 7, 0.04);
+  --shadow-lg: 0 12px 30px rgba(73, 0, 7, 0.08);
+}
