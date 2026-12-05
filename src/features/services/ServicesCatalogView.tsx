@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { catalogRepository } from '@/repositories';
-import { ServiceItem } from '@/types';
+import { ServiceCategory, ServiceItem } from '@/types';
 import { formatCurrencyRD } from '@/utils/format';
+import { CATEGORY_LABELS } from '@/utils/metrics';
+import { getErrorMessage } from '@/lib/api';
 import { useUIStore } from '@/store/uiStore';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { Drawer } from '@/components/ui/Drawer';
+
+const VALID_CATEGORIES: ServiceCategory[] = ['express', 'profunda', 'mudanza'];
 
 export const ServicesCatalogView: React.FC = () => {
   const { addToast } = useUIStore();
@@ -13,12 +17,11 @@ export const ServicesCatalogView: React.FC = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingService, setEditingService] = useState<ServiceItem | null>(null);
 
-  // Form states
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [durationHours, setDurationHours] = useState(2);
   const [price, setPrice] = useState(1500);
-  const [category, setCategory] = useState<ServiceItem['category']>('profunda');
+  const [category, setCategory] = useState<ServiceCategory>('profunda');
   const [active, setActive] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -27,6 +30,8 @@ export const ServicesCatalogView: React.FC = () => {
       setLoading(true);
       const data = await catalogRepository.list();
       setServices(data);
+    } catch (err) {
+      addToast({ title: 'Error al cargar catálogo', description: getErrorMessage(err), type: 'error' });
     } finally {
       setLoading(false);
     }
@@ -34,6 +39,7 @@ export const ServicesCatalogView: React.FC = () => {
 
   useEffect(() => {
     fetchServices();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleOpenCreate = () => {
@@ -89,12 +95,14 @@ export const ServicesCatalogView: React.FC = () => {
         });
         addToast({
           title: 'Servicio registrado',
-          description: `Se ha registrado el nuevo servicio "${name}" en el catálogo.`,
+          description: `Se ha registrado el servicio "${name}" en tu catálogo.`,
           type: 'success',
         });
       }
       setDrawerOpen(false);
       await fetchServices();
+    } catch (err) {
+      addToast({ title: 'Error al guardar servicio', description: getErrorMessage(err), type: 'error' });
     } finally {
       setSaving(false);
     }
@@ -106,11 +114,10 @@ export const ServicesCatalogView: React.FC = () => {
 
   return (
     <div className="proto-pane">
-      {/* Barra superior del catálogo */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
         <div>
           <span className="proto-muted" style={{ fontSize: '12px' }}>
-            Tarifas oficiales, tiempos estimados y estado de activación en el marketplace
+            Tarifas oficiales del catálogo de Poppins (Express, Profunda y Mudanza)
           </span>
         </div>
         <button className="tbtn pri" onClick={handleOpenCreate}>
@@ -123,9 +130,10 @@ export const ServicesCatalogView: React.FC = () => {
           <thead>
             <tr>
               <th>Servicio</th>
+              <th>Categoría</th>
               <th>Descripción</th>
               <th>Duración</th>
-              <th>Precio</th>
+              <th>Precio base</th>
               <th>Estado</th>
               <th>Acción</th>
             </tr>
@@ -137,7 +145,10 @@ export const ServicesCatalogView: React.FC = () => {
                   <b style={{ color: 'var(--wine)', fontSize: '13px' }}>{s.name}</b>
                 </td>
                 <td>
-                  <span className="proto-muted" style={{ fontSize: '12px', display: 'block', maxWidth: '380px' }}>
+                  <span className="proto-badge b-tang">{CATEGORY_LABELS[s.category]}</span>
+                </td>
+                <td>
+                  <span className="proto-muted" style={{ fontSize: '12px', display: 'block', maxWidth: '340px' }}>
                     {s.description}
                   </span>
                 </td>
@@ -165,12 +176,11 @@ export const ServicesCatalogView: React.FC = () => {
         </table>
       </div>
 
-      {/* Drawer para Crear o Editar Servicio */}
       <Drawer
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         title={editingService ? `Editar: ${editingService.name}` : 'Nuevo servicio'}
-        description="Regla RN-07: Las tarifas actualizadas aplicarán únicamente a futuras reservas; las órdenes históricas mantienen su precio congelado."
+        description="Las tarifas actualizadas aplican únicamente a futuras reservas; las órdenes existentes mantienen su precio congelado."
         footer={
           <>
             <button className="tbtn" onClick={() => setDrawerOpen(false)}>
@@ -250,7 +260,7 @@ export const ServicesCatalogView: React.FC = () => {
 
             <div>
               <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                Precio base (RD$)
+                Precio base (RD$, sin ITBIS)
               </label>
               <input
                 type="number"
@@ -273,11 +283,11 @@ export const ServicesCatalogView: React.FC = () => {
 
           <div>
             <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-              Categoría
+              Categoría del catálogo
             </label>
             <select
               value={category}
-              onChange={(e) => setCategory(e.target.value as ServiceItem['category'])}
+              onChange={(e) => setCategory(e.target.value as ServiceCategory)}
               style={{
                 width: '100%',
                 padding: '9px 12px',
@@ -287,11 +297,11 @@ export const ServicesCatalogView: React.FC = () => {
                 fontSize: '12.5px',
               }}
             >
-              <option value="profunda">Limpieza profunda</option>
-              <option value="express">Limpieza express</option>
-              <option value="mudanza">Mudanza</option>
-              <option value="oficina">Oficinas & Locales</option>
-              <option value="especial">Especial</option>
+              {VALID_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {CATEGORY_LABELS[cat]}
+                </option>
+              ))}
             </select>
           </div>
 

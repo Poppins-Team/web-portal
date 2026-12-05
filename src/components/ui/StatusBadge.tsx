@@ -14,52 +14,57 @@ interface StatusBadgeProps {
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className, size = 'md' }) => {
   const getStatusConfig = () => {
     switch (status) {
-      case 'CONFIRMADA':
+      case 'agendada':
         return {
-          label: 'CONFIRMADA',
+          label: 'Agendada',
+          icon: <Clock className="w-3.5 h-3.5 flex-shrink-0" />,
+          classes: 'bg-gray-100 text-gray-700 border-gray-200',
+        };
+      case 'confirmada':
+        return {
+          label: 'Confirmada',
           icon: <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" />,
           classes: 'bg-[#720026]/10 text-[#720026] border-[#720026]/20',
         };
-      case 'EN_CAMINO':
+      case 'en_camino':
         return {
-          label: 'EN CAMINO',
+          label: 'En camino',
           icon: <Truck className="w-3.5 h-3.5 flex-shrink-0" />,
           classes: 'bg-[#FF7F51]/15 text-[#D4592D] border-[#FF7F51]/30',
         };
-      case 'EN_EJECUCION':
+      case 'en_ejecucion':
         return {
-          label: 'EN EJECUCIÓN',
+          label: 'En ejecución',
           icon: <PlayCircle className="w-3.5 h-3.5 flex-shrink-0" />,
           classes: 'bg-[#CE4257]/15 text-[#A0283C] border-[#CE4257]/30',
         };
-      case 'COMPLETADA':
+      case 'completada':
         return {
-          label: 'COMPLETADA',
+          label: 'Completada',
           icon: <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />,
           classes: 'bg-emerald-50 text-emerald-800 border-emerald-200',
         };
-      case 'CANCELADA':
+      case 'cancelada':
         return {
-          label: 'CANCELADA',
+          label: 'Cancelada',
           icon: <XCircle className="w-3.5 h-3.5 flex-shrink-0" />,
           classes: 'bg-gray-100 text-gray-700 border-gray-200',
         };
-      case 'VERIFICADO':
-      case 'VERIFICADA':
+      case 'aprobada':
         return {
-          label: 'VERIFICADO',
+          label: 'Aprobada',
           icon: <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />,
           classes: 'bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold',
         };
-      case 'PENDIENTE':
+      case 'pendiente':
         return {
-          label: 'PENDIENTE',
+          label: 'Pendiente',
           icon: <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />,
           classes: 'bg-[#FF9B54]/20 text-[#A65416] border-[#FF9B54]/40 font-semibold',
         };
-      case 'SUSPENDIDO':
+      case 'rechazada':
         return {
-          label: 'SUSPENDIDO',
+          label: 'Rechazada',
           icon: <XCircle className="w-3.5 h-3.5 flex-shrink-0" />,
           classes: 'bg-red-50 text-red-800 border-red-200',
         };

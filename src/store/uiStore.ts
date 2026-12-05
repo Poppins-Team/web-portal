@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import { LocalStorageAdapter } from '@/repositories/localStorageAdapter';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -19,7 +18,6 @@ interface UIState {
   setMobileMenuOpen: (open: boolean) => void;
   addToast: (toast: Omit<ToastItem, 'id'>) => void;
   removeToast: (id: string) => void;
-  resetDemoScenario: () => void;
 }
 
 export const useUIStore = create<UIState>((set) => ({
@@ -39,8 +37,4 @@ export const useUIStore = create<UIState>((set) => ({
   },
   removeToast: (id) =>
     set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
-  resetDemoScenario: () => {
-    LocalStorageAdapter.resetAll();
-    window.location.reload();
-  },
 }));

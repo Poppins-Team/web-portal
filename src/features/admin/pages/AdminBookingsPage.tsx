@@ -1,75 +1,84 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { bookingRepository } from '@/repositories';
 import { Booking, BookingStatus } from '@/types';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
-import { Drawer } from '@/components/ui/Drawer';
-import { formatCurrencyRD, formatDateShort, formatDateTime } from '@/utils/format';
+import { formatCurrencyRD, formatDateShort } from '@/utils/format';
 import { STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
-import { showToast } from '@/utils/toast';
-import { adminTicketRepo } from '../services';
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { adminBookingRepo } from '../services';
 import { useAdminAuthStore } from '../store';
+import { hasPermission } from '../permissions';
+import { getErrorMessage } from '@/lib/api';
+import { showToast } from '@/utils/toast';
 
 /**
  * A06 · Supervisión de reservas (/admin/reservas)
- * Consulta servicio, cliente, empresa, pago y cronología sin reemplazar el flujo empresarial
- * ni forzar estados/cobros. Permite escalar una incidencia asociada.
+ * Permite consultar reservas y ejecutar "Cancelar por intervención" con reembolso del 100%
+ * (solo operaciones / superadmin, con confirmación y motivo).
  */
 export const AdminBookingsPage: React.FC = () => {
-  const navigate = useNavigate();
-  const { user: admin } = useAdminAuthStore();
+  const { user: actor } = useAdminAuthStore();
   const [loading, setLoading] = useState(true);
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [statusFilter, setStatusFilter] = useState<'TODAS' | BookingStatus>('TODAS');
+  const [statusFilter, setStatusFilter] = useState<'todas' | BookingStatus>('todas');
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<Booking | null>(null);
-  const [incidentSubject, setIncidentSubject] = useState('');
-  const [escalating, setEscalating] = useState(false);
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+
+  const canCancel = actor ? hasPermission(actor.role, 'bookings:cancel') : false;
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const list = await adminBookingRepo.list();
+      setBookings(list);
+      if (!selectedId && list.length > 0) setSelectedId(list[0].id);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'No se pudieron cargar las reservas.'), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    bookingRepository
-      .list()
-      .then(setBookings)
-      .finally(() => setLoading(false));
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
     return bookings.filter((b) => {
-      if (statusFilter !== 'TODAS' && b.status !== statusFilter) return false;
-      if (
-        q &&
-        !`${b.id} ${b.customerName} ${b.serviceName} ${b.zone} ${b.assignedStaffName ?? ''}`
-          .toLowerCase()
-          .includes(q)
-      ) {
+      if (statusFilter !== 'todas' && b.status !== statusFilter) return false;
+      if (q && !`${b.id} ${b.customerName} ${b.serviceName} ${b.zone}`.toLowerCase().includes(q)) {
         return false;
       }
       return true;
     });
   }, [bookings, statusFilter, search]);
 
-  const handleEscalate = async () => {
-    if (!admin || !selected) return;
-    if (!incidentSubject.trim()) {
-      showToast('Describe la incidencia antes de escalar el caso.', 'warning');
-      return;
-    }
-    setEscalating(true);
+  const selected = bookings.find((b) => b.id === selectedId) ?? filtered[0] ?? null;
+  const canCancelSelected =
+    canCancel &&
+    selected &&
+    (selected.status === 'confirmada' || selected.status === 'en_camino');
+
+  const handleConfirmInterventionCancel = async () => {
+    if (!actor || !selected) return;
+    setCancelling(true);
     try {
-      const ticket = await adminTicketRepo.createFromBooking(
-        admin,
-        selected.id,
-        selected.customerName,
-        'Hogar Claro (demo)',
-        incidentSubject
+      await adminBookingRepo.cancelByIntervention(actor, selected.id, cancelReason);
+      setCancelDialogOpen(false);
+      setCancelReason('');
+      showToast(
+        `Reserva ${selected.id} cancelada por intervención con reembolso del 100%.`,
+        'warning'
       );
-      setIncidentSubject('');
-      showToast(`Incidencia escalada como ticket ${ticket.id}.`, 'success');
+      await load();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo escalar la incidencia.', 'error');
+      showToast(getErrorMessage(err, 'No se pudo cancelar la reserva.'), 'error');
     } finally {
-      setEscalating(false);
+      setCancelling(false);
     }
   };
 
@@ -78,7 +87,7 @@ export const AdminBookingsPage: React.FC = () => {
   return (
     <div className="proto-pane">
       <div className="filterbar" style={{ alignItems: 'center' }}>
-        {(['TODAS', 'CONFIRMADA', 'EN_CAMINO', 'EN_EJECUCION', 'COMPLETADA', 'CANCELADA'] as const).map(
+        {(['todas', 'confirmada', 'en_camino', 'en_ejecucion', 'completada', 'cancelada'] as const).map(
           (st) => (
             <div
               key={st}
@@ -87,169 +96,136 @@ export const AdminBookingsPage: React.FC = () => {
               role="button"
               tabIndex={0}
             >
-              {st === 'TODAS' ? `Todas · ${bookings.length}` : STATUS_LABELS[st]}
+              {st === 'todas' ? `Todas · ${bookings.length}` : STATUS_LABELS[st]}
             </div>
           )
         )}
-        <div className="search" style={{ marginLeft: 'auto', width: '230px' }}>
+        <div className="search" style={{ marginLeft: 'auto', width: 220 }}>
           <span>🔎</span>
           <input
-            placeholder="Reserva, cliente o zona…"
+            placeholder="ID, cliente o zona…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            aria-label="Buscar reservas"
           />
         </div>
       </div>
 
-      <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-        <div className="proto-muted" style={{ padding: '6px 12px 10px' }}>
-          Vista de supervisión: la empresa asigna personal verificado y opera estados; el backoffice no fuerza estados ni altera pagos.
-        </div>
-        <table className="proto-table">
-          <thead>
-            <tr>
-              <th>Reserva</th>
-              <th>Empresa</th>
-              <th>Cliente</th>
-              <th>Servicio</th>
-              <th>Fecha</th>
-              <th>Pago</th>
-              <th>Estado</th>
-              <th style={{ textAlign: 'right' }}>Acción</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.length === 0 ? (
+      <div className="proto-grid2">
+        <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
+          <table className="proto-table">
+            <thead>
               <tr>
-                <td colSpan={8} className="proto-muted" style={{ textAlign: 'center', padding: 28 }}>
-                  No hay reservas que coincidan con los filtros.
-                </td>
+                <th>Reserva</th>
+                <th>Cliente</th>
+                <th>Servicio</th>
+                <th>Fecha</th>
+                <th>Total</th>
+                <th>Estado</th>
               </tr>
-            ) : (
-              filtered.map((b) => (
-                <tr key={b.id} className="clickable" onClick={() => setSelected(b)}>
-                  <td>
-                    <b style={{ color: 'var(--red)', fontFamily: 'monospace' }}>{b.id}</b>
+            </thead>
+            <tbody>
+              {filtered.map((b) => (
+                <tr
+                  key={b.id}
+                  className="clickable"
+                  onClick={() => setSelectedId(b.id)}
+                  style={{ background: selected?.id === b.id ? '#fdf6f2' : undefined }}
+                >
+                  <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--red)' }}>
+                    {b.id}
                   </td>
-                  <td>Hogar Claro (demo)</td>
-                  <td>
-                    <div>{b.customerName}</div>
-                    <div className="proto-muted" style={{ fontSize: '11px' }}>{b.zone}</div>
-                  </td>
+                  <td>{b.customerName}</td>
                   <td>{b.serviceName}</td>
-                  <td>
-                    {formatDateShort(b.date)}
-                    <div className="proto-muted" style={{ fontSize: '10.5px' }}>{b.time}</div>
-                  </td>
-                  <td>
-                    <b>{formatCurrencyRD(b.totalAmount)}</b>
-                    <div>
-                      <span className={`proto-badge ${b.paymentApproved ? 'b-ok' : 'b-gray'}`}>
-                        {b.paymentApproved ? 'Aprobado' : 'Sin cobro'}
-                      </span>
-                    </div>
-                  </td>
+                  <td>{formatDateShort(b.date)}</td>
+                  <td><b>{formatCurrencyRD(b.totalAmount)}</b></td>
                   <td>
                     <span className={`proto-badge ${STATUS_BADGE[b.status]}`}>
                       {STATUS_LABELS[b.status]}
                     </span>
                   </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button
-                      className="tbtn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelected(b);
-                      }}
-                    >
-                      Ver
-                    </button>
-                  </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
-      <Drawer
-        isOpen={Boolean(selected)}
-        onClose={() => setSelected(null)}
-        title={selected ? `Supervisión · ${selected.id}` : 'Detalle de reserva'}
-        description="Consulta de evidencia financiera y cronología de estados (sin cobro ni alteración forzada)."
-      >
-        {selected && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <span className={`proto-badge ${STATUS_BADGE[selected.status]}`}>
-                {STATUS_LABELS[selected.status]}
-              </span>
-              <span className={`proto-badge ${selected.paymentApproved ? 'b-ok' : 'b-gray'}`}>
-                {selected.paymentApproved ? '✓ Pago aprobado (simulado)' : 'Pago no vigente'}
-              </span>
-            </div>
-
-            <div className="proto-card" style={{ padding: '14px', fontSize: '12.5px', lineHeight: 1.7 }}>
-              <div><b>Cliente:</b> {selected.customerName}</div>
-              <div><b>Servicio:</b> {selected.serviceName} ({selected.durationHours}h)</div>
-              <div><b>Zona:</b> {selected.zone}</div>
-              <div><b>Fecha:</b> {formatDateShort(selected.date)} · {selected.time}</div>
-              <div><b>Personal asignado:</b> {selected.assignedStaffName || 'Sin asignar'}</div>
-              <div><b>Importe congelado (RN-07):</b> {formatCurrencyRD(selected.totalAmount)}</div>
-            </div>
-
-            <div>
-              <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '6px', color: 'var(--wine)' }}>
-                Cronología de estados ({selected.events.length})
-              </div>
-              {selected.events.length === 0 ? (
-                <p className="proto-muted">Sin eventos registrados.</p>
-              ) : (
-                selected.events.map((ev) => (
-                  <div key={ev.id} className="rev">
-                    <div className="h">
-                      <span className="nm">{ev.newStatus}</span>
-                      <span className="dt">{formatDateTime(ev.timestamp)}</span>
-                    </div>
-                    <p>{ev.note}</p>
-                    <div className="dt">Actor: {ev.actor}</div>
+        <div className="proto-card" style={{ alignSelf: 'start' }}>
+          {!selected ? (
+            <p className="proto-muted">Selecciona una reserva para ver detalles.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="cardhead" style={{ marginBottom: 0 }}>
+                <div>
+                  <div className="t">{selected.id} · {selected.serviceName}</div>
+                  <div className="proto-muted">
+                    {selected.customerName} · {selected.zone} · {formatDateShort(selected.date)} {selected.time}
                   </div>
-                ))
+                </div>
+                <span className={`proto-badge ${STATUS_BADGE[selected.status]}`}>
+                  {STATUS_LABELS[selected.status]}
+                </span>
+              </div>
+
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  background: '#faf4f0',
+                  border: '1px solid var(--line)',
+                  fontSize: 12.5,
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 6,
+                }}
+              >
+                <span>Subtotal: <b>{formatCurrencyRD(selected.subtotalAmount)}</b></span>
+                <span>ITBIS (18%): <b>{formatCurrencyRD(selected.itbisAmount)}</b></span>
+                <span>Total: <b>{formatCurrencyRD(selected.totalAmount)}</b></span>
+                <span>Comisión: <b>{formatCurrencyRD(selected.commissionAmount)}</b></span>
+              </div>
+
+              {canCancelSelected && (
+                <button
+                  className="tbtn dg"
+                  onClick={() => {
+                    setCancelReason('');
+                    setCancelDialogOpen(true);
+                  }}
+                >
+                  ✕ Cancelar por intervención (reembolso 100%)
+                </button>
               )}
             </div>
+          )}
+        </div>
+      </div>
 
-            <div className="proto-card" style={{ padding: '14px' }}>
-              <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '6px', color: 'var(--wine)' }}>
-                Escalar incidencia asociada
-              </div>
-              <input
-                type="text"
-                value={incidentSubject}
-                onChange={(e) => setIncidentSubject(e.target.value)}
-                placeholder="Ej. Retraso reportado o reclamo del cliente…"
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--line)',
-                  font: 'inherit',
-                  fontSize: '12px',
-                  marginBottom: '10px',
-                }}
-              />
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button className="tbtn dg" disabled={escalating} onClick={handleEscalate}>
-                  Escalar a Soporte
-                </button>
-                <button className="tbtn" onClick={() => navigate('/admin/soporte')}>
-                  Ir a Tickets
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </Drawer>
+      <ConfirmDialog
+        isOpen={cancelDialogOpen}
+        onCancel={() => setCancelDialogOpen(false)}
+        onConfirm={handleConfirmInterventionCancel}
+        title={`¿Cancelar reserva ${selected?.id ?? ''} por intervención?`}
+        description="Esta acción cancelará la reserva y emitirá un reembolso del 100% al cliente. Debes indicar el motivo."
+        confirmLabel="Confirmar cancelación (100% reembolso)"
+        variant="danger"
+        isLoading={cancelling}
+      >
+        <div style={{ marginTop: 10 }}>
+          <input
+            type="text"
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            placeholder="Motivo de intervención administrativa (obligatorio)"
+            style={{
+              width: '100%',
+              padding: '8px 10px',
+              borderRadius: 8,
+              border: '1px solid var(--line)',
+              fontSize: 12.5,
+            }}
+          />
+        </div>
+      </ConfirmDialog>
     </div>
   );
 };

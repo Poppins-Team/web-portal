@@ -1,80 +1,198 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   bookingRepository,
   staffRepository,
   catalogRepository,
   financeRepository,
-  LocalStorageAdapter,
+  companyTicketRepository,
 } from '@/repositories';
 
-describe('Poppins Enterprise Portal - Repositorios y Reglas de Negocio', () => {
+describe('PW-14 & PW-15 · Repositorios HTTP del Portal de Empresa', () => {
+  const originalFetch = globalThis.fetch;
+
   beforeEach(() => {
-    LocalStorageAdapter.resetAll();
+    vi.restoreAllMocks();
   });
 
-  it('RN-01 & RN-05: Las reservas confirmadas ya cuentan con pago aprobado por la plataforma', async () => {
-    const booking = await bookingRepository.getById('POP-125');
-    expect(booking).not.toBeNull();
-    expect(booking?.status).toBe('CONFIRMADA');
-    expect(booking?.paymentApproved).toBe(true);
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
   });
 
-  it('RN-04: Bloquea la asignación de personal no verificado (PENDIENTE / SUSPENDIDO)', async () => {
-    const pendingStaff = await staffRepository.getById('staff-03'); // Eva Núñez · PENDIENTE
-    expect(pendingStaff).not.toBeNull();
-    expect(pendingStaff?.status).toBe('PENDIENTE');
+  it('PW-14/PW-15 · bookingRepository.list convierte centavos a RD$ y respeta estados en minúscula', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          elementos: [
+            {
+              id: 'res-125',
+              estado: 'confirmada',
+              fecha: '2026-11-12',
+              horaInicio: '10:00',
+              duracionMinutos: 180,
+              categoria: { id: 'cat-1', nombre: 'Limpieza profunda' },
+              hogar: { nombres: 'María', apellidos: 'Rodríguez', telefono: '809-555-0201' },
+              direccion: { calle: 'Calle Fantino Falco #45', zona: 'Piantini' },
+              desglose: {
+                subtotalCentavos: 185000,
+                itbisCentavos: 33300,
+                totalCentavos: 218300,
+                comisionCentavos: 27750,
+                netoCentavos: 157250,
+              },
+              pagoAprobado: true,
+              creadoEn: '2026-11-01T08:30:00Z',
+            },
+          ],
+          pagina: 1,
+          limite: 20,
+          total: 1,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    await expect(
-      bookingRepository.assignStaff('POP-125', 'staff-03')
-    ).rejects.toThrow(/Solo personal VERIFICADO/);
+    const list = await bookingRepository.list({ status: 'confirmada' });
+    expect(list).toHaveLength(1);
+    expect(list[0].status).toBe('confirmada');
+    expect(list[0].subtotalAmount).toBe(1850);
+    expect(list[0].itbisAmount).toBe(333);
+    expect(list[0].totalAmount).toBe(2183);
+    expect(list[0].commissionAmount).toBe(277.5);
+    expect(list[0].netAmount).toBe(1572.5);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/empresa/reservas?estado=confirmada');
   });
 
-  it('RN-04 & WEB-06: Permite asignar personal verificado y registra el evento de auditoría', async () => {
-    const verifiedStaff = await staffRepository.getById('staff-01'); // Ana Pérez · VERIFICADO
-    expect(verifiedStaff?.status).toBe('VERIFICADO');
+  it('PW-14 · bookingRepository.cancelNoStaff envía POST /empresa/reservas/{id}/cancelar con Idempotency-Key', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ id: 'res-125', estado: 'cancelada' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    const updated = await bookingRepository.assignStaff('POP-125', 'staff-01');
-    expect(updated.assignedStaffId).toBe('staff-01');
-    expect(updated.assignedStaffName).toBe('Ana Pérez');
-
-    // Verifica que se haya registrado el evento de auditoría
-    const hasEvent = updated.events.some((e) => e.note.includes('Ana Pérez'));
-    expect(hasEvent).toBe(true);
+    const cancelled = await bookingRepository.cancelNoStaff('res-125', 'Sin personal disponible');
+    expect(cancelled.status).toBe('cancelada');
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain('/api/v1/empresa/reservas/res-125/cancelar');
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBeTruthy();
   });
 
-  it('RN-07: Un cambio de precio en el catálogo afecta servicios futuros pero no reservas existentes', async () => {
-    const initialBooking = await bookingRepository.getById('POP-125');
-    const initialBookingPrice = initialBooking?.totalAmount;
+  it('PW-14/PW-15 · staffRepository.getVerifiedStaff filtra únicamente verificación aprobada', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          elementos: [
+            { id: 'st-1', nombres: 'Ana', apellidos: 'Pérez', estadoVerificacion: 'aprobada', estadoCuenta: 'activa' },
+            { id: 'st-2', nombres: 'Eva', apellidos: 'Núñez', estadoVerificacion: 'pendiente', estadoCuenta: 'activa' },
+            { id: 'st-3', nombres: 'Rosa', apellidos: 'Martínez', estadoVerificacion: 'rechazada', estadoCuenta: 'suspendida' },
+          ],
+          pagina: 1,
+          limite: 50,
+          total: 3,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    // Actualizamos precio del servicio en catálogo
-    await catalogRepository.update('srv-01', { price: 2500 });
-
-    const updatedService = await catalogRepository.getById('srv-01');
-    expect(updatedService?.price).toBe(2500);
-
-    // La reserva histórica debe mantener su precio congelado
-    const checkBooking = await bookingRepository.getById('POP-125');
-    expect(checkBooking?.totalAmount).toBe(initialBookingPrice);
+    const verified = await staffRepository.getVerifiedStaff();
+    expect(verified).toHaveLength(1);
+    expect(verified[0].id).toBe('st-1');
+    expect(verified[0].status).toBe('aprobada');
   });
 
-  it('WEB-09: El cálculo financiero bruto, comisión (15%) y neto cuadra con exactitud', async () => {
-    const summary = await financeRepository.getSummary();
-    expect(summary.grossIncome).toBe(54200);
-    expect(summary.commission).toBe(8130);
-    expect(summary.netIncome).toBe(46070);
-    expect(summary.grossIncome - summary.commission).toBe(summary.netIncome);
+  it('PW-14/PW-15 · catalogRepository convierte precioCentavos a RD$ y envía rdToCentavos al guardar', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          idCategoria: 'profunda',
+          categoria: { id: 'profunda', codigo: 'profunda', nombre: 'Limpieza profunda' },
+          precioCentavos: 250000,
+          duracionMinutos: 180,
+          activo: true,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const created = await catalogRepository.create({
+      name: 'Limpieza profunda',
+      description: 'Profunda residencial',
+      durationHours: 3,
+      price: 2500,
+      active: true,
+      category: 'profunda',
+    });
+    expect(created.price).toBe(2500);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body)).precioCentavos).toBe(250000);
   });
 
-  it('WEB-11: Restablecimiento de escenario devuelve todos los datos a sus semillas iniciales', async () => {
-    // Modificamos datos
-    await catalogRepository.update('srv-01', { price: 9999 });
-    const modified = await catalogRepository.getById('srv-01');
-    expect(modified?.price).toBe(9999);
+  it('PW-14/PW-15 · financeRepository.listPayments mapea subtotal, ITBIS, total, comisión y neto desde API', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          elementos: [
+            {
+              id: 'pay-1',
+              idReserva: 'res-125',
+              fecha: '2026-11-12',
+              nombreServicio: 'Limpieza profunda',
+              subtotalCentavos: 185000,
+              itbisCentavos: 33300,
+              totalCentavos: 218300,
+              comisionCentavos: 27750,
+              netoCentavos: 157250,
+              estado: 'aprobado',
+            },
+          ],
+          pagina: 1,
+          limite: 20,
+          total: 1,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    // Ejecutamos reset
-    LocalStorageAdapter.resetAll();
+    const payments = await financeRepository.listPayments();
+    expect(payments).toHaveLength(1);
+    expect(payments[0].subtotalAmount).toBe(1850);
+    expect(payments[0].itbisAmount).toBe(333);
+    expect(payments[0].commissionAmount).toBe(277.5);
+    expect(payments[0].netAmount).toBe(1572.5);
+  });
 
-    const restored = await catalogRepository.getById('srv-01');
-    expect(restored?.price).toBe(1850);
+  it('PW-14 · companyTicketRepository.create envía POST /empresa/tickets sin campo de prioridad', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'tck-1',
+          tipo: 'problema_servicio',
+          descripcion: 'Consulta de acceso',
+          estado: 'abierto',
+          prioridad: 'media',
+          creadoEn: '2026-11-12T10:00:00Z',
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const ticket = await companyTicketRepository.create({
+      tipo: 'problema_servicio',
+      descripcion: 'Consulta de acceso',
+      idReserva: 'res-125',
+    });
+    expect(ticket.status).toBe('abierto');
+    expect(ticket.priority).toBe('media');
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const sent = JSON.parse(String(init.body));
+    expect(sent.prioridad).toBeUndefined();
+    expect(sent.tipo).toBe('problema_servicio');
   });
 });

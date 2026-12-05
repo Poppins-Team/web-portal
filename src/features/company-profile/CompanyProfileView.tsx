@@ -52,7 +52,7 @@ export const CompanyProfileView: React.FC = () => {
       setProfile(updated);
       addToast({
         title: 'Perfil actualizado',
-        description: 'Los datos comerciales se han guardado exitosamente en el almacenamiento local.',
+        description: 'Los datos comerciales de la empresa se guardaron correctamente.',
         type: 'success',
       });
     } finally {
@@ -122,7 +122,7 @@ export const CompanyProfileView: React.FC = () => {
                 type="text"
                 value={commercialName}
                 onChange={(e) => setCommercialName(e.target.value)}
-                placeholder="Hogar Claro (demo)"
+                placeholder="Nombre comercial"
                 required
                 style={{
                   width: '100%',
@@ -168,7 +168,7 @@ export const CompanyProfileView: React.FC = () => {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="contacto@demo.test"
+                placeholder="contacto@empresa.do"
                 required
                 style={{
                   width: '100%',
@@ -266,7 +266,7 @@ export const CompanyProfileView: React.FC = () => {
               disabled={saving}
               style={{ padding: '10px 24px', fontSize: '13px' }}
             >
-              {saving ? 'Guardando…' : 'Guardar cambios locales'}
+              {saving ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>
         </form>

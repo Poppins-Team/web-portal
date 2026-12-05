@@ -77,7 +77,7 @@ export const CalendarPageView: React.FC = () => {
     load();
   }, []);
 
-  const active = useMemo(() => bookings.filter((b) => b.status !== 'CANCELADA'), [bookings]);
+  const active = useMemo(() => bookings.filter((b) => b.status !== 'cancelada'), [bookings]);
 
   const inSlot = (iso: string, hour: number) =>
     active.filter((b) => b.date === iso && slotOf(b.time) === hour);
@@ -132,12 +132,12 @@ export const CalendarPageView: React.FC = () => {
   const occupancy = totalCapacity > 0 ? Math.round((weekBookings.length / totalCapacity) * 100) : 100;
   const weekAssigned = weekBookings.filter((b) => b.assignedStaffId).length;
   const unassigned = active
-    .filter((b) => b.status === 'CONFIRMADA' && !b.assignedStaffId)
+    .filter((b) => b.status === 'confirmada' && !b.assignedStaffId)
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  /** Auto-asignación local: personal VERIFICADO con menor carga activa. */
+  /** Auto-asignación: personal con verificación aprobada con menor carga activa. */
   const handleAssignAll = async () => {
-    const verified = staff.filter((s) => s.status === 'VERIFICADO' || s.status === 'VERIFICADA');
+    const verified = staff.filter((s) => s.status === 'aprobada' && s.accountStatus !== 'suspendida');
     if (unassigned.length === 0) {
       showToast('No hay reservas confirmadas pendientes de asignación.', 'info');
       return;
@@ -337,11 +337,11 @@ export const CalendarPageView: React.FC = () => {
         {mode === 'dia' && renderDay()}
         {mode === 'mes' && renderMonth()}
         <div className="legend-inline">
-          <span><i style={{ background: 'linear-gradient(135deg,var(--wine),var(--red))' }} /> Profunda / Oficinas</span>
+          <span><i style={{ background: 'linear-gradient(135deg,var(--wine),var(--red))' }} /> Profunda</span>
           <span><i style={{ background: 'linear-gradient(135deg,var(--coral),var(--tang))' }} /> Express</span>
           <span><i style={{ background: 'linear-gradient(135deg,var(--tang),var(--tang2))' }} /> Mudanza</span>
           <span><i style={{ background: 'repeating-linear-gradient(45deg,#f5ece8,#f5ece8 3px,#e2d2cb 3px,#e2d2cb 6px)' }} /> Agotado / bloqueado</span>
-          <span>Capacidad: {SLOT_CAPACITY} servicios por franja · sin sincronización con móvil</span>
+          <span>Capacidad: {SLOT_CAPACITY} servicios por franja</span>
         </div>
       </div>
 

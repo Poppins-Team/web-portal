@@ -7,21 +7,21 @@ import { MetricCard } from '@/components/ui/MetricCard';
 import { PageTitle } from '@/components/ui/PageTitle';
 import { Breadcrumb } from '@/components/ui/Breadcrumb';
 
-describe('Poppins UI Library Primitives - Etapa 01', () => {
+describe('Poppins UI Library Primitives', () => {
   it('renderiza Button con sus variantes y no dispara eventos si está deshabilitado', () => {
     render(<Button disabled>Botón Inactivo</Button>);
     const btn = screen.getByRole('button', { name: /Botón Inactivo/i });
     expect(btn).toBeDisabled();
   });
 
-  it('renderiza StatusBadge con texto y formato oficial para CONFIRMADA', () => {
-    render(<StatusBadge status="CONFIRMADA" />);
-    expect(screen.getByText('CONFIRMADA')).toBeInTheDocument();
+  it('renderiza StatusBadge con etiqueta en español para estado confirmada', () => {
+    render(<StatusBadge status="confirmada" />);
+    expect(screen.getByText('Confirmada')).toBeInTheDocument();
   });
 
-  it('renderiza StatusBadge para VERIFICADO', () => {
-    render(<StatusBadge status="VERIFICADO" />);
-    expect(screen.getByText('VERIFICADO')).toBeInTheDocument();
+  it('renderiza StatusBadge con etiqueta en español para verificación aprobada', () => {
+    render(<StatusBadge status="aprobada" />);
+    expect(screen.getByText('Aprobada')).toBeInTheDocument();
   });
 
   it('renderiza MetricCard con etiqueta, valor y subtítulo', () => {

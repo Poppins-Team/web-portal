@@ -16,6 +16,20 @@ export default {
           surface: '#FDFBFA',
           subtle: '#F7F2F2',
           border: '#EADCDC',
+          cream: '#F6EFE9',
+          paneltext: '#F3D9D3',
+          panelfoot: '#E9C4BC',
+          ink: '#2A1418',
+          muted: '#6E5F5B',
+          disabled: '#EADCDC',
+          inputborder: '#E2D2CB',
+          cardborder: '#EEE2DB',
+          softbox: '#FDF3EC',
+          successbg: '#E6F2EA',
+          successicon: '#2E7D4F',
+          successtext: '#2E5E43',
+          errorbg: '#FCE9EC',
+          erroricon: '#B8304A',
         },
       },
       fontFamily: {
@@ -24,6 +38,7 @@ export default {
       boxShadow: {
         'card': '0 2px 8px -2px rgba(79, 0, 11, 0.05), 0 4px 16px -4px rgba(79, 0, 11, 0.08)',
         'elevated': '0 8px 30px rgba(79, 0, 11, 0.12)',
+        'cuenta-card': '0 12px 30px rgba(73, 0, 7, 0.08)',
       },
       borderRadius: {
         'brand': '12px',

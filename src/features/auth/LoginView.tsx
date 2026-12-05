@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { useUIStore } from '@/store/uiStore';
 import { PoppinsLogo } from '@/assets/PoppinsLogo';
@@ -10,50 +10,50 @@ import { Lock, Mail, ArrowRight } from 'lucide-react';
 
 export const LoginView: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuthStore();
   const { addToast } = useUIStore();
 
-  const [email, setEmail] = useState('empresa@demo.test');
-  const [password, setPassword] = useState('••••••••');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (!email.trim()) {
-      setError('Por favor ingresa un correo electrónico.');
+    if (!email.trim() || !password) {
+      setError('Por favor ingresa tu correo electrónico y contraseña.');
       return;
     }
 
     setLoading(true);
-    setTimeout(() => {
-      const success = login(email, password);
-      setLoading(false);
-      if (success) {
-        addToast({
-          title: 'Sesión iniciada con éxito',
-          description: 'Bienvenido al panel empresarial de Hogar Claro.',
-          type: 'success',
-        });
-        navigate('/empresa/dashboard');
-      } else {
-        setError('Credenciales no válidas para el acceso demo.');
-      }
-    }, 400);
+    const result = await login(email, password);
+    setLoading(false);
+
+    if (result.ok) {
+      addToast({
+        title: 'Sesión iniciada',
+        description: 'Bienvenido al portal empresarial de Poppins.',
+        type: 'success',
+      });
+      const from = (location.state as { from?: string } | null)?.from;
+      navigate(from && from.startsWith('/empresa/') ? from : '/empresa/dashboard', { replace: true });
+    } else {
+      setError(result.error || 'No se pudo iniciar sesión.');
+    }
   };
 
   return (
     <div className="bg-white rounded-3xl p-8 sm:p-10 shadow-elevated border border-[#EBDCDC] text-center">
-      {/* Brand Logo & Header */}
       <div className="flex flex-col items-center mb-8">
         <PoppinsLogo variant="color" size="lg" className="mb-3" />
         <h2 className="text-xl font-bold text-[#4F000B] tracking-tight">
           Portal para empresas
         </h2>
         <p className="text-xs text-gray-500 mt-1">
-          Gestión de reservas, agenda y personal verificado
+          Accede con tu cuenta de responsable de empresa
         </p>
       </div>
 
@@ -65,7 +65,7 @@ export const LoginView: React.FC = () => {
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="empresa@demo.test"
+          placeholder="empresa@correo.do"
           leftIcon={<Mail className="w-4 h-4" />}
           autoComplete="email"
           required
@@ -82,6 +82,16 @@ export const LoginView: React.FC = () => {
           required
         />
 
+        <div className="flex justify-end">
+          <Link
+            to="/cuenta/recuperar"
+            state={{ from: '/empresa/login' }}
+            className="text-xs font-semibold text-poppins-brandred hover:underline py-1"
+          >
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </div>
+
         <div className="pt-2">
           <Button
             type="submit"
@@ -91,37 +101,34 @@ export const LoginView: React.FC = () => {
             icon={<ArrowRight className="w-4 h-4" />}
             className="w-full text-sm font-semibold py-3"
           >
-            Iniciar sesión demo
+            Entrar
           </Button>
         </div>
       </form>
 
-      {/* Demo Credentials Box */}
-      <div className="mt-8 p-3.5 bg-[#F7F2F2] rounded-2xl border border-[#EBDCDC] text-left text-xs">
-        <div className="font-semibold text-[#4F000B] flex items-center gap-1.5 mb-1">
-          <span>Acceso rápido de demostración:</span>
+      <div className="mt-6 pt-5 border-t border-[#F0E2E2] text-xs text-gray-600 space-y-2">
+        <div>
+          ¿Sin cuenta?{' '}
+          <button
+            type="button"
+            onClick={() => navigate('/empresa/registro')}
+            className="font-semibold text-[#720026] hover:underline"
+          >
+            Solicita tu alianza con Poppins
+          </button>
         </div>
-        <p className="text-[11px] text-gray-600 font-mono">
-          Correo: <strong>empresa@demo.test</strong>
-        </p>
-        <p className="text-[11px] text-gray-600 font-mono">
-          Contraseña: <strong>demo123</strong>
-        </p>
-        <button
-          type="button"
-          onClick={() => navigate('/empresa/registro')}
-          className="mt-2 block text-[11px] font-semibold text-[#720026] hover:underline"
-        >
-          ¿Nueva empresa? Solicitar registro →
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate('/admin/login')}
-          className="mt-1 block text-[11px] font-semibold text-[#720026] hover:underline"
-        >
-          Entrar al backoffice administrativo (demo A01) →
-        </button>
+        <div>
+          <button
+            type="button"
+            onClick={() => navigate('/admin/login')}
+            className="text-[11px] font-semibold text-gray-500 hover:text-[#720026] hover:underline"
+          >
+            Acceso administrativo →
+          </button>
+        </div>
       </div>
     </div>
   );
 };
+
+export default LoginView;

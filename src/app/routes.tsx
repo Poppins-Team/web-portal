@@ -34,11 +34,37 @@ import { AdminReviewsPage } from '@/features/admin/pages/AdminReviewsPage';
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
 import { AdminReportsPage } from '@/features/admin/pages/AdminReportsPage';
 import { AdminConfigPage } from '@/features/admin/pages/AdminConfigPage';
+import { AdminFinancesPage } from '@/features/admin/pages/AdminFinancesPage';
+
+// Landing comercial pública ("/")
+import { LandingPage } from '@/features/landing';
+
+// Vistas públicas de cuenta (restablecer / recuperar contraseña)
+import { CuentaLayout } from '@/features/account/CuentaLayout';
+import { ResetPasswordView } from '@/features/account/ResetPasswordView';
+import { RecoverPasswordView } from '@/features/account/RecoverPasswordView';
 
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <Navigate to="/empresa/dashboard" replace />,
+    element: (
+      <ErrorBoundary>
+        <LandingPage />
+      </ErrorBoundary>
+    ),
+  },
+  {
+    // Rutas públicas de restablecimiento y recuperación de contraseña (ORDEN-ALAN-WEB-1, D-1)
+    path: '/cuenta',
+    element: (
+      <ErrorBoundary>
+        <CuentaLayout />
+      </ErrorBoundary>
+    ),
+    children: [
+      { path: 'restablecer', element: <ResetPasswordView /> },
+      { path: 'recuperar', element: <RecoverPasswordView /> },
+    ],
   },
   {
     // A01: Acceso administrativo demo
@@ -66,7 +92,7 @@ export const router = createBrowserRouter([
       { path: 'empresas', element: <AdminCompaniesPage /> }, // A04
       { path: 'verificaciones', element: <AdminVerificationsPage /> }, // A05
       { path: 'reservas', element: <AdminBookingsPage /> }, // A06
-      { path: 'pagos', element: <Navigate to="/admin/reservas" replace /> },
+      { path: 'pagos', element: <AdminFinancesPage /> }, // Finanzas y pagos
       { path: 'servicios', element: <AdminCatalogPage /> }, // A07
       { path: 'soporte', element: <AdminSupportPage /> }, // A08
       { path: 'disputas', element: <Navigate to="/admin/soporte" replace /> },
@@ -88,8 +114,17 @@ export const router = createBrowserRouter([
     children: [{ index: true, element: <LoginView /> }],
   },
   {
-    // Registro de nueva empresa
+    // Registro de nueva empresa (y alias /empresa/solicitar-alianza, D-15)
     path: '/empresa/registro',
+    element: (
+      <ErrorBoundary>
+        <AuthLayout />
+      </ErrorBoundary>
+    ),
+    children: [{ index: true, element: <CompanyRegisterView /> }],
+  },
+  {
+    path: '/empresa/solicitar-alianza',
     element: (
       <ErrorBoundary>
         <AuthLayout />

@@ -1,144 +1,174 @@
-import { Booking, BookingStatus, ScheduleSlot } from '@/types';
+import { Booking, BookingEvent, BookingStatus, ScheduleSlot } from '@/types';
 import { IBookingRepository } from './contracts';
-import { LocalStorageAdapter, STORAGE_KEYS } from './localStorageAdapter';
-import { initialBookingsList, initialScheduleSlots } from '@/mocks/seeds';
-// Repositorio de personal para validación de asignaciones (RN-04)
-import { staffRepository } from './staffRepository';
+import {
+  apiClient,
+  centavosToRD,
+  clampPageLimit,
+  construirRuta,
+  RUTAS,
+  type PaginatedResponse,
+} from '@/lib/api';
+
+interface ApiReserva {
+  id: string;
+  estado: BookingStatus;
+  fecha?: string;
+  horaInicio?: string;
+  duracionMinutos?: number;
+  categoria?: { id?: string; nombre?: string } | null;
+  nombreServicio?: string;
+  hogar?: { nombres?: string; apellidos?: string; telefono?: string } | null;
+  direccion?: { calle?: string; sector?: string; zona?: string; notas?: string } | null;
+  personal?: { id?: string; nombres?: string; apellidos?: string } | null;
+  subtotalCentavos?: number;
+  itbisCentavos?: number;
+  totalCentavos?: number;
+  comisionCentavos?: number;
+  netoCentavos?: number;
+  desglose?: {
+    subtotalCentavos?: number;
+    itbisCentavos?: number;
+    totalCentavos?: number;
+    comisionCentavos?: number;
+    netoCentavos?: number;
+  } | null;
+  pagoAprobado?: boolean;
+  notas?: string;
+  creadoEn?: string;
+  eventos?: Array<{
+    id?: string;
+    estadoAnterior?: BookingStatus | null;
+    estadoNuevo?: BookingStatus;
+    nota?: string;
+    actor?: string;
+    creadoEn?: string;
+  }>;
+}
+
+function mapApiReserva(r: ApiReserva): Booking {
+  const desglose = r.desglose ?? r;
+  const subtotal = centavosToRD(desglose.subtotalCentavos ?? r.subtotalCentavos ?? 0);
+  const itbis = centavosToRD(desglose.itbisCentavos ?? r.itbisCentavos ?? 0);
+  const total = centavosToRD(desglose.totalCentavos ?? r.totalCentavos ?? 0);
+  const commission = centavosToRD(desglose.comisionCentavos ?? r.comisionCentavos ?? 0);
+  const net = centavosToRD(desglose.netoCentavos ?? r.netoCentavos ?? 0);
+
+  const customerName = r.hogar
+    ? `${r.hogar.nombres ?? ''} ${r.hogar.apellidos ?? ''}`.trim() || 'Cliente'
+    : 'Cliente';
+  const staffName = r.personal
+    ? `${r.personal.nombres ?? ''} ${r.personal.apellidos ?? ''}`.trim() || null
+    : null;
+
+  const events: BookingEvent[] = (r.eventos ?? []).map((e, idx) => ({
+    id: e.id || `evt-${idx}`,
+    bookingId: r.id,
+    timestamp: e.creadoEn || r.creadoEn || new Date().toISOString(),
+    previousStatus: e.estadoAnterior ?? null,
+    newStatus: e.estadoNuevo ?? r.estado,
+    note: e.nota || `Estado: ${e.estadoNuevo ?? r.estado}`,
+    actor: e.actor || 'Sistema Poppins',
+  }));
+
+  return {
+    id: r.id,
+    customerName,
+    customerPhone: r.hogar?.telefono || '',
+    address: r.direccion?.calle || '',
+    zone: r.direccion?.zona || r.direccion?.sector || '',
+    serviceId: r.categoria?.id || '',
+    serviceName: r.categoria?.nombre || r.nombreServicio || 'Servicio',
+    date: (r.fecha || '').slice(0, 10),
+    time: r.horaInicio || '',
+    durationHours: r.duracionMinutos ? Math.round((r.duracionMinutos / 60) * 10) / 10 : 2,
+    subtotalAmount: subtotal,
+    itbisAmount: itbis,
+    totalAmount: total,
+    commissionAmount: commission,
+    netAmount: net,
+    status: r.estado,
+    assignedStaffId: r.personal?.id ?? null,
+    assignedStaffName: staffName,
+    paymentApproved: r.pagoAprobado ?? r.estado !== 'agendada',
+    events,
+    notes: r.notas || r.direccion?.notas,
+    createdAt: r.creadoEn || new Date().toISOString(),
+  };
+}
 
 export class BookingRepository implements IBookingRepository {
   async list(filters?: {
     status?: BookingStatus | 'todas';
     search?: string;
     serviceId?: string;
+    pagina?: number;
+    limite?: number;
   }): Promise<Booking[]> {
-    const bookings = LocalStorageAdapter.get<Booking[]>(
-      STORAGE_KEYS.BOOKINGS,
-      initialBookingsList
+    const res = await apiClient.get<PaginatedResponse<ApiReserva>>(
+      construirRuta(RUTAS.empresaReservas),
+      {
+        query: {
+          estado: filters?.status && filters.status !== 'todas' ? filters.status : undefined,
+          pagina: filters?.pagina ?? 1,
+          limite: clampPageLimit(filters?.limite),
+        },
+      }
     );
-
-    return bookings.filter((b) => {
-      if (filters?.status && filters.status !== 'todas' && b.status !== filters.status) {
-        return false;
-      }
-      if (filters?.serviceId && b.serviceId !== filters.serviceId) {
-        return false;
-      }
-      if (filters?.search) {
-        const query = filters.search.toLowerCase().trim();
-        const matchesName = b.customerName.toLowerCase().includes(query);
-        const matchesId = b.id.toLowerCase().includes(query);
-        const matchesService = b.serviceName.toLowerCase().includes(query);
-        const matchesZone = b.zone.toLowerCase().includes(query);
-        if (!matchesName && !matchesId && !matchesService && !matchesZone) {
-          return false;
-        }
-      }
-      return true;
-    });
+    const list = (res.elementos ?? []).map(mapApiReserva);
+    if (filters?.search) {
+      const q = filters.search.toLowerCase().trim();
+      return list.filter((b) =>
+        `${b.id} ${b.customerName} ${b.zone} ${b.serviceName}`.toLowerCase().includes(q)
+      );
+    }
+    return list;
   }
 
   async getById(id: string): Promise<Booking | null> {
-    const bookings = await this.list();
-    const found = bookings.find((b) => b.id.toLowerCase() === id.toLowerCase());
-    return found || null;
-  }
-
-  async assignStaff(bookingId: string, staffId: string): Promise<Booking> {
-    const staff = await staffRepository.getById(staffId);
-    if (!staff) {
-      throw new Error(`Personal con ID "${staffId}" no encontrado.`);
-    }
-
-    if (staff.status !== 'VERIFICADO' && staff.status !== 'VERIFICADA') {
-      throw new Error(
-        `No se puede asignar personal con estado "${staff.status}". Solo personal VERIFICADO puede atender reservas.`
+    try {
+      const res = await apiClient.get<ApiReserva>(
+        construirRuta(RUTAS.empresaReservaDetalle, { id })
       );
+      return mapApiReserva(res);
+    } catch {
+      return null;
     }
-
-    const bookings = LocalStorageAdapter.get<Booking[]>(
-      STORAGE_KEYS.BOOKINGS,
-      initialBookingsList
-    );
-
-    const index = bookings.findIndex((b) => b.id === bookingId);
-    if (index === -1) {
-      throw new Error(`Reserva "${bookingId}" no encontrada.`);
-    }
-
-    const currentBooking = bookings[index];
-    const newEvent = {
-      id: `evt-${Date.now()}`,
-      bookingId,
-      timestamp: new Date().toISOString(),
-      previousStatus: currentBooking.status,
-      newStatus: currentBooking.status,
-      note: `Personal asignado: ${staff.name} (${staff.zone})`,
-      actor: 'Portal Empresa',
-    };
-
-    const updatedBooking: Booking = {
-      ...currentBooking,
-      assignedStaffId: staff.id,
-      assignedStaffName: staff.name,
-      events: [newEvent, ...currentBooking.events],
-    };
-
-    bookings[index] = updatedBooking;
-    LocalStorageAdapter.set(STORAGE_KEYS.BOOKINGS, bookings);
-    return updatedBooking;
   }
 
-  async transitionStatus(
+  async assignStaff(
     bookingId: string,
-    newStatus: BookingStatus,
-    note?: string
+    staffId: string,
+    motivoReasignacion?: string
   ): Promise<Booking> {
-    const bookings = LocalStorageAdapter.get<Booking[]>(
-      STORAGE_KEYS.BOOKINGS,
-      initialBookingsList
+    const isReassign = Boolean(motivoReasignacion);
+    const path = isReassign
+      ? construirRuta(RUTAS.empresaReservaReasignar, { id: bookingId })
+      : construirRuta(RUTAS.empresaReservaAsignar, { id: bookingId });
+    const body = isReassign
+      ? { idPersonal: staffId, motivo: motivoReasignacion }
+      : { idPersonal: staffId };
+    const res = await apiClient.post<ApiReserva>(path, body, { idempotencyKey: true });
+    return mapApiReserva(res);
+  }
+
+  async cancelNoStaff(bookingId: string, motivo: string): Promise<Booking> {
+    const cleanMotivo = motivo.trim();
+    if (!cleanMotivo) {
+      throw new Error('Debes indicar el motivo de la cancelación.');
+    }
+    const res = await apiClient.post<ApiReserva>(
+      construirRuta(RUTAS.empresaReservaCancelar, { id: bookingId }),
+      { motivo: cleanMotivo },
+      { idempotencyKey: true }
     );
-
-    const index = bookings.findIndex((b) => b.id === bookingId);
-    if (index === -1) {
-      throw new Error(`Reserva "${bookingId}" no encontrada.`);
-    }
-
-    const current = bookings[index];
-
-    // Regla: CONFIRMADA -> EN_CAMINO exige personal verificado asignado
-    if (newStatus === 'EN_CAMINO' && !current.assignedStaffId) {
-      throw new Error('Para cambiar el estado a "EN CAMINO" debe existir personal verificado asignado.');
-    }
-
-    const newEvent = {
-      id: `evt-${Date.now()}`,
-      bookingId,
-      timestamp: new Date().toISOString(),
-      previousStatus: current.status,
-      newStatus,
-      note: note || `Estado actualizado a ${newStatus}`,
-      actor: 'Portal Empresa',
-    };
-
-    const updated: Booking = {
-      ...current,
-      status: newStatus,
-      // RN-06: Al cancelar una reserva se libera la asignación de personal
-      assignedStaffId: newStatus === 'CANCELADA' ? null : current.assignedStaffId,
-      assignedStaffName: newStatus === 'CANCELADA' ? null : current.assignedStaffName,
-      events: [newEvent, ...current.events],
-    };
-
-    bookings[index] = updated;
-    LocalStorageAdapter.set(STORAGE_KEYS.BOOKINGS, bookings);
-    return updated;
+    return mapApiReserva(res);
   }
 
   async getScheduleSlots(): Promise<ScheduleSlot[]> {
-    return LocalStorageAdapter.get<ScheduleSlot[]>(
-      STORAGE_KEYS.SCHEDULE,
-      initialScheduleSlots
+    const res = await apiClient.get<{ elementos?: ScheduleSlot[] } | ScheduleSlot[]>(
+      construirRuta(RUTAS.empresaAgenda)
     );
+    return Array.isArray(res) ? res : res.elementos ?? [];
   }
 }
 

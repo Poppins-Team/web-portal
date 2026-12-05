@@ -1,68 +1,82 @@
 import { AdminPermission, AdminRole } from './types';
 
 /**
- * Matriz de permisos administrativos (RBAC de demostración).
- * La autorización efectiva corresponderá al backend en producción; aquí se aplica
- * tanto en rutas/controles de UI como en los repositorios mock.
+ * Matriz de permisos administrativos alineada con docs/openapi.yaml.
+ * Niveles oficiales: superadmin | operaciones | soporte | finanzas.
  */
 export const ROLE_LABELS: Record<AdminRole, string> = {
-  SOPORTE: 'Soporte',
-  SUPERVISOR: 'Supervisor',
-  SUPERADMIN: 'Superadmin',
+  superadmin: 'Superadmin',
+  operaciones: 'Operaciones',
+  soporte: 'Soporte',
+  finanzas: 'Finanzas',
 };
 
 export const ROLE_DESCRIPTIONS: Record<AdminRole, string> = {
-  SOPORTE: 'Atiende tickets, consulta reservas y revisa trazabilidad limitada.',
-  SUPERVISOR: 'Certifica empresas, verifica personal, modera reseñas y consulta reportes.',
-  SUPERADMIN: 'Acceso completo a gobierno de cuentas, auditoría y configuración global.',
+  superadmin: 'Acceso total: cuentas, administradores, auditoría, finanzas y configuración global.',
+  operaciones: 'Certifica empresas, verifica personal, gestiona catálogo, reservas y cuentas no-admin.',
+  soporte: 'Atiende tickets, modera reseñas reportadas y consulta reservas.',
+  finanzas: 'Gestiona pagos, reembolsos, liquidaciones, conciliación, reportes y comisión por empresa.',
 };
 
 export const ROLE_PERMISSIONS: Record<AdminRole, AdminPermission[]> = {
-  SOPORTE: [
+  superadmin: [
     'dashboard:view',
-    'tickets:manage',
-    'bookings:view',
-    'audit:view',
-  ],
-  SUPERVISOR: [
-    'dashboard:view',
-    'tickets:manage',
-    'bookings:view',
+    'users:view',
+    'users:manage',
+    'users:manage_admins',
     'companies:view',
     'companies:certify',
+    'companies:commission',
     'verifications:review',
-    'reviews:moderate',
-    'users:view',
-    'catalog:view',
-    'audit:view',
-    'audit:view_all',
-    'reports:view',
-  ],
-  SUPERADMIN: [
-    'dashboard:view',
-    'tickets:manage',
     'bookings:view',
-    'companies:view',
-    'companies:certify',
-    'verifications:review',
-    'reviews:moderate',
-    'users:view',
-    'users:suspend',
+    'bookings:cancel',
     'catalog:view',
-    'catalog:config',
+    'catalog:manage',
+    'tickets:manage',
+    'reviews:moderate',
+    'finances:manage',
     'audit:view',
-    'audit:view_all',
     'reports:view',
     'config:manage',
+  ],
+  operaciones: [
+    'dashboard:view',
+    'users:view',
+    'users:manage',
+    'companies:view',
+    'companies:certify',
+    'verifications:review',
+    'bookings:view',
+    'bookings:cancel',
+    'catalog:view',
+    'catalog:manage',
+    'tickets:manage',
+    'reviews:moderate',
+    'reports:view',
+  ],
+  soporte: [
+    'dashboard:view',
+    'bookings:view',
+    'tickets:manage',
+    'reviews:moderate',
+  ],
+  finanzas: [
+    'dashboard:view',
+    'bookings:view',
+    'companies:view',
+    'companies:commission',
+    'finances:manage',
+    'reports:view',
   ],
 };
 
 export const ROUTE_REQUIRED_PERMISSION: Record<string, AdminPermission> = {
   '/admin/dashboard': 'dashboard:view',
   '/admin/usuarios': 'users:view',
-  '/admin/empresas': 'companies:certify',
+  '/admin/empresas': 'companies:view',
   '/admin/verificaciones': 'verifications:review',
   '/admin/reservas': 'bookings:view',
+  '/admin/pagos': 'finances:manage',
   '/admin/servicios': 'catalog:view',
   '/admin/soporte': 'tickets:manage',
   '/admin/resenas': 'reviews:moderate',
@@ -83,10 +97,14 @@ export function canAccessAdminRoute(role: AdminRole, path: string): boolean {
   return hasPermission(role, entry[1]);
 }
 
-export function assertPermission(role: AdminRole, permission: AdminPermission, actionLabel: string): void {
+export function assertPermission(
+  role: AdminRole,
+  permission: AdminPermission,
+  actionLabel: string
+): void {
   if (!hasPermission(role, permission)) {
     throw new Error(
-      `Acceso denegado: el rol ${ROLE_LABELS[role]} no tiene permiso para ${actionLabel}.`
+      `Acceso denegado: el nivel ${ROLE_LABELS[role]} no tiene permiso para ${actionLabel}.`
     );
   }
 }
@@ -94,18 +112,22 @@ export function assertPermission(role: AdminRole, permission: AdminPermission, a
 export interface PermissionMatrixRow {
   operation: string;
   soporte: string;
-  supervisor: string;
+  operaciones: string;
+  finanzas: string;
   superadmin: string;
 }
 
 export const PERMISSION_MATRIX_ROWS: PermissionMatrixRow[] = [
-  { operation: 'Tickets y respuestas', soporte: 'Sí', supervisor: 'Sí', superadmin: 'Sí' },
-  { operation: 'Consultar reservas', soporte: 'Sí', supervisor: 'Sí', superadmin: 'Sí' },
-  { operation: 'Certificar empresas', soporte: 'No', supervisor: 'Sí', superadmin: 'Sí' },
-  { operation: 'Verificar personal', soporte: 'No', supervisor: 'Sí', superadmin: 'Sí' },
-  { operation: 'Moderar reseñas', soporte: 'No', supervisor: 'Sí', superadmin: 'Sí' },
-  { operation: 'Suspender cuentas', soporte: 'No', supervisor: 'Solo consulta', superadmin: 'Sí' },
-  { operation: 'Configuración global', soporte: 'No', supervisor: 'No', superadmin: 'Sí' },
-  { operation: 'Consultar auditoría', soporte: 'Limitado', supervisor: 'Sí', superadmin: 'Sí' },
-  { operation: 'Leer secretos de pago', soporte: 'Nunca', supervisor: 'Nunca', superadmin: 'Nunca' },
+  { operation: 'Tickets y respuestas', soporte: 'Sí', operaciones: 'Sí', finanzas: 'No', superadmin: 'Sí' },
+  { operation: 'Moderar reseñas', soporte: 'Sí', operaciones: 'Sí', finanzas: 'No', superadmin: 'Sí' },
+  { operation: 'Consultar reservas', soporte: 'Sí', operaciones: 'Sí', finanzas: 'Sí', superadmin: 'Sí' },
+  { operation: 'Cancelar reserva por intervención', soporte: 'No', operaciones: 'Sí', finanzas: 'No', superadmin: 'Sí' },
+  { operation: 'Certificar / suspender empresas', soporte: 'No', operaciones: 'Sí', finanzas: 'No', superadmin: 'Sí' },
+  { operation: 'Verificar personal', soporte: 'No', operaciones: 'Sí', finanzas: 'No', superadmin: 'Sí' },
+  { operation: 'Catálogo general (CRUD)', soporte: 'No', operaciones: 'Sí', finanzas: 'No', superadmin: 'Sí' },
+  { operation: 'Reembolsos, liquidaciones y conciliación', soporte: 'No', operaciones: 'No', finanzas: 'Sí', superadmin: 'Sí' },
+  { operation: 'Comisión por empresa', soporte: 'No', operaciones: 'No', finanzas: 'Sí', superadmin: 'Sí' },
+  { operation: 'Gestión de administradores', soporte: 'No', operaciones: 'No', finanzas: 'No', superadmin: 'Sí' },
+  { operation: 'Bitácora de auditoría', soporte: 'No', operaciones: 'No', finanzas: 'No', superadmin: 'Sí' },
+  { operation: 'Configuración global', soporte: 'No', operaciones: 'No', finanzas: 'No', superadmin: 'Sí' },
 ];

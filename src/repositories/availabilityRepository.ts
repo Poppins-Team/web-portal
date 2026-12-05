@@ -1,25 +1,47 @@
-import { LocalStorageAdapter, STORAGE_KEYS } from './localStorageAdapter';
-import { initialBlockedSlots } from '@/mocks/seeds';
+import { apiClient, construirRuta, RUTAS } from '@/lib/api';
 
-/** Capacidad máxima de servicios simultáneos por franja de 2 horas (demo). */
 export const SLOT_CAPACITY = 2;
 
 export const slotKey = (date: string, hour: number) => `${date}|${hour}`;
 
+interface ApiCupo {
+  id: string;
+  fecha: string;
+  horaInicio: string;
+  capacidad: number;
+  bloqueado?: boolean;
+}
+
 /**
- * Disponibilidad demo de la agenda (W05).
- * Las franjas bloqueadas por la empresa se guardan en localStorage.
+ * Disponibilidad y cupos de la empresa (/empresa/cupos).
  */
 export class AvailabilityRepository {
   async listBlocked(): Promise<string[]> {
-    return LocalStorageAdapter.get<string[]>(STORAGE_KEYS.AVAILABILITY, initialBlockedSlots);
+    const res = await apiClient.get<{ elementos?: ApiCupo[] } | ApiCupo[]>(
+      construirRuta(RUTAS.empresaCupos)
+    );
+    const items = Array.isArray(res) ? res : res.elementos ?? [];
+    return items
+      .filter((c) => c.bloqueado || c.capacidad === 0)
+      .map((c) => {
+        const hour = Number.parseInt((c.horaInicio || '0').split(':')[0], 10) || 8;
+        return slotKey((c.fecha || '').slice(0, 10), hour);
+      });
   }
 
   async toggleBlocked(key: string): Promise<string[]> {
+    const [fecha, hourStr] = key.split('|');
+    const horaInicio = `${String(Number(hourStr)).padStart(2, '0')}:00`;
     const current = await this.listBlocked();
-    const next = current.includes(key) ? current.filter((k) => k !== key) : [...current, key];
-    LocalStorageAdapter.set(STORAGE_KEYS.AVAILABILITY, next);
-    return next;
+    const isBlocked = current.includes(key);
+
+    await apiClient.post(construirRuta(RUTAS.empresaCupoCrear), {
+      fecha,
+      horaInicio,
+      capacidad: isBlocked ? SLOT_CAPACITY : 0,
+    });
+
+    return isBlocked ? current.filter((k) => k !== key) : [...current, key];
   }
 }
 

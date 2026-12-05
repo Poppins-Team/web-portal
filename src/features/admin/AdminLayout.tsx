@@ -1,18 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '@/components/ui/BrandLogo';
-import { NAV_ICONS } from '@/assets/prototypeAssets';
+import { NAV_ICONS } from '@/assets/iconos';
 import { ToastContainer } from '@/components/ui/Toast';
 import { useAdminAuthStore } from './store';
-import { AdminPermission, AdminRole } from './types';
+import { AdminPermission } from './types';
 import {
   ROLE_LABELS,
   canAccessAdminRoute,
   hasPermission,
 } from './permissions';
-import { adminStorage } from './services';
 import { AccessDenied } from './components/AccessDenied';
-import { showToast } from '@/utils/toast';
+import { entorno } from '@/config/entorno';
+import { NotConfiguredScreen } from '@/components/layout/NotConfiguredScreen';
 
 interface AdminNavItem {
   code: string;
@@ -26,16 +26,16 @@ interface AdminNavItem {
   badgeKey?: 'verifications' | 'tickets' | 'companies';
 }
 
-export const ADMIN_NAV: AdminNavItem[] = [
+const ADMIN_NAV: AdminNavItem[] = [
   {
     code: 'A02',
     path: '/admin/dashboard',
     label: 'Dashboard',
     iconKey: 'dash',
     title: 'Dashboard global',
-    crumb: 'Administración · Panorama operativo de la plataforma (demo)',
+    crumb: 'Administración · Panorama operativo de la plataforma',
     permission: 'dashboard:view',
-    requiredLabel: 'Soporte, Supervisor o Superadmin',
+    requiredLabel: 'Administradores',
   },
   {
     code: 'A03',
@@ -43,9 +43,9 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: 'Usuarios',
     iconKey: 'users',
     title: 'Gestión de usuarios',
-    crumb: 'Administración · Cuentas de hogar y empresa',
+    crumb: 'Administración · Hogar, responsables, personal y administradores',
     permission: 'users:view',
-    requiredLabel: 'Supervisor (consulta) o Superadmin',
+    requiredLabel: 'Operaciones o Superadmin',
   },
   {
     code: 'A04',
@@ -53,9 +53,9 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: 'Empresas',
     iconKey: 'biz',
     title: 'Certificación de empresas',
-    crumb: 'Administración · Validación de expedientes y elegibilidad',
-    permission: 'companies:certify',
-    requiredLabel: 'Supervisor o Superadmin',
+    crumb: 'Administración · Expedientes, certificación y comisión',
+    permission: 'companies:view',
+    requiredLabel: 'Operaciones, Finanzas o Superadmin',
     badgeKey: 'companies',
   },
   {
@@ -64,9 +64,9 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: 'Verificaciones',
     iconKey: 'shield',
     title: 'Verificación de personal',
-    crumb: 'Administración · Revisión de documentos ficticios (RF-01)',
+    crumb: 'Administración · Revisión de cédula y antecedentes penales',
     permission: 'verifications:review',
-    requiredLabel: 'Supervisor o Superadmin',
+    requiredLabel: 'Operaciones o Superadmin',
     badgeKey: 'verifications',
   },
   {
@@ -75,19 +75,29 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: 'Reservas',
     iconKey: 'req',
     title: 'Supervisión de reservas',
-    crumb: 'Administración · Seguimiento de servicios y pagos sin alterar cobros',
+    crumb: 'Administración · Seguimiento e intervención operativa',
     permission: 'bookings:view',
-    requiredLabel: 'Soporte, Supervisor o Superadmin',
+    requiredLabel: 'Administradores',
+  },
+  {
+    code: 'FIN',
+    path: '/admin/pagos',
+    label: 'Pagos y Finanzas',
+    iconKey: 'pay',
+    title: 'Pagos y Finanzas',
+    crumb: 'Finanzas · Reembolsos, liquidaciones, conciliación y comisiones',
+    permission: 'finances:manage',
+    requiredLabel: 'Finanzas o Superadmin',
   },
   {
     code: 'A07',
     path: '/admin/servicios',
     label: 'Servicios',
     iconKey: 'cal',
-    title: 'Supervisión del catálogo',
-    crumb: 'Administración · Ofertas activas por empresa y categoría MVP',
+    title: 'Catálogo general',
+    crumb: 'Administración · Categorías y servicios adicionales',
     permission: 'catalog:view',
-    requiredLabel: 'Supervisor o Superadmin',
+    requiredLabel: 'Operaciones o Superadmin',
   },
   {
     code: 'A08',
@@ -95,9 +105,9 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: 'Soporte',
     iconKey: 'warn',
     title: 'Soporte e incidencias',
-    crumb: 'Administración · Tickets, reclamos, escalamiento y reembolsos demo',
+    crumb: 'Administración · Tickets, seguimiento y resolución',
     permission: 'tickets:manage',
-    requiredLabel: 'Soporte, Supervisor o Superadmin',
+    requiredLabel: 'Soporte, Operaciones o Superadmin',
     badgeKey: 'tickets',
   },
   {
@@ -108,7 +118,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
     title: 'Moderación de reseñas',
     crumb: 'Administración · Comentarios reportados y reputación visible',
     permission: 'reviews:moderate',
-    requiredLabel: 'Supervisor o Superadmin',
+    requiredLabel: 'Soporte, Operaciones o Superadmin',
   },
   {
     code: 'A10',
@@ -118,7 +128,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
     title: 'Bitácora de auditoría',
     crumb: 'Administración · Registro inmutable de acciones sensibles',
     permission: 'audit:view',
-    requiredLabel: 'Soporte (limitado), Supervisor o Superadmin',
+    requiredLabel: 'Superadmin',
   },
   {
     code: 'A11',
@@ -126,9 +136,9 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: 'Reportes',
     iconKey: 'chart',
     title: 'Reportes operativos',
-    crumb: 'Administración · Evolución agregada con datos de demostración',
+    crumb: 'Administración · Ingresos, reservas, calificaciones y empresas',
     permission: 'reports:view',
-    requiredLabel: 'Supervisor o Superadmin',
+    requiredLabel: 'Operaciones, Finanzas o Superadmin',
   },
   {
     code: 'A12',
@@ -136,7 +146,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
     label: 'Configuración',
     iconKey: 'pay',
     title: 'Configuración general',
-    crumb: 'Administración · Parámetros de demostración y restablecimiento',
+    crumb: 'Administración · Comisión, ITBIS, penalidades, puntualidad y SLA',
     permission: 'config:manage',
     requiredLabel: 'Superadmin',
   },
@@ -145,19 +155,30 @@ export const ADMIN_NAV: AdminNavItem[] = [
 export const AdminLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { isAuthenticated, user, switchRole, logout } = useAdminAuthStore();
-  const [badges, setBadges] = useState({ verifications: 0, tickets: 0, companies: 0 });
+  const { initialized, isAuthenticated, aal, user, hydrate, logout } = useAdminAuthStore();
 
   useEffect(() => {
-    const snap = adminStorage.getSnapshot();
-    setBadges({
-      verifications: snap.verifications.filter((v) => v.status === 'PENDIENTE').length,
-      tickets: snap.tickets.filter((t) => t.status !== 'RESUELTO' && t.status !== 'CERRADO').length,
-      companies: snap.companies.filter((c) => c.status === 'PENDIENTE' || c.status === 'EN_REVISION').length,
-    });
-  }, [location.pathname, location.search]);
+    hydrate();
+  }, [hydrate]);
 
-  if (!isAuthenticated || !user) {
+  if (!entorno.portalConfigurado) {
+    return (
+      <NotConfiguredScreen
+        missing={entorno.faltantesPortal}
+        invalid={entorno.invalidasPortal}
+      />
+    );
+  }
+
+  if (!initialized) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] text-sm text-[#4F000B]">
+        Verificando sesión administrativa…
+      </div>
+    );
+  }
+
+  if (!isAuthenticated || !user || aal !== 'aal2') {
     return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
   }
 
@@ -165,19 +186,6 @@ export const AdminLayout: React.FC = () => {
     ADMIN_NAV.find((n) => location.pathname.startsWith(n.path)) ?? ADMIN_NAV[0];
   const visibleNav = ADMIN_NAV.filter((item) => hasPermission(user.role, item.permission));
   const routeAllowed = canAccessAdminRoute(user.role, location.pathname);
-
-  const handleRoleSwitch = (nextRole: AdminRole) => {
-    switchRole(nextRole);
-    showToast(`Rol administrativo cambiado a ${ROLE_LABELS[nextRole]}.`, 'info');
-  };
-
-  const handleReset = () => {
-    if (window.confirm('¿Restablecer todos los datos de demostración (backoffice y portal empresa)?')) {
-      adminStorage.resetDemo();
-      showToast('Escenario de demostración restablecido.', 'success');
-      window.location.reload();
-    }
-  };
 
   return (
     <div className="app-layout">
@@ -190,7 +198,6 @@ export const AdminLayout: React.FC = () => {
         <nav className="app-nav" style={{ overflowY: 'auto' }}>
           {visibleNav.map((item) => {
             const isActive = location.pathname.startsWith(item.path);
-            const badgeCount = item.badgeKey ? badges[item.badgeKey] : 0;
             return (
               <div
                 key={item.path}
@@ -209,7 +216,6 @@ export const AdminLayout: React.FC = () => {
                   <path d={NAV_ICONS[item.iconKey]} />
                 </svg>
                 <span>{item.label}</span>
-                {badgeCount > 0 && <span className="n">{badgeCount}</span>}
               </div>
             );
           })}
@@ -224,9 +230,9 @@ export const AdminLayout: React.FC = () => {
         </div>
 
         <div className="sb-foot">
-          Poppins · Entorno Demo
+          Poppins · Higiene Asistida
           <br />
-          Sin backend ni datos reales
+          ITSOLUCLICK · Santo Domingo
         </div>
       </aside>
 
@@ -238,42 +244,14 @@ export const AdminLayout: React.FC = () => {
           </div>
 
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <select
-              className="fselect"
-              value={user.role}
-              onChange={(e) => handleRoleSwitch(e.target.value as AdminRole)}
-              aria-label="Cambiar rol administrativo de demostración"
-              title="Cambiar perfil RBAC de demostración"
-            >
-              <option value="SOPORTE">Rol: Soporte</option>
-              <option value="SUPERVISOR">Rol: Supervisor</option>
-              <option value="SUPERADMIN">Rol: Superadmin</option>
-            </select>
-
-            <button
-              className="tbtn"
-              onClick={handleReset}
-              title="Restaurar fixtures de demostración"
-            >
-              🔄 Restablecer demo
-            </button>
-
-            <button
-              className="tbtn"
-              onClick={() => navigate('/empresa/dashboard')}
-              title="Ir al portal operativo de empresas"
-            >
-              🏢 Portal empresa
-            </button>
-
             <button
               className="tbtn dg"
-              onClick={() => {
-                logout();
-                navigate('/admin/login');
+              onClick={async () => {
+                await logout();
+                navigate('/admin/login', { replace: true });
               }}
             >
-              Salir
+              Cerrar sesión
             </button>
           </div>
         </header>

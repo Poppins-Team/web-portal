@@ -1,140 +1,161 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   adminAuditRepo,
+  adminBookingRepo,
   adminCatalogRepo,
   adminCompanyRepo,
+  adminConfigRepo,
+  adminFinanceRepo,
   adminReviewRepo,
-  adminStorage,
   adminTicketRepo,
   adminUserRepo,
   adminVerificationRepo,
 } from '@/features/admin/services';
 import { canAccessAdminRoute } from '@/features/admin/permissions';
-import { ADMIN_DEMO_PROFILES } from '@/features/admin/mocks';
+import type { AdminUser } from '@/features/admin/types';
 
-const soporte = ADMIN_DEMO_PROFILES.find((p) => p.role === 'SOPORTE')!;
-const supervisor = ADMIN_DEMO_PROFILES.find((p) => p.role === 'SUPERVISOR')!;
-const superadmin = ADMIN_DEMO_PROFILES.find((p) => p.role === 'SUPERADMIN')!;
+const superadmin: AdminUser = {
+  id: 'adm-sa',
+  name: 'Superadmin Test',
+  email: 'sa@poppins.do',
+  role: 'superadmin',
+  title: 'Superadmin',
+};
+const operaciones: AdminUser = {
+  id: 'adm-ops',
+  name: 'Operaciones Test',
+  email: 'ops@poppins.do',
+  role: 'operaciones',
+  title: 'Operaciones',
+};
+const soporte: AdminUser = {
+  id: 'adm-sop',
+  name: 'Soporte Test',
+  email: 'sop@poppins.do',
+  role: 'soporte',
+  title: 'Soporte',
+};
+const finanzas: AdminUser = {
+  id: 'adm-fin',
+  name: 'Finanzas Test',
+  email: 'fin@poppins.do',
+  role: 'finanzas',
+  title: 'Finanzas',
+};
 
-describe('Backoffice Administrativo (A01–A12) · Matriz de aceptación T01–T10', () => {
+describe('PW-14, PW-15 & PW-16 · Backoffice Administrativo (HTTP y RBAC)', () => {
+  const originalFetch = globalThis.fetch;
+
   beforeEach(() => {
-    adminStorage.resetDemo();
+    vi.restoreAllMocks();
   });
 
-  it('T01: SOPORTE no tiene acceso a /admin/empresas y no puede certificar', async () => {
-    expect(canAccessAdminRoute('SOPORTE', '/admin/empresas')).toBe(false);
-    await expect(
-      adminCompanyRepo.transitionCertification(soporte, 'EMP-02', 'CERTIFICADA', 'Intento sin permiso')
-    ).rejects.toThrow(/Acceso denegado/);
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
   });
 
-  it('T02: SUPERVISOR certifica empresa EN_REVISION con motivo y registra evento en auditoría', async () => {
-    const updated = await adminCompanyRepo.transitionCertification(
-      supervisor,
-      'EMP-02',
-      'CERTIFICADA',
-      'Expediente completo validado en demo.'
+  it('PW-16 · Niveles oficiales (superadmin, operaciones, soporte, finanzas) controlan acceso a rutas', () => {
+    expect(canAccessAdminRoute('soporte', '/admin/soporte')).toBe(true);
+    expect(canAccessAdminRoute('soporte', '/admin/empresas')).toBe(false);
+    expect(canAccessAdminRoute('soporte', '/admin/pagos')).toBe(false);
+    expect(canAccessAdminRoute('soporte', '/admin/auditoria')).toBe(false);
+
+    expect(canAccessAdminRoute('operaciones', '/admin/empresas')).toBe(true);
+    expect(canAccessAdminRoute('operaciones', '/admin/pagos')).toBe(false);
+    expect(canAccessAdminRoute('operaciones', '/admin/auditoria')).toBe(false);
+    expect(canAccessAdminRoute('operaciones', '/admin/configuracion')).toBe(false);
+
+    expect(canAccessAdminRoute('finanzas', '/admin/pagos')).toBe(true);
+    expect(canAccessAdminRoute('finanzas', '/admin/empresas')).toBe(true);
+    expect(canAccessAdminRoute('finanzas', '/admin/reportes')).toBe(true);
+    expect(canAccessAdminRoute('finanzas', '/admin/auditoria')).toBe(false);
+    expect(canAccessAdminRoute('finanzas', '/admin/configuracion')).toBe(false);
+
+    expect(canAccessAdminRoute('superadmin', '/admin/auditoria')).toBe(true);
+    expect(canAccessAdminRoute('superadmin', '/admin/configuracion')).toBe(true);
+    expect(canAccessAdminRoute('superadmin', '/admin/pagos')).toBe(true);
+  });
+
+  it('PW-14 · A04 Empresas llama a /admin/empresas/{id}/certificar y /rechazar', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 'emp-2', nombreComercial: 'Clean', estado: 'certificada' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
     );
-    expect(updated.status).toBe('CERTIFICADA');
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    const audit = await adminAuditRepo.list(supervisor);
-    expect(audit[0].action).toBe('CERTIFICAR_EMPRESA');
-    expect(audit[0].entityId).toBe('EMP-02');
-    expect(audit[0].before).toBe('EN_REVISION');
-    expect(audit[0].after).toBe('CERTIFICADA');
+    const res = await adminCompanyRepo.certify(operaciones, 'emp-2');
+    expect(res.status).toBe('certificada');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/admin/empresas/emp-2/certificar');
+
+    await expect(adminCompanyRepo.reject(operaciones, 'emp-2', '   ')).rejects.toThrow(/observaciones/);
   });
 
-  it('T03: SUPERVISOR no puede rechazar verificación de personal sin observación', async () => {
+  it('PW-14 · A05 Verificaciones exige observación al rechazar y llama a /aprobar', async () => {
     await expect(
-      adminVerificationRepo.resolve(supervisor, 'ID-049', 'RECHAZADA', '   ')
+      adminVerificationRepo.resolve(operaciones, 'per-1', 'rechazada', '   ')
     ).rejects.toThrow(/observación/);
-  });
 
-  it('T05: Empresa suspendida no figura como elegible en el catálogo', async () => {
-    const catalog = await adminCatalogRepo.list();
-    const suspendedOffer = catalog.find((o) => o.companyId === 'EMP-05');
-    expect(suspendedOffer).toBeDefined();
-    expect(suspendedOffer?.companyStatus).toBe('SUSPENDIDA');
-    expect(suspendedOffer?.eligible).toBe(false);
-  });
-
-  it('T07: SUPERVISOR oculta reseña REPORTADA, conserva comentario y registra auditoría', async () => {
-    const hidden = await adminReviewRepo.moderate(
-      supervisor,
-      'REV-A02',
-      'OCULTA',
-      'Comentario en revisión por reporte.'
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 'per-1', nombres: 'Eva', estadoVerificacion: 'aprobada' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
     );
-    expect(hidden.status).toBe('OCULTA');
-    expect(hidden.comment.length).toBeGreaterThan(0);
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
 
-    const audit = await adminAuditRepo.list(supervisor);
-    expect(audit[0].action).toBe('OCULTAR_RESENA');
-    expect(audit[0].entityId).toBe('REV-A02');
+    const approved = await adminVerificationRepo.resolve(operaciones, 'per-1', 'aprobada', 'OK');
+    expect(approved.status).toBe('aprobada');
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/admin/verificaciones/personal/per-1/aprobar');
   });
 
-  it('T08 & T09: SOPORTE escala ticket, responde y registra solicitud de reembolso demo', async () => {
-    const replied = await adminTicketRepo.reply(soporte, 'TCK-025', 'Revisando solicitud de cancelación.');
-    expect(replied.status).toBe('EN_ATENCION');
-
-    const escalated = await adminTicketRepo.updateTicket(soporte, 'TCK-025', { status: 'ESCALADO' });
-    expect(escalated.status).toBe('ESCALADO');
-
-    const withRefund = await adminTicketRepo.registerRefundDemo(
-      soporte,
-      'TCK-025',
-      'Cancelación anticipada dentro de prueba demo'
+  it('PW-14 · A06 Reservas cancela por intervención con POST /admin/reservas/{id}/cancelar e Idempotency-Key', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
     );
-    expect(withRefund.refundDemo?.status).toBe('SIMULACION_PENDIENTE_POLITICA');
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await adminBookingRepo.cancelByIntervention(operaciones, 'res-99', 'Fuerza mayor');
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain('/api/v1/admin/reservas/res-99/cancelar');
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBeTruthy();
   });
 
-  it('A03 & A12: Solo SUPERADMIN puede suspender usuarios y acceder a /admin/configuracion', async () => {
-    expect(canAccessAdminRoute('SOPORTE', '/admin/configuracion')).toBe(false);
-    expect(canAccessAdminRoute('SUPERVISOR', '/admin/configuracion')).toBe(false);
-    expect(canAccessAdminRoute('SUPERADMIN', '/admin/configuracion')).toBe(true);
-
-    await expect(
-      adminUserRepo.changeStatus(supervisor, 'USR-01', 'SUSPENDIDA', 'Motivo demo')
-    ).rejects.toThrow(/Acceso denegado/);
-
-    const suspended = await adminUserRepo.changeStatus(
-      superadmin,
-      'USR-01',
-      'SUSPENDIDA',
-      'Suspensión administrativa demo'
-    );
-    expect(suspended.status).toBe('SUSPENDIDA');
-  });
-
-  it('T10: Restablecer escenario restaura fixtures originales', async () => {
-    await adminCompanyRepo.transitionCertification(supervisor, 'EMP-02', 'CERTIFICADA', 'Demo');
-    adminStorage.resetDemo();
-    const companies = await adminCompanyRepo.list();
-    expect(companies.find((c) => c.id === 'EMP-02')?.status).toBe('EN_REVISION');
-  });
-
-  it('Empresa: puede ver y responder sus propios tickets y solicitar registro en PENDIENTE', async () => {
-    const companyTickets = await adminTicketRepo.listByCompany('Hogar Claro (demo)');
-    expect(companyTickets.length).toBeGreaterThan(0);
-
-    const replied = await adminTicketRepo.replyAsCompany(
-      'Hogar Claro (demo)',
-      'TCK-025',
-      'Confirmamos la cancelación anticipada desde la empresa.'
-    );
-    expect(replied.status).toBe('EN_ATENCION');
-    expect(replied.messages[replied.messages.length - 1].senderRole).toBe('EMPRESA');
-
-    await expect(
-      adminTicketRepo.replyAsCompany('Otra Empresa', 'TCK-025', 'Intento ajeno')
-    ).rejects.toThrow(/otra empresa/);
-
-    const reg = await adminCompanyRepo.registerApplication({
-      name: 'Limpieza Total RD',
-      rnc: '000-99999-1',
-      zone: 'Distrito Nacional',
-      email: 'hola@limpiezatotal.do',
+  it('PW-14/PW-15 · A07 Catálogo, A08 Soporte, A09 Reseñas, A10 Auditoría, A12 Config y Finanzas llaman a sus rutas HTTP', async () => {
+    const payload = JSON.stringify({
+      elementos: [],
+      pagina: 1,
+      limite: 50,
+      total: 0,
+      comisionPorDefecto: 15,
+      itbis: 18,
+      penalidadConfirmada: 15,
+      penalidadEnCamino: 30,
+      toleranciaPuntualidadMinutos: 15,
+      slaHoras: { alta: 4, media: 12, baja: 24 },
     });
-    expect(reg.status).toBe('PENDIENTE');
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(payload, {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await adminCatalogRepo.listCategories();
+    await adminTicketRepo.assign(soporte, 'tck-1');
+    await adminReviewRepo.moderate(soporte, 'rev-1', 'oculta');
+    await adminFinanceRepo.listPayments(finanzas);
+    await adminAuditRepo.list(superadmin);
+    await adminUserRepo.list();
+    const cfg = await adminConfigRepo.get(superadmin);
+    expect(cfg.itbis).toBe(18);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
   });
 });

@@ -1,53 +1,204 @@
 import { create } from 'zustand';
+import {
+  apiClient,
+  construirRuta,
+  getErrorMessage,
+  onApiSessionExpired,
+  RUTAS,
+  type CompanyStatus,
+  type YoResponse,
+} from '@/lib/api';
+import { entorno } from '@/config/entorno';
+import { getSupabaseClient, signOutSupabase } from '@/lib/supabase';
+import { showToast } from '@/utils/toast';
 
-interface AuthUser {
+export interface CompanyAuthUser {
+  idPerfil: string;
   email: string;
   name: string;
-  role: 'empresa' | 'administrador';
+  nombres: string;
+  apellidos: string;
+  role: 'responsable';
+  empresa: {
+    id: string;
+    nombreComercial: string;
+    razonSocial?: string;
+    estado: CompanyStatus;
+  } | null;
+}
+
+interface AuthResult {
+  ok: boolean;
+  error?: string;
+  wrongPortalPath?: '/admin/login';
 }
 
 interface AuthState {
+  initialized: boolean;
+  loading: boolean;
   isAuthenticated: boolean;
-  user: AuthUser | null;
-  login: (email: string, pass: string, role?: AuthUser['role']) => boolean;
-  logout: () => void;
+  user: CompanyAuthUser | null;
+  hydrate: () => Promise<void>;
+  login: (email: string, password: string) => Promise<AuthResult>;
+  logout: () => Promise<void>;
 }
 
-const DEMO_USER: AuthUser = {
-  email: 'empresa@demo.test',
-  name: 'Hogar Claro (demo)',
-  role: 'empresa',
-};
+function mapYoToCompanyUser(yo: YoResponse): CompanyAuthUser {
+  const fullName = `${yo.nombres} ${yo.apellidos}`.trim() || yo.correo;
+  return {
+    idPerfil: yo.idPerfil,
+    email: yo.correo,
+    name: yo.empresa?.nombreComercial || fullName,
+    nombres: yo.nombres,
+    apellidos: yo.apellidos,
+    role: 'responsable',
+    empresa: yo.empresa ?? null,
+  };
+}
 
-const DEMO_ADMIN: AuthUser = {
-  email: 'admin@demo.test',
-  name: 'Admin Poppins',
-  role: 'administrador',
-};
-
-export const useAuthStore = create<AuthState>((set) => {
-  const storedAuth = localStorage.getItem('poppins_auth_session');
-  const initialAuth = storedAuth ? JSON.parse(storedAuth) : { isAuthenticated: true, user: DEMO_USER };
+export const useAuthStore = create<AuthState>((set, get) => {
+  onApiSessionExpired(() => {
+    if (get().isAuthenticated) {
+      set({ isAuthenticated: false, user: null, initialized: true, loading: false });
+      showToast('Tu sesión terminó. Vuelve a entrar.', 'error');
+    }
+  });
 
   return {
-    isAuthenticated: initialAuth.isAuthenticated ?? true,
-    user: initialAuth.user ?? DEMO_USER,
-    login: (email: string, _pass: string, role: AuthUser['role'] = 'empresa') => {
-      // Validación demo: cualquier ingreso con credenciales no vacías
-      const valid = email.trim().length > 0 && _pass !== undefined;
-      if (valid) {
-        const base = role === 'administrador' ? DEMO_ADMIN : DEMO_USER;
-        const session = { isAuthenticated: true, user: { ...base, email } };
-        localStorage.setItem('poppins_auth_session', JSON.stringify(session));
-        set(session);
-        return true;
+    initialized: false,
+    loading: false,
+    isAuthenticated: false,
+    user: null,
+
+    hydrate: async () => {
+      if (get().initialized) return;
+
+      const supabase = getSupabaseClient();
+      if (!supabase || !entorno.portalConfigurado) {
+        set({ initialized: true, loading: false, isAuthenticated: false, user: null });
+        return;
       }
-      return false;
+
+      set({ loading: true });
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) {
+          set({ initialized: true, loading: false, isAuthenticated: false, user: null });
+          return;
+        }
+
+        const yo = await apiClient.get<YoResponse>(construirRuta(RUTAS.yo));
+        if (yo.rol !== 'responsable') {
+          set({ initialized: true, loading: false, isAuthenticated: false, user: null });
+          return;
+        }
+
+        set({
+          initialized: true,
+          loading: false,
+          isAuthenticated: true,
+          user: mapYoToCompanyUser(yo),
+        });
+      } catch {
+        set({ initialized: true, loading: false, isAuthenticated: false, user: null });
+      }
     },
-    logout: () => {
-      const session = { isAuthenticated: false, user: null };
-      localStorage.setItem('poppins_auth_session', JSON.stringify(session));
-      set(session);
+
+    login: async (email: string, password: string): Promise<AuthResult> => {
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail || !password) {
+        return { ok: false, error: 'Ingresa tu correo y contraseña.' };
+      }
+
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        return {
+          ok: false,
+          error: 'El portal no está configurado. Verifica las variables de entorno.',
+        };
+      }
+
+      set({ loading: true });
+      try {
+        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+          email: trimmedEmail,
+          password,
+        });
+
+        if (signInError) {
+          set({ loading: false });
+          const code = (signInError.code || '').toLowerCase();
+          if (signInError.status === 429 || code.includes('rate_limit')) {
+            return {
+              ok: false,
+              error: 'Demasiadas solicitudes seguidas. Espera un momento e inténtalo de nuevo.',
+            };
+          }
+          if (code === 'email_not_confirmed') {
+            return { ok: false, error: 'Confirma tu correo antes de entrar.' };
+          }
+          return { ok: false, error: 'Correo o contraseña incorrectos.' };
+        }
+
+        // D-7: leer rol en app_metadata antes de cargar perfil
+        const metaRol = signInData.session?.user?.app_metadata?.rol as string | undefined;
+        if (metaRol === 'hogar' || metaRol === 'personal') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
+          return {
+            ok: false,
+            error: 'Esta cuenta es de la app Poppins. Inicia sesión desde tu teléfono.',
+          };
+        }
+        if (metaRol === 'administrador') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
+          return {
+            ok: false,
+            error: 'Esta cuenta es de administrador. Usa el acceso administrativo.',
+            wrongPortalPath: '/admin/login',
+          };
+        }
+
+        const yo = await apiClient.get<YoResponse>(construirRuta(RUTAS.yo));
+        if (yo.rol === 'hogar' || yo.rol === 'personal') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
+          return {
+            ok: false,
+            error: 'Esta cuenta es de la app Poppins. Inicia sesión desde tu teléfono.',
+          };
+        }
+        if (yo.rol === 'administrador') {
+          await signOutSupabase();
+          set({ loading: false, isAuthenticated: false, user: null });
+          return {
+            ok: false,
+            error: 'Esta cuenta es de administrador. Usa el acceso administrativo.',
+            wrongPortalPath: '/admin/login',
+          };
+        }
+
+        set({
+          initialized: true,
+          loading: false,
+          isAuthenticated: true,
+          user: mapYoToCompanyUser(yo),
+        });
+        return { ok: true };
+      } catch (err) {
+        // D-7: si GET /yo falla por red, no cerramos la sesión para permitir reintentar
+        set({ loading: false, isAuthenticated: false, user: null });
+        return {
+          ok: false,
+          error: getErrorMessage(err, 'No pudimos conectar con el servicio. Intenta de nuevo.'),
+        };
+      }
+    },
+
+    logout: async () => {
+      await signOutSupabase();
+      set({ isAuthenticated: false, user: null, initialized: true, loading: false });
     },
   };
 });

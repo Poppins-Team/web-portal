@@ -1,24 +1,27 @@
 /**
- * Modelos de dominio del Backoffice Administrativo de Poppins (A01–A12).
- * 100% frontend de demostración con datos ficticios de Santo Domingo.
+ * Modelos de dominio del Backoffice Administrativo de Poppins (A01–A12 + Finanzas).
+ * Alineados con docs/openapi.yaml (v1).
  */
 
-export type AdminRole = 'SOPORTE' | 'SUPERVISOR' | 'SUPERADMIN';
+export type AdminRole = 'superadmin' | 'operaciones' | 'soporte' | 'finanzas';
 
 export type AdminPermission =
   | 'dashboard:view'
-  | 'tickets:manage'
-  | 'bookings:view'
+  | 'users:view'
+  | 'users:manage'
+  | 'users:manage_admins'
   | 'companies:view'
   | 'companies:certify'
+  | 'companies:commission'
   | 'verifications:review'
-  | 'reviews:moderate'
-  | 'users:view'
-  | 'users:suspend'
+  | 'bookings:view'
+  | 'bookings:cancel'
   | 'catalog:view'
-  | 'catalog:config'
+  | 'catalog:manage'
+  | 'tickets:manage'
+  | 'reviews:moderate'
+  | 'finances:manage'
   | 'audit:view'
-  | 'audit:view_all'
   | 'reports:view'
   | 'config:manage';
 
@@ -30,7 +33,8 @@ export interface AdminUser {
   title: string;
 }
 
-export type AccountStatus = 'ACTIVA' | 'SUSPENDIDA' | 'INACTIVA';
+export type AccountRole = 'hogar' | 'responsable' | 'personal' | 'administrador';
+export type AccountStatus = 'activa' | 'suspendida' | 'invitada';
 
 export interface UserAccountEvent {
   id: string;
@@ -43,36 +47,38 @@ export interface UserAccountEvent {
 export interface UserAccount {
   id: string;
   name: string;
+  nombres?: string;
+  apellidos?: string;
   email: string;
-  type: 'Hogar' | 'Empresa';
+  phone?: string;
+  role: AccountRole;
+  adminLevel?: AdminRole | null;
+  companyName?: string | null;
   zone: string;
-  status: AccountStatus;
+  status: AccountStatus | null;
   createdAt: string;
   events: UserAccountEvent[];
 }
 
-export type CertificationStatus =
-  | 'PENDIENTE'
-  | 'EN_REVISION'
-  | 'CERTIFICADA'
-  | 'RECHAZADA'
-  | 'SUSPENDIDA';
+export type CertificationStatus = 'pendiente' | 'certificada' | 'suspendida';
 
 export interface AdminCompany {
   id: string;
   name: string;
+  legalName?: string;
   rnc: string;
   zone: string;
   email: string;
   staffCount: number;
   completedJobs: number;
   rating: number;
+  commissionRate?: number;
   status: CertificationStatus;
   submittedAt: string;
   lastReason?: string;
 }
 
-export type VerificationStatus = 'PENDIENTE' | 'APROBADA' | 'RECHAZADA';
+export type VerificationStatus = 'pendiente' | 'aprobada' | 'rechazada';
 
 export interface VerificationDecision {
   id: string;
@@ -89,52 +95,54 @@ export interface IdentityVerification {
   companyName: string;
   zone: string;
   documentType: string;
-  documentPreviewLabel: string;
+  documentId?: string;
   status: VerificationStatus;
   submittedAt: string;
   decisions: VerificationDecision[];
+}
+
+export interface CatalogCategory {
+  id: string;
+  codigo: string;
+  nombre: string;
+  descripcion: string;
+  activa: boolean;
+}
+
+export interface CatalogAddon {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  precioSugeridoRD: number;
+  activo: boolean;
 }
 
 export interface AdminServiceOffer {
   id: string;
   companyId: string;
   companyName: string;
-  category: 'Express' | 'Profunda' | 'Mudanza';
+  category: 'express' | 'profunda' | 'mudanza';
   name: string;
   durationHours: number;
   price: number;
   active: boolean;
 }
 
-export type TicketStatus =
-  | 'ABIERTO'
-  | 'EN_ATENCION'
-  | 'ESCALADO'
-  | 'RESUELTO'
-  | 'CERRADO';
-
-export type TicketPriority = 'BAJA' | 'MEDIA' | 'ALTA';
+export type TicketStatus = 'abierto' | 'en_proceso' | 'respondido' | 'resuelto';
+export type TicketPriority = 'alta' | 'media' | 'baja';
 
 export interface TicketMessage {
   id: string;
-  senderRole: 'CLIENTE' | 'EMPRESA' | 'SOPORTE' | 'SUPERVISOR' | 'SISTEMA';
+  senderRole: string;
   senderName: string;
   body: string;
   timestamp: string;
 }
 
-export interface RefundRequestDemo {
-  id: string;
-  requestedAt: string;
-  requestedBy: string;
-  reason: string;
-  status: 'SIMULACION_PENDIENTE_POLITICA';
-}
-
 export interface SupportTicket {
   id: string;
   subject: string;
-  category: 'Incidencia' | 'Reclamo' | 'Cancelación' | 'Consulta';
+  category: string;
   customerName: string;
   companyName: string;
   bookingId: string;
@@ -143,11 +151,10 @@ export interface SupportTicket {
   assignee: string;
   createdAt: string;
   resolutionNote?: string;
-  refundDemo?: RefundRequestDemo;
   messages: TicketMessage[];
 }
 
-export type ReviewModerationStatus = 'PUBLICADA' | 'REPORTADA' | 'OCULTA';
+export type ReviewModerationStatus = 'visible' | 'reportada' | 'oculta';
 
 export interface AdminReview {
   id: string;
@@ -161,6 +168,55 @@ export interface AdminReview {
   status: ReviewModerationStatus;
   reportReason?: string;
   moderationReason?: string;
+}
+
+export interface AdminPayment {
+  id: string;
+  bookingId: string;
+  companyId: string;
+  companyName: string;
+  customerName: string;
+  subtotalRD: number;
+  itbisRD: number;
+  totalRD: number;
+  commissionRD: number;
+  netRD: number;
+  refundedRD: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface PendingRefundItem {
+  id: string;
+  paymentId: string;
+  bookingId: string;
+  amountRD: number;
+  reason: string;
+  attempts: number;
+  createdAt: string;
+}
+
+export interface ReconciliationSummary {
+  fecha: string;
+  totalPagos: number;
+  montoCobradoRD: number;
+  reembolsadoRD: number;
+  comisionRD: number;
+  netoRD: number;
+  discrepancias: number;
+}
+
+export interface AdminConfigParams {
+  comisionPorDefecto: number;
+  itbis: number;
+  penalidadConfirmada: number;
+  penalidadEnCamino: number;
+  toleranciaPuntualidadMinutos: number;
+  slaHoras: {
+    alta: number | null;
+    media: number | null;
+    baja: number | null;
+  };
 }
 
 export interface AuditEvent {
@@ -182,8 +238,13 @@ export interface AdminStoreSnapshot {
   users: UserAccount[];
   companies: AdminCompany[];
   verifications: IdentityVerification[];
+  categories: CatalogCategory[];
+  addons: CatalogAddon[];
   catalog: AdminServiceOffer[];
   tickets: SupportTicket[];
   reviews: AdminReview[];
+  payments: AdminPayment[];
+  pendingRefunds: PendingRefundItem[];
+  config: AdminConfigParams;
   audit: AuditEvent[];
 }

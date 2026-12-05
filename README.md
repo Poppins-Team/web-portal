@@ -128,3 +128,15 @@ npm run build
 ## Restablecimiento del Escenario
 
 En cualquier momento es posible restaurar el estado original del escenario de prueba (eliminando alteraciones temporales y resembrando los datos iniciales) haciendo clic en el botón **"Restablecer demo"** en la barra lateral o en el encabezado.
+
+
+## Publicar en Vercel
+
+1. En Vercel: **Add New → Project**, importar `Poppins-Team/web-portal`. El *preset* Vite se detecta solo; `vercel.json` fija la compilación (`npm ci` / `npm run build` / `dist`), la reescritura de rutas profundas a `/index.html`, las cabeceras de seguridad y la caché de `/assets/*`.
+2. Elegir la rama de producción que indique Randy.
+3. Cargar las tres variables en **Settings → Environment Variables** (*Production* y *Preview*):
+   - `VITE_API_URL` (dirección del backend con `https://`, sin `/api/v1` ni barra final)
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+4. Pulsar **Deploy**. Comprobar que `/empresa/login`, `/admin/login` y `/cuenta/restablecer` abren, y que recargar `/empresa/reservas/abc` no devuelve 404.
+5. Si cambia una variable de entorno: **Deployments → Redeploy** (Vite incrusta las variables al compilar).
