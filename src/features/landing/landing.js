@@ -61,7 +61,7 @@ function createBrushIntro(introEl, hooks) {
   const canvas = introEl.querySelector('.pp-intro__canvas');
   const ctx = canvas.getContext('2d');
   const THETA = (-32 * Math.PI) / 180;
-  const T = { enterDur: 850, logoIn: 750, logoOut: 1950, exit: 2050, exitDur: 850, ready: 2570 };
+  const T = { enterDur: 850, logoIn: 750, logoOut: 1700, exit: 2050, exitDur: 850, ready: 2570 };
   const LAYERS = [
     { color: '#F4A06A', seed: 11, enter: 0, exit: 200 },
     { color: '#D04258', seed: 23, enter: 110, exit: 100 },
