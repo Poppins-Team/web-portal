@@ -1,0 +1,475 @@
+<!-- Poppins · Landing comercial · marcado.
+     {{base}} se reemplaza por la carpeta de imágenes (ver LandingPage.tsx / README).
+     Los enlaces con data-route se resuelven en landing.js (registro, login, tiendas, legales). -->
+<a class="skip" href="#pp-main">Saltar al contenido</a>
+
+<!-- ============ INTRO · pincelada ============ -->
+<div class="pp-intro" aria-hidden="true">
+  <canvas class="pp-intro__canvas"></canvas>
+  <div class="pp-intro__center">
+    <img class="pp-intro__logo" src="{{base}}logo-cream.png" alt="" width="320" height="124">
+  </div>
+</div>
+
+<div class="progress" aria-hidden="true"><span></span></div>
+
+<!-- ============ NAV ============ -->
+<header class="nav" data-nav data-hero style="--d:.05s">
+  <div class="nav__bar">
+    <a class="nav__brand" href="#top" aria-label="Poppins, inicio"><img src="{{base}}logo-cream.png" alt="Poppins" width="104" height="40"></a>
+    <nav class="nav__links" aria-label="Principal">
+      <a href="#servicios" data-spy="servicios">Servicios</a>
+      <a href="#como" data-spy="como">Cómo funciona</a>
+      <a href="#empresas" data-spy="empresas">Para empresas</a>
+      <a href="#precios" data-spy="precios">Precios</a>
+      <a href="#faq" data-spy="faq">Preguntas</a>
+    </nav>
+    <div class="nav__cta">
+      <a class="btn btn--soft btn--sm" data-route="register" href="/empresa/registro">Soy una empresa <span class="btn__dot" aria-hidden="true">↗</span></a>
+      <a class="btn btn--cream btn--sm" href="#cta">Reservar limpieza</a>
+    </div>
+    <button class="nav__burger" type="button" aria-expanded="false" aria-controls="pp-menu" aria-label="Abrir menú"><span></span><span></span></button>
+  </div>
+  <div class="nav__menu" id="pp-menu">
+    <nav aria-label="Menú móvil">
+      <a href="#servicios">Servicios</a>
+      <a href="#como">Cómo funciona</a>
+      <a href="#empresas">Para empresas</a>
+      <a href="#precios">Precios</a>
+      <a href="#faq">Preguntas</a>
+    </nav>
+    <div class="nav__menu-cta">
+      <a class="btn btn--cream" href="#cta">Reservar limpieza</a>
+      <a class="btn btn--soft" data-route="register" href="/empresa/registro">Soy una empresa <span class="btn__dot" aria-hidden="true">↗</span></a>
+    </div>
+  </div>
+</header>
+
+<main id="pp-main">
+
+<!-- ============ HERO ============ -->
+<section class="hero" id="top">
+  <div class="hero__fx" aria-hidden="true">
+    <i class="streak streak--a"></i><i class="streak streak--b"></i><i class="streak streak--c"></i><i class="streak streak--d"></i>
+    <i class="hero__vignette"></i>
+  </div>
+
+  <div class="wrap hero__content">
+    <h1 class="hero__title">
+      <span class="line"><span class="line__in" data-hero style="--d:.3s">Tu hogar, impecable.</span></span>
+      <span class="line line--dim"><span class="line__in" data-hero style="--d:.42s">Sin una sola llamada.</span></span>
+    </h1>
+    <p class="hero__lead" data-hero style="--d:.6s">Compara empresas de limpieza certificadas, reserva en minutos y sigue a tu personal en tiempo real. Ves el precio completo antes de pagar.</p>
+    <div class="hero__cta" data-hero style="--d:.72s">
+      <a class="btn btn--cream btn--lg" href="#cta">Reservar una limpieza</a>
+      <a class="btn btn--ghost btn--lg" data-route="register" href="/empresa/registro">Registrar mi empresa <span class="arrow" aria-hidden="true">→</span></a>
+    </div>
+    <p class="mono hero__meta" data-hero style="--d:.84s">iOS y Android &nbsp;|&nbsp; Pago seguro &nbsp;|&nbsp; Solo hogares</p>
+  </div>
+
+  <div class="wrap hero__stagewrap">
+    <div class="stage" data-hero data-hero-stage style="--d:.9s">
+      <img class="stage__img" data-parallax="0.06" src="{{base}}hero-equipo.jpg" width="1600" height="1067" alt="Dos profesionales de limpieza trabajando en una sala" fetchpriority="high">
+      <div class="stage__shade" aria-hidden="true"></div>
+
+      <div class="card card--compare" data-float="a">
+        <div class="card__head"><span class="card__title">Limpieza Profunda · Sábado</span><span class="mono tag">Datos de ejemplo</span></div>
+        <ul class="compare" role="list">
+          <li class="compare__row is-on">
+            <span class="avatar avatar--coral" aria-hidden="true">CC</span>
+            <div class="compare__info"><strong>Casa Clara</strong><small>★ 4.9 · Disponible 9:00 AM</small></div>
+            <span class="compare__price">RD$ 2,950</span>
+          </li>
+          <li class="compare__row">
+            <span class="avatar avatar--wine" aria-hidden="true">HP</span>
+            <div class="compare__info"><strong>Hogar Pulcro</strong><small>★ 4.8 · Disponible 11:00 AM</small></div>
+            <span class="compare__price">RD$ 3,200</span>
+          </li>
+          <li class="compare__row">
+            <span class="avatar avatar--peach" aria-hidden="true">NB</span>
+            <div class="compare__info"><strong>Nube Blanca</strong><small>★ 4.7 · Disponible 2:00 PM</small></div>
+            <span class="compare__price">RD$ 2,800</span>
+          </li>
+        </ul>
+        <a class="card__btn" href="#precios">Reservar y pagar</a>
+      </div>
+
+      <div class="card card--live" data-float="b">
+        <p class="mono live__label"><span class="live__dot"></span> En vivo</p>
+        <strong class="live__title">Tu personal va en camino</strong>
+        <span class="live__who">María P. · Casa Clara</span>
+        <div class="live__eta"><span class="live__num" data-eta>12</span><span>min de llegada</span></div>
+        <div class="live__bar"><i data-eta-bar style="--s:.68"></i></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TRUST STRIP ============ -->
+<section class="trust" aria-label="Garantías">
+  <ul class="wrap trust__list" role="list" data-stagger>
+    <li data-reveal="fade"><span class="check" aria-hidden="true">✓</span> Empresas verificadas por Poppins</li>
+    <li data-reveal="fade"><span class="check" aria-hidden="true">✓</span> Personal identificado</li>
+    <li data-reveal="fade"><span class="check" aria-hidden="true">✓</span> Pago seguro en la app</li>
+    <li data-reveal="fade"><span class="check" aria-hidden="true">✓</span> Llegada en tiempo real</li>
+    <li data-reveal="fade"><span class="check" aria-hidden="true">✓</span> Soporte y reclamaciones</li>
+  </ul>
+</section>
+
+<!-- ============ SERVICIOS ============ -->
+<section class="sec sec--cream" id="servicios">
+  <div class="wrap">
+    <div class="sec__head" data-reveal>
+      <div class="sec__head-main">
+        <p class="mono eyebrow eyebrow--wine">01 · Servicios</p>
+        <h2 class="title">Tres formas de dejar tu casa <span class="accent-wine">como nueva.</span></h2>
+      </div>
+      <p class="sec__lead sec__lead--dark">Cada empresa publica su propio precio y duración para cada servicio. Tú comparas y eliges la que mejor te queda.</p>
+    </div>
+
+    <div class="services" data-stagger>
+      <article class="service" data-reveal>
+        <div class="service__media"><img src="{{base}}express.jpg" width="900" height="600" loading="lazy" decoding="async" alt="Persona aspirando el piso de una cocina junto a su perro"></div>
+        <div class="service__body">
+          <p class="mono eyebrow eyebrow--wine">Express</p>
+          <h3>Limpieza Express</h3>
+          <p>El mantenimiento del día a día: áreas comunes, cocina y baños, en poco tiempo.</p>
+          <ul class="service__list"><li>Barrido y trapeado</li><li>Cocina y baños</li><li>Sacudido de superficies</li></ul>
+          <div class="service__foot"><span>Precio según la empresa</span><a class="link-arrow" href="#cta">Reservar <span aria-hidden="true">→</span></a></div>
+        </div>
+      </article>
+      <article class="service service--dark" data-reveal>
+        <div class="service__media"><img src="{{base}}profunda.jpg" width="900" height="600" loading="lazy" decoding="async" alt="Mano con guante amarillo limpiando un espejo con esponja"></div>
+        <div class="service__body">
+          <p class="mono eyebrow eyebrow--peach">Profunda</p>
+          <h3>Limpieza Profunda</h3>
+          <p>Cada rincón, a detalle: interiores, juntas, ventanas y lo que la limpieza diaria no alcanza.</p>
+          <ul class="service__list"><li>Interior de nevera y horno</li><li>Azulejos y juntas</li><li>Ventanas y espejos</li></ul>
+          <div class="service__foot"><span>Precio según la empresa</span><a class="link-arrow" href="#cta">Reservar <span aria-hidden="true">→</span></a></div>
+        </div>
+      </article>
+      <article class="service" data-reveal>
+        <div class="service__media"><img src="{{base}}mudanza.jpg" width="800" height="1198" loading="lazy" decoding="async" alt="Apartamento luminoso, vacío y ordenado"></div>
+        <div class="service__body">
+          <p class="mono eyebrow eyebrow--wine">Mudanza</p>
+          <h3>Limpieza por Mudanza</h3>
+          <p>Para entrar o salir de tu hogar: la casa vacía, lista para entregar o estrenar.</p>
+          <ul class="service__list"><li>Gabinetes por dentro</li><li>Pisos y paredes</li><li>Baños a fondo</li></ul>
+          <div class="service__foot"><span>Precio según la empresa</span><a class="link-arrow" href="#cta">Reservar <span aria-hidden="true">→</span></a></div>
+        </div>
+      </article>
+    </div>
+    <p class="note note--dark" data-reveal="fade">Poppins es exclusivamente residencial: casas y apartamentos. No atendemos oficinas ni locales comerciales.</p>
+  </div>
+</section>
+
+<!-- ============ CONFIANZA ============ -->
+<section class="sec sec--plum sec--glow" id="confianza">
+  <i class="glow glow--r" aria-hidden="true"></i>
+  <div class="wrap trust2">
+    <div class="trust2__media" data-reveal="left">
+      <img class="trust2__big" src="{{base}}detalle-guantes.jpg" width="800" height="1200" loading="lazy" decoding="async" alt="Manos con guantes rosados rociando limpiador sobre un lavamanos">
+      <div class="trust2__col">
+        <img class="trust2__small" src="{{base}}confianza.jpg" width="900" height="506" loading="lazy" decoding="async" alt="Profesional trapeando el piso de una habitación luminosa">
+        <div class="trust2__badge">
+          <p class="mono">Verificación Poppins</p>
+          <strong>Ninguna empresa aparece sin pasar revisión.</strong>
+        </div>
+      </div>
+    </div>
+    <div class="trust2__text">
+      <p class="mono eyebrow eyebrow--peach" data-reveal>02 · Confianza</p>
+      <h2 class="title" data-reveal>Confianza que <span class="accent-dim">se puede verificar.</span></h2>
+      <p class="sec__lead" data-reveal>Abrir la puerta de tu casa requiere más que una recomendación por WhatsApp. Por eso cada parte del servicio deja rastro.</p>
+      <ul class="guarantees" data-stagger role="list">
+        <li data-reveal><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><div><h3>Empresas verificadas</h3><p>El equipo Poppins revisa cada empresa antes de que aparezca en la app.</p></div></li>
+        <li data-reveal><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><div><h3>Personal identificado</h3><p>Antes de que llegue, sabes quién es y de qué empresa viene.</p></div></li>
+        <li data-reveal><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg><div><h3>Pago protegido</h3><p>Pagas dentro de la app y recibes tu comprobante al instante.</p></div></li>
+        <li data-reveal><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h16v11H9l-5 4z"/></svg><div><h3>Soporte y disputas</h3><p>Cancelaciones, tickets y reclamaciones, todo desde la app.</p></div></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CÓMO FUNCIONA ============ -->
+<section class="sec sec--tight-top sec--plum sec--glow" id="como">
+  <i class="glow glow--l" aria-hidden="true"></i>
+  <div class="wrap">
+    <p class="mono eyebrow eyebrow--peach" data-reveal>03 · Cómo funciona</p>
+    <h2 class="title title--narrow" data-reveal>De la búsqueda a la casa limpia, <span class="accent-dim">en seis pasos.</span></h2>
+
+    <ol class="steps" data-stagger>
+      <li class="step" data-reveal><p class="mono">01</p><h3>Elige el servicio</h3><p>Express, Profunda o Mudanza, y la dirección de tu hogar.</p></li>
+      <li class="step" data-reveal><p class="mono">02</p><h3>Compara empresas</h3><p>Calificación, reseñas, precio y disponibilidad, lado a lado.</p></li>
+      <li class="step" data-reveal><p class="mono">03</p><h3>Agenda tu horario</h3><p>Escoge fecha y hora. Tu cupo queda apartado 25 minutos mientras pagas.</p></li>
+      <li class="step" data-reveal><p class="mono">04</p><h3>Paga de forma segura</h3><p>Con el pago aprobado, tu reserva queda confirmada al instante.</p></li>
+      <li class="step" data-reveal><p class="mono">05</p><h3>Sigue a tu personal</h3><p>Sabes quién va, cuándo llega y cuándo empieza.</p></li>
+      <li class="step" data-reveal><p class="mono">06</p><h3>Califica el servicio</h3><p>Una reseña por servicio completado. Las mejores empresas destacan.</p></li>
+    </ol>
+
+    <div class="tracking" data-reveal>
+      <div class="phone" data-reveal-scope>
+        <div class="phone__top"><span class="mono">Reserva #P-0142</span><span class="mono phone__status">● En camino</span></div>
+        <div class="phone__map" role="img" aria-label="Mapa de Santo Domingo: el personal avanza por la Av. Winston Churchill y la Av. Gustavo Mejía Ricart hasta tu hogar en Piantini">
+          <svg aria-hidden="true" viewBox="0 0 272 416" preserveAspectRatio="xMidYMid slice">
+            <defs><linearGradient id="pp-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1C1422"/><stop offset="1" stop-color="#110B14"/></linearGradient></defs>
+            <rect width="272" height="416" fill="#171012"/>
+            <g stroke="rgba(253,246,241,.06)" stroke-width="1.2" fill="none"><path d="M-10 28.0 L290 10.0"/><path d="M-10 100.0 L290 82.0"/><path d="M-10 108.0 L290 90.0"/><path d="M-10 172.0 L290 154.0"/><path d="M-10 186.0 L290 168.0"/><path d="M-10 248.0 L290 230.0"/><path d="M-10 262.0 L290 244.0"/><path d="M-10 312.0 L290 294.0"/><path d="M55 -10 L69 430"/><path d="M125 -10 L139 430"/><path d="M140 -10 L154 430"/><path d="M195 -10 L209 430"/><path d="M232 -10 L246 430"/></g>
+            <g stroke="#33252A" stroke-linecap="round" fill="none"><path d="M-10 70 L290 52" stroke-width="6"/><path d="M-10 140 L290 124" stroke-width="6"/><path d="M-10 300 L180 288 L290 270" stroke-width="5"/><path d="M-10 334 L160 328" stroke-width="5"/><path d="M18 -10 L30 430" stroke-width="5"/><path d="M208 -10 L218 228" stroke-width="5"/><path d="M250 -10 L262 240" stroke-width="5"/><path d="M86 -10 L100 400" stroke-width="7"/><path d="M162 -10 L176 395" stroke-width="7"/><path d="M-10 225 L290 205" stroke-width="9" stroke="#3E2D33"/></g>
+            <path d="M-10 340 L160 334 L172 362 L-10 374 Z" fill="#17231B"/>
+            <path d="M-10 386 C 60 376, 120 398, 180 386 S 255 378, 290 388 L290 430 L-10 430 Z" fill="url(#pp-sea)"/>
+            <path d="M-10 384 C 60 374, 120 396, 180 384 S 255 376, 290 386" stroke="#3A2A2F" stroke-width="4" fill="none"/>
+            <g stroke="rgba(253,246,241,.06)" stroke-width="1" fill="none"><path d="M20 400 q10 -3 20 0 t20 0"/><path d="M150 404 q10 -3 20 0 t20 0"/><path d="M220 398 q10 -3 20 0 t20 0"/></g>
+            <g fill="rgba(253,246,241,.5)" font-size="7.5" font-weight="500" text-anchor="middle">
+              <text x="200" y="51.5" transform="rotate(-3.4 200 51.5)">Av. John F. Kennedy</text>
+              <text x="222" y="122.5" transform="rotate(-3 222 122.5)">Av. Gustavo Mejía Ricart</text>
+              <text x="215" y="203" transform="rotate(-3.8 215 203)">Av. 27 de Febrero</text>
+              <text x="58" y="292" transform="rotate(-3.6 58 292)">Av. Sarasota</text>
+              <text x="58" y="327" transform="rotate(-2 58 327)">Av. Anacaona</text>
+              <text x="89" y="256" transform="rotate(88 89 256)" font-size="6.5">Av. Winston Churchill</text>
+              <text x="179" y="256" transform="rotate(88 179 256)" font-size="6.5">Av. Abraham Lincoln</text>
+              <text x="28" y="182" transform="rotate(88.4 28 182)" font-size="6.5">Av. Núñez de Cáceres</text>
+              <text x="218" y="92" transform="rotate(87.6 218 92)" font-size="6.5">Av. Lope de Vega</text>
+              <text x="264" y="168" transform="rotate(87.2 264 168)" font-size="6.5">Av. Tiradentes</text>
+              <text x="132" y="380" transform="rotate(-2 132 380)" font-size="6.5" fill="rgba(253,246,241,.4)">Malecón · Av. George Washington</text>
+            </g>
+            <g fill="rgba(253,246,241,.34)" font-size="8" font-weight="600" letter-spacing="1.6" text-anchor="middle"><text x="128" y="202">PIANTINI</text><text x="236" y="152">NACO</text><text x="133" y="270" font-size="7" letter-spacing="1.2">BELLA VISTA</text></g>
+            <text x="70" y="357" fill="rgba(150,200,160,.55)" font-size="7" font-weight="500" text-anchor="middle">Parque Mirador Sur</text>
+            <text x="136" y="412" fill="rgba(253,246,241,.3)" font-size="8" font-style="italic" letter-spacing="2" text-anchor="middle">Mar Caribe</text>
+            <path d="M94 218 L92 170" stroke="#F4A06A" stroke-width="3.5" stroke-dasharray="1 6" stroke-linecap="round" fill="none" opacity=".75"/>
+            <path class="map-route-glow" d="M92 170 L91 135 L140 132 L142 172" pathLength="1" stroke="rgba(208,66,88,.16)" stroke-width="15" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+            <path class="map-route" d="M92 170 L91 135 L140 132 L142 172" pathLength="1" stroke="#D04258" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+            <circle cx="94" cy="218" r="3.5" fill="#171012" stroke="#F4A06A" stroke-width="1.5"/>
+            <circle class="map-pulse" cx="92" cy="170" r="13" fill="rgba(244,160,106,.18)"/>
+            <circle cx="92" cy="170" r="6.5" fill="#F4A06A" stroke="#171012" stroke-width="2.5"/>
+            <rect x="34" y="160" width="48" height="20" rx="10" fill="#FDF6F1"/>
+            <text x="58" y="173.5" fill="#262626" font-size="9" font-weight="600" text-anchor="middle" data-eta-map>12 min</text>
+            <ellipse cx="142" cy="179" rx="6" ry="2" fill="rgba(0,0,0,.55)"/>
+            <g class="map-home"><path d="M142 178 C142 178 129 164 129 155 a13 13 0 0 1 26 0 c0 9 -13 23 -13 23 z" fill="#D04258" stroke="#171012" stroke-width="1.5"/><path d="M136.5 156.5 L142 151 L147.5 156.5 V161.5 H136.5 Z" fill="#FDF6F1"/></g>
+            <rect x="159" y="146" width="50" height="18" rx="9" fill="rgba(18,10,12,.92)" stroke="rgba(253,246,241,.22)"/>
+            <text x="184" y="158" fill="#FDF6F1" font-size="8" font-weight="500" text-anchor="middle">Tu hogar</text>
+            <rect x="12" y="12" width="96" height="20" rx="10" fill="rgba(18,10,12,.9)" stroke="rgba(253,246,241,.16)"/>
+            <text x="60" y="25" fill="rgba(253,246,241,.8)" font-size="7.5" font-weight="500" text-anchor="middle">Santo Domingo, D.N.</text>
+            <circle cx="250" cy="22" r="11" fill="rgba(18,10,12,.9)" stroke="rgba(253,246,241,.16)"/>
+            <path d="M250 14 L253 22 L250 20.5 L247 22 Z" fill="#D04258"/>
+            <text x="250" y="30" fill="rgba(253,246,241,.7)" font-size="6" font-weight="600" text-anchor="middle">N</text>
+          </svg>
+        </div>
+        <div class="phone__card">
+          <div class="phone__person"><span class="avatar avatar--wine avatar--round" aria-hidden="true">MP</span><div><strong>María P.</strong><small>Casa Clara · Limpieza Profunda</small></div></div>
+          <div class="phone__eta"><span data-eta-phone>12 min</span><small>llegada estimada</small></div>
+        </div>
+      </div>
+      <div class="tracking__text">
+        <p class="mono eyebrow eyebrow--peach">Seguimiento en tiempo real</p>
+        <h3>Nada de preguntar “¿ya viene?”.</h3>
+        <p class="tracking__lead">La hora estimada de llegada se actualiza sola mientras tu personal va en camino. Cada paso del servicio te llega como notificación.</p>
+        <ol class="timeline" data-stagger>
+          <li class="is-done" data-reveal="fade"><i></i>Reserva confirmada</li>
+          <li class="is-done" data-reveal="fade"><i></i>Personal asignado</li>
+          <li class="is-now" data-reveal="fade"><i></i>En camino · llegada en vivo</li>
+          <li data-reveal="fade"><i></i>Llegó a tu hogar</li>
+          <li data-reveal="fade"><i></i>Limpieza en curso</li>
+          <li data-reveal="fade"><i></i>Completada · califica</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ BANDA FOTO ============ -->
+<section class="band" aria-label="Tu tiempo">
+  <img class="band__img" data-parallax="0.1" src="{{base}}sala-banda.jpg" width="1600" height="900" loading="lazy" decoding="async" alt="Sala luminosa, ordenada y decorada">
+  <div class="band__shade" aria-hidden="true"></div>
+  <div class="wrap band__content">
+    <p class="mono eyebrow eyebrow--peach" data-reveal>Lo que de verdad compras</p>
+    <h2 class="band__title" data-reveal>Llegar a casa<br>y solo descansar.</h2>
+    <p class="band__lead" data-reveal>Tu sábado vuelve a ser tuyo. Nosotros nos encargamos de que la casa esté lista cuando llegues.</p>
+  </div>
+</section>
+
+<!-- ============ PARA EMPRESAS ============ -->
+<section class="sec sec--plum biz" id="empresas">
+  <i class="biz__streak" aria-hidden="true"></i>
+  <div class="wrap">
+    <div class="sec__head" data-reveal>
+      <div class="sec__head-main">
+        <p class="mono eyebrow eyebrow--peach">04 · Para empresas de limpieza</p>
+        <h2 class="title title--xl">Tus precios. Tu agenda.<br><span class="accent-peach">Tu equipo.</span></h2>
+      </div>
+      <p class="sec__lead">Poppins te conecta con hogares de Santo Domingo. Tú decides cómo, cuándo y a cuánto trabajas.</p>
+    </div>
+
+    <div class="biz__grid">
+      <div class="panel" data-reveal data-panel>
+        <div class="panel__head"><span>Portal empresa · Mis servicios y tarifas</span><span class="mono tag">Datos de ejemplo</span></div>
+        <div class="panel__table" role="table" aria-label="Servicios y tarifas de ejemplo">
+          <div class="panel__cols mono" role="row"><span role="columnheader">Servicio</span><span role="columnheader">Duración</span><span role="columnheader">Tu precio</span><span role="columnheader" class="r">Activo</span></div>
+          <div class="panel__row is-active" role="row" data-price="RD$ 1,600">
+            <span role="cell">Express</span><span role="cell" class="muted">2 h</span>
+            <span role="cell"><span class="chip chip--hot" data-chip>RD$ 1,600</span></span>
+            <span role="cell" class="r"><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Servicio Express"><i></i></button></span>
+          </div>
+          <div class="panel__row is-active" role="row" data-price="RD$ 2,950">
+            <span role="cell">Profunda</span><span role="cell" class="muted">4 h</span>
+            <span role="cell"><span class="chip" data-chip>RD$ 2,950</span></span>
+            <span role="cell" class="r"><button class="switch" type="button" role="switch" aria-checked="true" aria-label="Servicio Profunda"><i></i></button></span>
+          </div>
+          <div class="panel__row" role="row" data-price="RD$ 4,800">
+            <span role="cell">Mudanza</span><span role="cell" class="muted">6 h</span>
+            <span role="cell"><span class="chip chip--off" data-chip>Pausado</span></span>
+            <span role="cell" class="r"><button class="switch" type="button" role="switch" aria-checked="false" aria-label="Servicio Mudanza"><i></i></button></span>
+          </div>
+        </div>
+        <p class="panel__hint">Prueba los interruptores: así pausas o activas un servicio cuando quieras.</p>
+        <div class="panel__split">
+          <p class="mono">Así se reparte cada servicio completado</p>
+          <div class="split"><div class="split__a"><span>Tu ingreso · 85%</span></div><div class="split__b">15%</div></div>
+          <p class="panel__fine">Comisión solo sobre servicios completados. Sin cobros por reservas que no se realizan.</p>
+        </div>
+      </div>
+
+      <figure class="bizphoto" data-reveal="scale">
+        <img data-parallax="0.05" src="{{base}}detalle-mano.jpg" width="800" height="1200" loading="lazy" decoding="async" alt="Mano limpiando una superficie de madera junto a un producto de limpieza">
+        <figcaption><strong>Reservas que llegan ya pagadas.</strong><span>Sin aprobar solicitudes ni perseguir cobros: solo asignas a tu equipo.</span></figcaption>
+      </figure>
+    </div>
+
+    <ul class="benefits" data-stagger role="list">
+      <li data-reveal><h3>Precio propio por servicio</h3><p>Define cuánto cobras y cuánto dura cada tipo de limpieza. Ajústalo cuando quieras.</p></li>
+      <li data-reveal><h3>Agenda en bloques libres</h3><p>Abre los horarios que tu equipo puede cubrir. Los hogares solo ven lo disponible.</p></li>
+      <li data-reveal><h3>Asigna a tu personal</h3><p>Eliges quién va; tu personal confirma la recepción desde su app.</p></li>
+      <li data-reveal><h3>Reputación y métricas</h3><p>Ingresos, servicios y reseñas en un solo portal web.</p></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ ÚNETE ============ -->
+<section class="join" id="unete" aria-labelledby="unete-titulo">
+  <div class="wrap">
+    <div class="join__box" data-reveal="scale">
+      <div class="join__text">
+        <p class="mono eyebrow eyebrow--wine">¿Eres una empresa de limpieza?</p>
+        <h2 class="title title--md" id="unete-titulo">Únete a Poppins y llena <span class="accent-wine">tu agenda.</span></h2>
+        <p class="join__lead">Recibe reservas ya pagadas de hogares en Santo Domingo, con tus precios, tus horarios y tu equipo.</p>
+        <ol class="join__steps">
+          <li><b>1</b>Registra tu empresa en línea</li>
+          <li><b>2</b>El equipo Poppins verifica tus datos</li>
+          <li><b>3</b>Configura servicios, tarifas y agenda, y empieza a recibir reservas</li>
+        </ol>
+        <div class="join__cta">
+          <a class="btn btn--wine btn--lg" data-route="register" href="/empresa/registro">Registrar mi empresa <span class="arrow" aria-hidden="true">→</span></a>
+          <a class="link-plain" href="#faq" data-open-faq="registro">Ver requisitos</a>
+        </div>
+      </div>
+      <div class="join__media">
+        <img data-parallax="0.05" src="{{base}}hero-equipo.jpg" width="1600" height="1067" loading="lazy" decoding="async" alt="Equipo de limpieza trabajando en una sala">
+        <i aria-hidden="true"></i>
+        <ul class="join__tags" role="list"><li>Reservas ya pagadas</li><li>Tus propios precios</li><li>Comisión solo por servicio completado</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PRECIOS CLAROS ============ -->
+<section class="sec sec--cream" id="precios">
+  <div class="wrap">
+    <p class="mono eyebrow eyebrow--wine" data-reveal>05 · Precios claros</p>
+    <h2 class="title title--narrow" data-reveal>Sabes lo que pagas <span class="accent-wine">antes de pagar.</span></h2>
+
+    <div class="pricing">
+      <div class="pricing__list" data-reveal>
+        <div class="pricing__head"><p class="mono">Mismo servicio, distintas empresas</p><span class="mono tag tag--dark">Datos de ejemplo</span></div>
+        <p class="pricing__sub">Limpieza Profunda · Piantini · Sábado — elige una y mira tu resumen.</p>
+        <fieldset class="options" data-options>
+          <legend class="sr">Empresa</legend>
+          <label class="option"><input type="radio" name="pp-company" value="2950" data-name="Casa Clara" data-time="9:00 AM" checked>
+            <span class="option__row"><span class="avatar avatar--coral avatar--lg" aria-hidden="true">CC</span><span class="option__info"><strong>Casa Clara</strong><small>★ 4.9 · Disponible 9:00 AM</small></span><span class="option__price">RD$ 2,950</span></span></label>
+          <label class="option"><input type="radio" name="pp-company" value="3200" data-name="Hogar Pulcro" data-time="11:00 AM">
+            <span class="option__row"><span class="avatar avatar--wine avatar--lg" aria-hidden="true">HP</span><span class="option__info"><strong>Hogar Pulcro</strong><small>★ 4.8 · Disponible 11:00 AM</small></span><span class="option__price">RD$ 3,200</span></span></label>
+          <label class="option"><input type="radio" name="pp-company" value="2800" data-name="Nube Blanca" data-time="2:00 PM">
+            <span class="option__row"><span class="avatar avatar--peach avatar--lg" aria-hidden="true">NB</span><span class="option__info"><strong>Nube Blanca</strong><small>★ 4.7 · Disponible 2:00 PM</small></span><span class="option__price">RD$ 2,800</span></span></label>
+        </fieldset>
+        <p class="pricing__fine">Cada empresa fija su precio; Poppins lo muestra tal cual, sin cargos escondidos.</p>
+      </div>
+
+      <aside class="summary" data-reveal aria-live="polite">
+        <p class="mono eyebrow eyebrow--peach">Resumen de tu reserva</p>
+        <strong class="summary__service">Limpieza Profunda</strong>
+        <span class="summary__who"><span data-sum-name>Casa Clara</span> · Sábado · <span data-sum-time>9:00 AM</span></span>
+        <dl class="summary__lines">
+          <div><dt>Servicio</dt><dd data-sum-base>RD$ 2,950.00</dd></div>
+          <div><dt>ITBIS (18%)</dt><dd data-sum-tax>RD$ 531.00</dd></div>
+          <div class="summary__total"><dt>Total</dt><dd data-sum-total>RD$ 3,481.00</dd></div>
+        </dl>
+        <a class="btn btn--cream btn--block" href="#cta">Pagar de forma segura</a>
+        <p class="summary__fine">El precio se congela al reservar. Tu cupo queda apartado 25 minutos.</p>
+      </aside>
+    </div>
+
+    <ul class="facts" data-stagger role="list">
+      <li data-reveal><h3>Precio congelado</h3><p>Lo que ves al reservar es lo que pagas, aunque la empresa cambie su tarifa después.</p></li>
+      <li data-reveal><h3>Impuestos desglosados</h3><p>El ITBIS aparece separado en tu resumen y en tu comprobante.</p></li>
+      <li data-reveal><h3>Cancelación clara</h3><p>Puedes cancelar desde la app; si ya pagaste, se retiene un cargo según la política (mín. 15%).</p></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section class="sec sec--sand" id="faq">
+  <div class="wrap faq">
+    <div class="faq__side" data-reveal>
+      <p class="mono eyebrow eyebrow--wine">06 · Preguntas frecuentes</p>
+      <h2 class="title title--sm">Lo que todos preguntan antes de reservar.</h2>
+      <p class="faq__help">¿Otra duda? Abre un ticket de soporte desde la app y te respondemos ahí mismo.</p>
+      <img src="{{base}}sala.jpg" width="900" height="601" loading="lazy" decoding="async" alt="Sala amplia y ordenada con sofá gris y cortinas claras">
+    </div>
+    <div class="faq__list" data-faq data-reveal>
+      <details open><summary>¿Quién define el precio del servicio?<i aria-hidden="true"></i></summary><div class="faq__body"><p>Cada empresa define su precio y su duración por tipo de limpieza. Tú comparas y eliges; el precio queda congelado al reservar.</p></div></details>
+      <details><summary>¿Cuándo queda confirmada mi reserva?<i aria-hidden="true"></i></summary><div class="faq__body"><p>En cuanto se aprueba el pago. No tienes que esperar a que la empresa acepte.</p></div></details>
+      <details><summary>¿Puedo cancelar?<i aria-hidden="true"></i></summary><div class="faq__body"><p>Sí, desde la app. Si la reserva ya está pagada, se retiene un cargo según la política de cancelación (mínimo 15%).</p></div></details>
+      <details><summary>¿Cómo sé que la empresa es confiable?<i aria-hidden="true"></i></summary><div class="faq__body"><p>Cada empresa pasa por una verificación del equipo Poppins antes de publicarse, y sus reseñas vienen solo de servicios completados.</p></div></details>
+      <details><summary>¿Limpian oficinas o locales?<i aria-hidden="true"></i></summary><div class="faq__body"><p>No. Poppins es exclusivamente para hogares: casas y apartamentos.</p></div></details>
+      <details id="faq-registro"><summary>¿Cómo registro mi empresa?<i aria-hidden="true"></i></summary><div class="faq__body"><p>Regístrate en el portal de empresas. Tras la verificación, configuras tus servicios, tarifas y agenda.</p><p><a class="link-arrow link-arrow--wine" data-route="register" href="/empresa/registro">Ir al registro <span aria-hidden="true">→</span></a></p></div></details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CTA FINAL ============ -->
+<section class="final" id="cta">
+  <img class="final__img" data-parallax="0.08" src="{{base}}cocina-oscura.jpg" width="1600" height="1067" loading="lazy" decoding="async" alt="" aria-hidden="true">
+  <div class="final__shade" aria-hidden="true"></div>
+  <i class="final__streak" aria-hidden="true"></i>
+  <div class="wrap final__content">
+    <img class="final__iso" src="{{base}}iso-cream.png" width="63" height="76" alt="" aria-hidden="true" data-reveal="scale">
+    <h2 class="final__title" data-reveal>Tu casa limpia<br><span>empieza aquí.</span></h2>
+    <p class="final__lead" data-reveal>Descarga la app, elige tu servicio y deja el resto en manos certificadas.</p>
+    <div class="final__cta" data-reveal>
+      <a class="btn btn--cream btn--lg" data-route="appStore" href="#cta">Descargar para iOS</a>
+      <a class="btn btn--cream btn--lg" data-route="playStore" href="#cta">Descargar para Android</a>
+      <a class="btn btn--ghost btn--lg" data-route="register" href="/empresa/registro">Soy una empresa <span class="arrow" aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ============ FOOTER ============ -->
+<footer class="footer" id="footer">
+  <div class="wrap">
+    <div class="footer__grid">
+      <div class="footer__brand">
+        <img src="{{base}}logo-cream.png" width="134" height="52" alt="Poppins" loading="lazy">
+        <p>Limpieza residencial con empresas certificadas. Santo Domingo, República Dominicana.</p>
+      </div>
+      <nav aria-label="Hogares"><span class="mono">Hogares</span><a href="#servicios">Servicios</a><a href="#como">Cómo funciona</a><a href="#precios">Precios</a><a href="#faq">Preguntas</a></nav>
+      <nav aria-label="Empresas"><span class="mono">Empresas</span><a data-route="register" href="/empresa/registro">Únete como empresa</a><a data-route="login" href="/empresa/login">Ingresar al portal</a><a href="#empresas">Cómo funciona para empresas</a></nav>
+      <nav aria-label="Poppins"><span class="mono">Poppins</span><a href="#top">Inicio</a><a href="#faq">Soporte</a><a href="#confianza">Verificación</a></nav>
+      <nav aria-label="Legal"><span class="mono">Legal</span><a data-route="terms" href="#footer">Términos de uso</a><a data-route="privacy" href="#footer">Privacidad</a><a href="#precios">Política de cancelación</a></nav>
+    </div>
+    <div class="footer__base"><span>© 2026 Poppins. Todos los derechos reservados.</span><span class="mono">poppinsrd.com</span></div>
+  </div>
+</footer>
+
+<button class="totop" type="button" aria-label="Volver arriba"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+<div class="toast" role="status" aria-live="polite"></div>
