@@ -1,63 +1,68 @@
-import { CompanyProfile, CompanyStatus } from '@/types';
+import type { CompanyProfile, CompanyZone } from '@/types';
 import { CompanyRegistrationInput, ICompanyRepository } from './contracts';
 import { apiClient, construirRuta, RUTAS } from '@/lib/api';
+import type { Peticion, Respuesta } from '@/lib/api/tipos';
 import { validarArchivosPeticion } from '@/config/limites';
 
-interface ApiEmpresaPerfil {
-  id: string;
-  razonSocial?: string;
-  nombreComercial: string;
-  rnc: string;
-  correoEmpresarial?: string;
-  correo?: string;
-  telefono?: string;
-  direccionFiscal?: string;
-  estado?: CompanyStatus;
-  calificacionPromedio?: number;
-  totalResenas?: number;
-  serviciosCompletados?: number;
-  zonas?: Array<{ zona: string; provincia?: string }>;
-}
+type ApiPerfil = Respuesta<'/empresa/perfil', 'get'>;
 
-function mapApiProfile(p: ApiEmpresaPerfil): CompanyProfile {
-  const status = p.estado ?? 'certificada';
+export function mapPerfil(p: ApiPerfil): CompanyProfile {
   return {
-    id: p.id,
-    commercialName: p.nombreComercial,
+    id: p.idEmpresa,
     legalName: p.razonSocial,
+    commercialName: p.nombreComercial,
     rnc: p.rnc,
-    email: p.correoEmpresarial || p.correo || '',
-    phone: p.telefono || '',
-    coverageZone: p.zonas?.[0]?.zona || 'Distrito Nacional',
-    address: p.direccionFiscal || '',
-    status,
-    isVerified: status === 'certificada',
-    rating: p.calificacionPromedio ?? 0,
-    totalReviews: p.totalResenas ?? 0,
-    completedServicesCount: p.serviciosCompletados ?? 0,
+    email: p.correoEmpresarial,
+    phone: p.telefonoContacto,
+    address: p.direccionFiscal,
+    description: p.descripcion,
+    logoUrl: p.logoUrl,
+    bank: p.banco,
+    accountNumber: p.numeroCuenta,
+    status: p.estado,
+    certifiedAt: p.fechaCertificacion ?? null,
+    commissionRate: p.tasaComision,
+    rating: p.calificacionPromedio,
+    totalReviews: p.totalResenas,
   };
 }
 
 export class CompanyRepository implements ICompanyRepository {
   async getProfile(): Promise<CompanyProfile> {
-    const res = await apiClient.get<ApiEmpresaPerfil>(construirRuta(RUTAS.empresaPerfil));
-    return mapApiProfile(res);
+    const res = await apiClient.get<ApiPerfil>(construirRuta(RUTAS.empresaPerfil));
+    return mapPerfil(res);
   }
 
-  async updateProfile(data: Partial<CompanyProfile>): Promise<CompanyProfile> {
-    const res = await apiClient.patch<ApiEmpresaPerfil>(
-      construirRuta(RUTAS.empresaPerfilActualizar),
-      {
-        nombreComercial: data.commercialName,
-        correoEmpresarial: data.email,
-        telefono: data.phone,
-        direccionFiscal: data.address,
-      }
-    );
-    return mapApiProfile(res);
+  async updateProfile(data: {
+    commercialName?: string;
+    description?: string | null;
+    phone?: string;
+    bank?: string | null;
+    accountNumber?: string | null;
+  }): Promise<CompanyProfile> {
+    const body: Peticion<'/empresa/perfil', 'patch'> = {};
+    if (data.commercialName !== undefined) body.nombreComercial = data.commercialName;
+    if (data.description !== undefined) body.descripcion = data.description;
+    if (data.phone !== undefined) body.telefonoContacto = data.phone;
+    if (data.bank !== undefined) body.banco = data.bank;
+    if (data.accountNumber !== undefined) body.numeroCuenta = data.accountNumber;
+    const res = await apiClient.patch<ApiPerfil>(construirRuta(RUTAS.empresaPerfilActualizar), body);
+    return mapPerfil(res);
   }
 
-  async registerCompany(input: CompanyRegistrationInput): Promise<{ id: string; estado: string }> {
+  async listZones(): Promise<CompanyZone[]> {
+    const res = await apiClient.get<Respuesta<'/empresa/zonas', 'get'>>(construirRuta(RUTAS.empresaZonas));
+    return res.map((z) => ({
+      id: z.idZona,
+      zone: z.zona,
+      province: z.provincia,
+      staffCount: z.personal,
+    }));
+  }
+
+  async registerCompany(
+    input: CompanyRegistrationInput
+  ): Promise<{ id: string; responsibleId: string }> {
     const cleanRnc = input.empresa.rnc.replace(/\D/g, '');
     if (cleanRnc.length !== 9 && cleanRnc.length !== 11) {
       throw new Error('El RNC debe contener exactamente 9 u 11 dígitos sin guiones.');
@@ -67,6 +72,9 @@ export class CompanyRepository implements ICompanyRepository {
       throw new Error(
         'Debes adjuntar los tres documentos obligatorios: Certificado RNC, Póliza y Representante Legal.'
       );
+    }
+    if (input.zonas.length === 0) {
+      throw new Error('Agrega al menos una zona de cobertura.');
     }
 
     // D-14: máximo 5 MB por archivo y 4 MB la petición completa (límite de Vercel)
@@ -83,10 +91,7 @@ export class CompanyRepository implements ICompanyRepository {
     formData.append(
       'datos',
       JSON.stringify({
-        empresa: {
-          ...input.empresa,
-          rnc: cleanRnc,
-        },
+        empresa: { ...input.empresa, rnc: cleanRnc },
         zonas: input.zonas,
         responsable: input.responsable,
         versionPolitica: input.versionPolitica,
@@ -96,20 +101,12 @@ export class CompanyRepository implements ICompanyRepository {
     formData.append('poliza', input.documentos.poliza);
     formData.append('representante_legal', input.documentos.representanteLegal);
 
-    const res = await apiClient.post<{
-      id?: string;
-      empresa?: { id: string; estado: string };
-      estado?: string;
-    }>(construirRuta(RUTAS.registroEmpresa), formData, { skipAuth: true, idempotencyKey: true });
-
-    return {
-      id: res.empresa?.id || res.id || 'registrada',
-      estado: res.empresa?.estado || res.estado || 'pendiente',
-    };
-  }
-
-  async resetToDefaults(): Promise<void> {
-    // No-op: los datos provienen de la API real.
+    const res = await apiClient.post<Respuesta<'/registro/empresa', 'post'>>(
+      construirRuta(RUTAS.registroEmpresa),
+      formData,
+      { skipAuth: true, idempotencyKey: true }
+    );
+    return { id: res.idEmpresa, responsibleId: res.idResponsable };
   }
 }
 

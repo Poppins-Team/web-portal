@@ -1,14 +1,19 @@
-import {
+import type {
+  Agenda,
   Booking,
+  BookingDetail,
   BookingStatus,
+  CatalogService,
+  CompanyMetrics,
   CompanyProfile,
   CompanyTicket,
-  FinanceSummary,
+  CompanyZone,
   FinanceTransaction,
+  NewStaffInput,
+  Page,
   ReviewItem,
-  ScheduleSlot,
-  ServiceItem,
   Staff,
+  StaffDetail,
   TicketType,
 } from '@/types';
 
@@ -40,61 +45,67 @@ export interface CompanyRegistrationInput {
 
 export interface ICompanyRepository {
   getProfile(): Promise<CompanyProfile>;
-  updateProfile(data: Partial<CompanyProfile>): Promise<CompanyProfile>;
-  registerCompany(input: CompanyRegistrationInput): Promise<{ id: string; estado: string }>;
-  resetToDefaults(): Promise<void>;
+  updateProfile(data: {
+    commercialName?: string;
+    description?: string | null;
+    phone?: string;
+    bank?: string | null;
+    accountNumber?: string | null;
+  }): Promise<CompanyProfile>;
+  listZones(): Promise<CompanyZone[]>;
+  registerCompany(input: CompanyRegistrationInput): Promise<{ id: string; responsibleId: string }>;
 }
 
 export interface IBookingRepository {
-  list(filters?: {
-    status?: BookingStatus | 'todas';
-    search?: string;
-    serviceId?: string;
-    pagina?: number;
-    limite?: number;
-  }): Promise<Booking[]>;
-  getById(id: string): Promise<Booking | null>;
-  assignStaff(bookingId: string, staffId: string, motivoReasignacion?: string): Promise<Booking>;
-  cancelNoStaff(bookingId: string, motivo: string): Promise<Booking>;
-  getScheduleSlots(): Promise<ScheduleSlot[]>;
+  list(filters?: { status?: BookingStatus | 'todas'; pagina?: number; limite?: number }): Promise<Page<Booking>>;
+  getById(id: string): Promise<BookingDetail>;
+  assignStaff(bookingId: string, staffId: string): Promise<BookingDetail>;
+  reassignStaff(bookingId: string, staffId: string, motivo: string): Promise<BookingDetail>;
+  cancelNoStaff(bookingId: string, motivo: string): Promise<BookingDetail>;
 }
 
 export interface IStaffRepository {
   list(): Promise<Staff[]>;
-  getById(id: string): Promise<Staff | null>;
-  getVerifiedStaff(): Promise<Staff[]>;
-  create(
-    staff: Omit<Staff, 'id' | 'completedJobs' | 'activeAssignments'> & {
-      contrasena?: string;
-      cedula?: File | null;
-      antecedentesPenales?: File | null;
-    }
-  ): Promise<Staff>;
-  suspend(id: string, motivo?: string): Promise<Staff>;
-  reactivate(id: string): Promise<Staff>;
+  getById(id: string): Promise<StaffDetail>;
+  create(input: NewStaffInput): Promise<StaffDetail>;
+  suspend(id: string): Promise<void>;
+  reactivate(id: string): Promise<void>;
 }
 
 export interface ICatalogRepository {
-  list(): Promise<ServiceItem[]>;
-  getById(id: string): Promise<ServiceItem | null>;
-  create(service: Omit<ServiceItem, 'id'>): Promise<ServiceItem>;
-  update(id: string, data: Partial<ServiceItem>): Promise<ServiceItem>;
-  toggleActive(id: string): Promise<ServiceItem>;
+  list(): Promise<CatalogService[]>;
+  save(categoryId: string, data: { price: number; durationMinutes: number }): Promise<CatalogService>;
+  stopOffering(categoryId: string): Promise<void>;
 }
 
 export interface IFinanceRepository {
-  getSummary(): Promise<FinanceSummary>;
-  listPayments(params?: { pagina?: number; limite?: number }): Promise<FinanceTransaction[]>;
+  listPayments(params?: {
+    settlement?: 'por_liquidar' | 'liquidada';
+    pagina?: number;
+    limite?: number;
+  }): Promise<Page<FinanceTransaction>>;
+  getMetrics(range?: { from?: string; to?: string }): Promise<CompanyMetrics>;
+  exportMetricsCsv(range?: { from?: string; to?: string }): Promise<string>;
 }
 
 export interface IReviewRepository {
-  list(): Promise<ReviewItem[]>;
-  report(id: string, motivo: string): Promise<void>;
+  list(params?: { pagina?: number; limite?: number }): Promise<Page<ReviewItem>>;
+  report(id: string): Promise<void>;
 }
 
 export interface ICompanyTicketRepository {
-  list(params?: { estado?: string; pagina?: number; limite?: number }): Promise<CompanyTicket[]>;
-  getById(id: string): Promise<CompanyTicket | null>;
+  list(params?: { pagina?: number; limite?: number }): Promise<Page<CompanyTicket>>;
+  getById(id: string): Promise<CompanyTicket>;
   create(payload: { tipo: TicketType; descripcion: string; idReserva?: string }): Promise<CompanyTicket>;
-  reply(id: string, mensaje: string): Promise<CompanyTicket>;
+  reply(id: string, contenido: string): Promise<CompanyTicket>;
+}
+
+export interface IAvailabilityRepository {
+  getAgenda(range: { from: string; to: string; view: 'dia' | 'semana' | 'mes' }): Promise<Agenda>;
+  createSlot(input: { date: string; startTime: string; endTime: string; capacity: number }): Promise<void>;
+  updateSlot(
+    id: string,
+    input: { date?: string; startTime?: string; endTime?: string; capacity?: number }
+  ): Promise<void>;
+  deleteSlot(id: string): Promise<void>;
 }

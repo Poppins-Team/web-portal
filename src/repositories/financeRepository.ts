@@ -1,69 +1,95 @@
-import { FinanceSummary, FinanceTransaction } from '@/types';
+import type { CompanyMetrics, FinanceTransaction, Page } from '@/types';
 import { IFinanceRepository } from './contracts';
-import {
-  apiClient,
-  centavosToRD,
-  clampPageLimit,
-  construirRuta,
-  RUTAS,
-  type PaginatedResponse,
-} from '@/lib/api';
+import { apiClient, centavosToRD, clampPageLimit, construirRuta, RUTAS } from '@/lib/api';
+import type { Respuesta } from '@/lib/api/tipos';
+import { fechaSD, isoSD } from '@/utils/dates';
 
-interface ApiEmpresaPago {
-  id: string;
-  idReserva: string;
-  fecha?: string;
-  creadoEn?: string;
-  nombreServicio?: string;
-  subtotalCentavos?: number;
-  itbisCentavos?: number;
-  totalCentavos?: number;
-  montoCobradoCentavos?: number;
-  comisionCentavos?: number;
-  netoCentavos?: number;
-  estado?: string;
-}
+type ApiPagos = Respuesta<'/empresa/pagos', 'get'>;
+type ApiMetricas = Respuesta<'/empresa/metricas', 'get'>;
 
-function mapApiPayment(p: ApiEmpresaPago): FinanceTransaction {
+function rangoConsulta(range?: { from?: string; to?: string }) {
   return {
-    id: p.id,
-    bookingId: p.idReserva,
-    date: (p.fecha || p.creadoEn || '').slice(0, 10),
-    serviceName: p.nombreServicio || 'Servicio',
-    subtotalAmount: centavosToRD(p.subtotalCentavos ?? 0),
-    itbisAmount: centavosToRD(p.itbisCentavos ?? 0),
-    grossAmount: centavosToRD(p.totalCentavos ?? p.montoCobradoCentavos ?? 0),
-    commissionAmount: centavosToRD(p.comisionCentavos ?? 0),
-    netAmount: centavosToRD(p.netoCentavos ?? 0),
-    paymentStatus: p.estado || 'aprobado',
+    desde: range?.from ? isoSD(range.from, '00:00') : undefined,
+    hasta: range?.to ? isoSD(range.to, '23:59') : undefined,
   };
 }
 
 export class FinanceRepository implements IFinanceRepository {
-  async listPayments(params?: { pagina?: number; limite?: number }): Promise<FinanceTransaction[]> {
-    const res = await apiClient.get<PaginatedResponse<ApiEmpresaPago>>(
-      construirRuta(RUTAS.empresaPagos),
-      {
-        query: {
-          pagina: params?.pagina ?? 1,
-          limite: clampPageLimit(params?.limite),
-        },
-      }
-    );
-    return (res.elementos ?? []).map(mapApiPayment);
+  async listPayments(params?: {
+    settlement?: 'por_liquidar' | 'liquidada';
+    pagina?: number;
+    limite?: number;
+  }): Promise<Page<FinanceTransaction>> {
+    const res = await apiClient.get<ApiPagos>(construirRuta(RUTAS.empresaPagos), {
+      query: {
+        estadoLiquidacion: params?.settlement,
+        pagina: params?.pagina ?? 1,
+        limite: clampPageLimit(params?.limite),
+      },
+    });
+    return {
+      items: res.elementos.map((p) => ({
+        id: p.idPago,
+        bookingId: p.idReserva,
+        bookingCode: p.codigoReserva,
+        bookingDate: fechaSD(p.fechaReserva),
+        paymentStatus: p.estado,
+        charged: centavosToRD(p.montoCobradoCentavos),
+        commission: centavosToRD(p.comisionCentavos),
+        net: centavosToRD(p.netoCentavos),
+        refunded: centavosToRD(p.reembolsadoCentavos),
+        settlement: p.estadoLiquidacion,
+        settledAt: p.fechaLiquidacion ?? null,
+        paidAt: p.fechaTransaccion ?? null,
+      })),
+      page: res.pagina,
+      limit: res.limite,
+      total: res.total,
+    };
   }
 
-  async getSummary(): Promise<FinanceSummary> {
-    const transactions = await this.listPayments({ pagina: 1, limite: 50 });
+  /** Métricas calculadas por la API (`GET /empresa/metricas`); el portal solo les da formato. */
+  async getMetrics(range?: { from?: string; to?: string }): Promise<CompanyMetrics> {
+    const m = await apiClient.get<ApiMetricas>(construirRuta(RUTAS.empresaMetricas), {
+      query: { ...rangoConsulta(range), formato: 'json' },
+    });
     return {
-      subtotalIncome: transactions.reduce((s, t) => s + t.subtotalAmount, 0),
-      itbisTotal: transactions.reduce((s, t) => s + t.itbisAmount, 0),
-      grossIncome: transactions.reduce((s, t) => s + t.grossAmount, 0),
-      commission: transactions.reduce((s, t) => s + t.commissionAmount, 0),
-      netIncome: transactions.reduce((s, t) => s + t.netAmount, 0),
-      weeklyChart: [],
-      transactions,
+      from: m.desde,
+      to: m.hasta,
+      punctualityToleranceMinutes: m.toleranciaPuntualidadMinutos,
+      servicesByCategory: m.serviciosPorCategoria.map((c) => ({
+        id: c.idCategoria,
+        name: c.nombre,
+        completed: c.completados,
+      })),
+      grossIncome: centavosToRD(m.ingresosBrutosCentavos),
+      netIncome: centavosToRD(m.ingresosNetosCentavos),
+      commission: centavosToRD(m.comisionCentavos),
+      refunded: centavosToRD(m.reembolsadoCentavos),
+      paidBookings: m.reservasPagadas,
+      averageTicket: centavosToRD(m.ticketPromedioCentavos),
+      ratingTrend: m.tendenciaCalificacion.map((t) => ({
+        week: t.semana,
+        average: t.promedio,
+        reviews: t.resenas,
+      })),
+      punctuality: {
+        measured: m.puntualidad.medidas,
+        onTime: m.puntualidad.aTiempo,
+        rate: m.puntualidad.tasa,
+      },
+      repurchase: {
+        households: m.recompra.hogares,
+        repeating: m.recompra.hogaresQueRepiten,
+        rate: m.recompra.tasa,
+      },
     };
+  }
+
+  async exportMetricsCsv(range?: { from?: string; to?: string }): Promise<string> {
+    return apiClient.getText(construirRuta(RUTAS.empresaMetricas), {
+      query: { ...rangoConsulta(range), formato: 'csv' },
+    });
   }
 }
 

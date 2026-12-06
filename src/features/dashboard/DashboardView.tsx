@@ -1,138 +1,127 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { bookingRepository, companyRepository } from '@/repositories';
-import { Booking, CompanyProfile } from '@/types';
+import {
+  availabilityRepository,
+  bookingRepository,
+  companyRepository,
+  financeRepository,
+} from '@/repositories';
+import type { Agenda, Booking, CompanyMetrics, CompanyProfile } from '@/types';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { getErrorMessage } from '@/lib/api';
 import { formatCurrencyRD, formatDateShort } from '@/utils/format';
-import { DEMO_TODAY, addDays, parseHour, parseLocalDate, toISODate, DAY_LABELS } from '@/utils/dates';
-import {
-  buildTransactions,
-  countByStatus,
-  summarizeTransactions,
-  STATUS_BADGE,
-  STATUS_LABELS,
-} from '@/utils/metrics';
+import { hoyEnSantoDomingo } from '@/utils/dates';
+import { STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
+
+function porcentaje(tasa: number | null): string {
+  return tasa === null ? '—' : `${Math.round(tasa * 1000) / 10} %`;
+}
 
 /**
- * W02 · Panel principal
- * KPIs, agenda del día, estados y reservas recientes calculados desde registros locales.
+ * Panel principal. Los KPI salen de `GET /empresa/metricas` (mes en curso) y la agenda del día de
+ * `GET /empresa/agenda?vista=dia`; el navegador no suma ni calcula montos.
  */
 export const DashboardView: React.FC = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [today, setToday] = useState('');
+  const [metrics, setMetrics] = useState<CompanyMetrics | null>(null);
+  const [agenda, setAgenda] = useState<Agenda | null>(null);
+  const [recent, setRecent] = useState<Booking[]>([]);
   const [company, setCompany] = useState<CompanyProfile | null>(null);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const [bookingsData, companyData] = await Promise.all([
-        bookingRepository.list(),
+      const hoy = hoyEnSantoDomingo();
+      const [m, a, r, c] = await Promise.all([
+        financeRepository.getMetrics({ from: `${hoy.slice(0, 8)}01`, to: hoy }),
+        availabilityRepository.getAgenda({ from: hoy, to: hoy, view: 'dia' }),
+        bookingRepository.list({ limite: 5 }),
         companyRepository.getProfile(),
       ]);
-      setBookings(bookingsData);
-      setCompany(companyData);
-    } catch {
-      setError('No fue posible cargar los datos locales del panel.');
+      setToday(hoy);
+      setMetrics(m);
+      setAgenda(a);
+      setRecent(r.items);
+      setCompany(c);
+    } catch (err) {
+      setError(getErrorMessage(err, 'No fue posible cargar el panel.'));
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadData();
   }, []);
 
-  const data = useMemo(() => {
-    const active = bookings.filter((b) => b.status !== 'cancelada');
-    const today = active
-      .filter((b) => b.date === DEMO_TODAY)
-      .sort((a, b) => parseHour(a.time) - parseHour(b.time));
-    const txs = buildTransactions(bookings);
-    const monthPrefix = DEMO_TODAY.slice(0, 7);
-    const monthIncome = summarizeTransactions(txs.filter((t) => t.date.startsWith(monthPrefix)));
-    const unassigned = active.filter((b) => b.status === 'confirmada' && !b.assignedStaffId);
-
-    // Ingresos de los últimos 7 días (incluye hoy)
-    const ref = parseLocalDate(DEMO_TODAY);
-    const days = Array.from({ length: 7 }, (_, i) => addDays(ref, i - 6));
-    const chart = days.map((d) => {
-      const iso = toISODate(d);
-      const amount = txs.filter((t) => t.date === iso).reduce((s, t) => s + t.grossAmount, 0);
-      return { iso, label: `${DAY_LABELS[d.getDay()]} ${d.getDate()}`, amount };
-    });
-    const maxChart = Math.max(1, ...chart.map((c) => c.amount));
-
-    const recent = [...bookings].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
-
-    return {
-      active,
-      today,
-      monthIncome,
-      unassigned,
-      chart,
-      maxChart,
-      recent,
-      statusCounts: countByStatus(bookings),
-    };
-  }, [bookings]);
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   if (loading) return <LoadingSkeleton rows={5} />;
-  if (error) return <ErrorState message={error} onRetry={loadData} />;
+  if (error || !metrics || !agenda || !company) {
+    return <ErrorState message={error ?? 'No fue posible cargar el panel.'} onRetry={loadData} />;
+  }
 
-  const statusRows: { key: keyof typeof STATUS_LABELS; color: string }[] = [
-    { key: 'confirmada', color: 'var(--wine)' },
-    { key: 'en_camino', color: 'var(--tang)' },
-    { key: 'en_ejecucion', color: 'var(--coral)' },
-    { key: 'completada', color: 'var(--ok)' },
-    { key: 'cancelada', color: 'var(--sub)' },
-  ];
-  const totalStatus = Math.max(1, bookings.length);
+  const todayBookings = agenda.slots
+    .flatMap((s) => s.bookings)
+    .sort((a, b) => a.time.localeCompare(b.time));
+  const maxCategory = Math.max(1, ...metrics.servicesByCategory.map((c) => c.completed));
 
   return (
     <div className="proto-pane">
       <div className="kpis">
-        <div className="kpi c1" onClick={() => navigate('/empresa/reservas')} style={{ cursor: 'pointer' }} title="Ver reservas">
-          <div className="lb">Reservas activas</div>
-          <div className="vl">{data.active.length}</div>
-          <div className="dl">{data.unassigned.length} sin personal asignado</div>
+        <div className="kpi c1" onClick={() => navigate('/empresa/agenda')} style={{ cursor: 'pointer' }} title="Ver agenda">
+          <div className="lb">Sin personal asignado hoy</div>
+          <div className="vl">{agenda.unassigned.length}</div>
+          <div className="dl">Reservas por asignar</div>
         </div>
         <div className="kpi c2" onClick={() => navigate('/empresa/agenda')} style={{ cursor: 'pointer' }} title="Ver agenda">
           <div className="lb">Servicios hoy</div>
-          <div className="vl">{data.today.length}</div>
-          <div className="dl">{formatDateShort(DEMO_TODAY)} · fecha demo</div>
+          <div className="vl">{todayBookings.length}</div>
+          <div className="dl">{formatDateShort(today)}</div>
         </div>
         <div className="kpi c3" onClick={() => navigate('/empresa/ingresos')} style={{ cursor: 'pointer' }} title="Ver ingresos">
           <div className="lb">Ingresos del mes</div>
-          <div className="vl">{formatCurrencyRD(data.monthIncome.gross)}</div>
-          <div className="dl up">Neto {formatCurrencyRD(data.monthIncome.net)}</div>
+          <div className="vl">{formatCurrencyRD(metrics.grossIncome)}</div>
+          <div className="dl up">Neto {formatCurrencyRD(metrics.netIncome)}</div>
         </div>
         <div className="kpi c4" onClick={() => navigate('/empresa/resenas')} style={{ cursor: 'pointer' }} title="Ver reseñas">
           <div className="lb">Calificación</div>
-          <div className="vl">{company?.rating ?? '—'} ★</div>
-          <div className="dl">{company?.totalReviews ?? 0} reseñas</div>
+          <div className="vl">{company.totalReviews > 0 ? `${company.rating} ★` : '—'}</div>
+          <div className="dl">{company.totalReviews} reseñas</div>
         </div>
       </div>
 
       <div className="proto-grid2" style={{ marginTop: '16px' }}>
         <div className="proto-card">
           <div className="cardhead">
-            <div className="t">Ingresos · últimos 7 días</div>
+            <div className="t">Servicios completados · mes en curso</div>
             <div className="a" onClick={() => navigate('/empresa/metricas')} role="button" tabIndex={0}>
               Ver métricas
             </div>
           </div>
-          <div className="bars">
-            {data.chart.map((c) => (
-              <div key={c.iso} className={`bar ${c.iso === DEMO_TODAY ? 'hl' : ''}`} title={formatCurrencyRD(c.amount)}>
-                <div className="col" style={{ height: `${Math.max(4, Math.round((c.amount / data.maxChart) * 100))}%` }}></div>
-                <div className="lb">{c.label}</div>
+          {metrics.servicesByCategory.length === 0 ? (
+            <div className="proto-muted" style={{ padding: '16px 0', textAlign: 'center' }}>
+              Aún no hay servicios completados este mes.
+            </div>
+          ) : (
+            metrics.servicesByCategory.map((c) => (
+              <div key={c.id} className="proto-progress">
+                <div className="pl">
+                  <span>{c.name}</span>
+                  <b>{c.completed}</b>
+                </div>
+                <div className="track">
+                  <div
+                    className="fill"
+                    style={{ width: `${(c.completed / maxCategory) * 100}%`, background: 'var(--wine)' }}
+                  ></div>
+                </div>
               </div>
-            ))}
-          </div>
+            ))
+          )}
         </div>
 
         <div className="proto-card">
@@ -143,12 +132,12 @@ export const DashboardView: React.FC = () => {
             </div>
           </div>
           <div style={{ fontSize: '12.5px' }}>
-            {data.today.length === 0 ? (
+            {todayBookings.length === 0 ? (
               <div className="proto-muted" style={{ padding: '16px 0', textAlign: 'center' }}>
                 No hay servicios programados para hoy.
               </div>
             ) : (
-              data.today.map((b, idx) => (
+              todayBookings.map((b, idx) => (
                 <div
                   key={b.id}
                   onClick={() => navigate(`/empresa/reservas/${b.id}`)}
@@ -157,7 +146,7 @@ export const DashboardView: React.FC = () => {
                     display: 'flex',
                     gap: '12px',
                     padding: '11px 8px',
-                    borderBottom: idx < data.today.length - 1 ? '1px solid var(--line)' : 'none',
+                    borderBottom: idx < todayBookings.length - 1 ? '1px solid var(--line)' : 'none',
                     cursor: 'pointer',
                     alignItems: 'center',
                   }}
@@ -165,14 +154,14 @@ export const DashboardView: React.FC = () => {
                   <b style={{ color: idx === 0 ? 'var(--tang)' : 'var(--wine)', width: '64px' }}>{b.time}</b>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600 }} className="truncate">
-                      {b.serviceName} · {b.customerName}
+                      {b.category} · {b.code}
                     </div>
                     <div className="proto-muted truncate">
-                      {b.zone} · {b.assignedStaffName || 'sin asignar'}
+                      {b.sector} · {b.staffName || 'sin asignar'}
                     </div>
                   </div>
-                  <span className={`proto-badge ${b.assignedStaffId ? STATUS_BADGE[b.status] : 'b-warn'}`}>
-                    {b.assignedStaffId ? STATUS_LABELS[b.status] : 'Asignar'}
+                  <span className={`proto-badge ${b.staffId ? STATUS_BADGE[b.status] : 'b-warn'}`}>
+                    {b.staffId ? STATUS_LABELS[b.status] : 'Asignar'}
                   </span>
                 </div>
               ))
@@ -193,19 +182,17 @@ export const DashboardView: React.FC = () => {
             <thead>
               <tr>
                 <th>Reserva</th>
-                <th>Cliente</th>
                 <th>Servicio</th>
                 <th>Fecha</th>
                 <th>Estado</th>
               </tr>
             </thead>
             <tbody>
-              {data.recent.map((b) => (
+              {recent.map((b) => (
                 <tr key={b.id} className="clickable" onClick={() => navigate(`/empresa/reservas/${b.id}`)}>
                   <td>
-                    <b style={{ color: 'var(--red)', fontFamily: 'monospace' }}>{b.id}</b>
+                    <b style={{ color: 'var(--red)', fontFamily: 'monospace' }}>{b.code}</b>
                   </td>
-                  <td>{b.customerName}</td>
                   <td>{b.serviceName}</td>
                   <td>{formatDateShort(b.date)}</td>
                   <td>
@@ -213,36 +200,45 @@ export const DashboardView: React.FC = () => {
                   </td>
                 </tr>
               ))}
+              {recent.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="proto-muted" style={{ textAlign: 'center' }}>
+                    Todavía no tienes reservas.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
 
         <div className="proto-card">
           <div className="cardhead">
-            <div className="t">Estados del servicio</div>
+            <div className="t">Indicadores del mes</div>
           </div>
-          {statusRows.map((row) => {
-            const count = data.statusCounts[row.key];
-            return (
-              <div
-                key={row.key}
-                className="proto-progress"
-                style={{ cursor: 'pointer' }}
-                onClick={() => navigate(`/empresa/reservas?status=${row.key}`)}
-                title={`Filtrar reservas ${STATUS_LABELS[row.key]}`}
-              >
-                <div className="pl">
-                  <span>{STATUS_LABELS[row.key]}</span>
-                  <b>{count}</b>
-                </div>
-                <div className="track">
-                  <div className="fill" style={{ width: `${(count / totalStatus) * 100}%`, background: row.color }}></div>
-                </div>
-              </div>
-            );
-          })}
-          <div className="proto-muted" style={{ marginTop: '10px' }}>
-            CONFIRMADA = pago aprobado por la plataforma.
+          <div className="proto-progress">
+            <div className="pl">
+              <span>Puntualidad</span>
+              <b>{porcentaje(metrics.punctuality.rate)}</b>
+            </div>
+            <div className="proto-muted">
+              {metrics.punctuality.onTime} de {metrics.punctuality.measured} servicios a tiempo
+            </div>
+          </div>
+          <div className="proto-progress">
+            <div className="pl">
+              <span>Hogares que repiten</span>
+              <b>{porcentaje(metrics.repurchase.rate)}</b>
+            </div>
+            <div className="proto-muted">
+              {metrics.repurchase.repeating} de {metrics.repurchase.households} hogares
+            </div>
+          </div>
+          <div className="proto-progress">
+            <div className="pl">
+              <span>Ticket promedio</span>
+              <b>{formatCurrencyRD(metrics.averageTicket)}</b>
+            </div>
+            <div className="proto-muted">{metrics.paidBookings} reservas pagadas</div>
           </div>
         </div>
       </div>

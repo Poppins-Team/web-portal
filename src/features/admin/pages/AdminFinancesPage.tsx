@@ -1,97 +1,101 @@
-import React, { useEffect, useState } from 'react';
-import { adminCompanyRepo, adminFinanceRepo } from '../services';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { adminFinanceRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { useAdminAuthStore } from '../store';
-import {
-  AdminCompany,
-  AdminPayment,
-  PendingRefundItem,
-  ReconciliationSummary,
-} from '../types';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import { hasPermission } from '../permissions';
+import type { AdminPayment, PaymentStatus, Reconciliation } from '../types';
+import { useListaServidor, useParamsUrl } from '../hooks';
+import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { formatCurrencyRD, formatDateTime } from '@/utils/format';
+import { hoyEnSantoDomingo } from '@/utils/dates';
 import { getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
 
-type FinanceTab = 'pagos' | 'liquidaciones' | 'conciliacion' | 'pendientes' | 'comisiones';
+type FinanceTab = 'pagos' | 'conciliacion' | 'pendientes';
+
+const ESTADO_PAGO: { valor: '' | PaymentStatus; etiqueta: string }[] = [
+  { valor: '', etiqueta: 'Todos' },
+  { valor: 'aprobado', etiqueta: 'Aprobados' },
+  { valor: 'pendiente', etiqueta: 'Pendientes' },
+  { valor: 'rechazado', etiqueta: 'Rechazados' },
+  { valor: 'reembolsado', etiqueta: 'Reembolsados' },
+];
+
+const BADGE_PAGO: Record<PaymentStatus, string> = {
+  aprobado: 'b-ok',
+  pendiente: 'b-warn',
+  rechazado: 'b-wine',
+  reembolsado: 'b-tang',
+};
+
+const TIPO_DIFERENCIA: Record<Reconciliation['differences'][number]['kind'], string> = {
+  desconocido_en_pasarela: 'No existe en la pasarela',
+  estado_distinto: 'Estado distinto',
+  monto_distinto: 'Monto distinto',
+};
 
 /**
- * Vista de Pagos y Finanzas (/admin/pagos) — Exclusiva para niveles `finanzas` y `superadmin`.
- * Gestiona reembolsos, liquidaciones, conciliación diaria, reembolsos pendientes y comisión por empresa.
+ * Pagos y finanzas (/admin/pagos): niveles `finanzas` y `superadmin`. Pagos con filtros y
+ * paginación del servidor, reembolsos (monto y motivo obligatorios), liquidación de los pagos
+ * seleccionados, conciliación diaria y cola de reembolsos pendientes. La comisión por empresa se
+ * edita en Empresas.
  */
 export const AdminFinancesPage: React.FC = () => {
+  const navigate = useNavigate();
   const { user } = useAdminAuthStore();
-  const [tab, setTab] = useState<FinanceTab>('pagos');
-  const [loading, setLoading] = useState(true);
-  const [payments, setPayments] = useState<AdminPayment[]>([]);
-  const [pendingRefunds, setPendingRefunds] = useState<PendingRefundItem[]>([]);
-  const [companies, setCompanies] = useState<AdminCompany[]>([]);
-  const [reconciliationDate, setReconciliationDate] = useState(
-    new Date().toISOString().slice(0, 10)
-  );
-  const [reconciliation, setReconciliation] = useState<ReconciliationSummary | null>(null);
+  const url = useParamsUrl();
+  const tab = (url.get('vista') || 'pagos') as FinanceTab;
+  const estado = url.get('estado') as '' | PaymentStatus;
+  const desde = url.get('desde');
+  const hasta = url.get('hasta');
+  const canManage = user ? hasPermission(user.role, 'finances:manage') : false;
 
-  // Refund modal
+  const pagos = useListaServidor(
+    () =>
+      adminFinanceRepo.listPayments({
+        estado: estado || undefined,
+        desde: desde || undefined,
+        hasta: hasta || undefined,
+        pagina: url.pagina,
+        limite: TAMANO_PAGINA_ADMIN,
+      }),
+    `pagos|${estado}|${desde}|${hasta}|${url.pagina}`
+  );
+
+  const pendientes = useListaServidor(
+    () => adminFinanceRepo.listPendingRefunds({ pagina: url.pagina, limite: TAMANO_PAGINA_ADMIN }),
+    `pend|${url.pagina}`
+  );
+
+  const [fechaConciliacion, setFechaConciliacion] = useState(hoyEnSantoDomingo());
+  const [conciliacion, setConciliacion] = useState<Reconciliation | null>(null);
+  const [conciliacionError, setConciliacionError] = useState<unknown>(null);
+
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [refundTarget, setRefundTarget] = useState<AdminPayment | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Settlement form
-  const [settlementCompanyId, setSettlementCompanyId] = useState('');
-  const [settlementRef, setSettlementRef] = useState('');
-
-  // Per-company commission edits
-  const [commissionDrafts, setCommissionDrafts] = useState<Record<string, string>>({});
-
-  const loadAll = async () => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const [payList, pendingList, compList, rec] = await Promise.all([
-        adminFinanceRepo.listPayments(user),
-        adminFinanceRepo.listPendingRefunds(user),
-        adminCompanyRepo.list(),
-        adminFinanceRepo.getReconciliation(user, reconciliationDate),
-      ]);
-      setPayments(payList);
-      setPendingRefunds(pendingList);
-      setCompanies(compList);
-      setReconciliation(rec);
-      if (!settlementCompanyId && compList.length > 0) {
-        setSettlementCompanyId(compList[0].id);
-      }
-      const drafts: Record<string, string> = {};
-      compList.forEach((c) => {
-        drafts[c.id] = String(c.commissionRate ?? 15);
-      });
-      setCommissionDrafts(drafts);
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudieron cargar los datos financieros.'), 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+  const cambiarVista = (vista: FinanceTab) => url.set({ vista: vista === 'pagos' ? undefined : vista });
 
   const handleConfirmRefund = async () => {
-    if (!user || !refundTarget) return;
+    if (!refundTarget) return;
+    const monto = Number(refundAmount);
+    if (!refundAmount.trim() || !Number.isFinite(monto) || monto <= 0) {
+      showToast('Indica el monto a reembolsar en RD$.', 'warning');
+      return;
+    }
     setSubmitting(true);
     try {
-      const parsedAmount = refundAmount.trim() ? Number(refundAmount) : undefined;
-      await adminFinanceRepo.refundPayment(user, refundTarget.id, {
-        montoRD: parsedAmount,
-        motivo: refundReason,
-      });
+      await adminFinanceRepo.refundPayment(refundTarget.id, { montoRD: monto, motivo: refundReason });
       showToast('Reembolso procesado correctamente.', 'success');
       setRefundTarget(null);
       setRefundAmount('');
       setRefundReason('');
-      await loadAll();
+      await pagos.recargar();
     } catch (err) {
       showToast(getErrorMessage(err, 'No se pudo procesar el reembolso.'), 'error');
     } finally {
@@ -99,18 +103,13 @@ export const AdminFinancesPage: React.FC = () => {
     }
   };
 
-  const handleCreateSettlement = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user || !settlementCompanyId) return;
+  const handleSettle = async () => {
     setSubmitting(true);
     try {
-      await adminFinanceRepo.createSettlement(user, {
-        idEmpresa: settlementCompanyId,
-        referencia: settlementRef.trim() || undefined,
-      });
-      setSettlementRef('');
-      showToast('Liquidación registrada correctamente.', 'success');
-      await loadAll();
+      const liquidados = await adminFinanceRepo.settle([...selected]);
+      showToast(`${liquidados} pago(s) liquidado(s).`, 'success');
+      setSelected(new Set());
+      await pagos.recargar();
     } catch (err) {
       showToast(getErrorMessage(err, 'No se pudo registrar la liquidación.'), 'error');
     } finally {
@@ -119,282 +118,258 @@ export const AdminFinancesPage: React.FC = () => {
   };
 
   const handleFetchReconciliation = async () => {
-    if (!user) return;
     try {
-      const rec = await adminFinanceRepo.getReconciliation(user, reconciliationDate);
-      setReconciliation(rec);
+      setConciliacionError(null);
+      setConciliacion(await adminFinanceRepo.getReconciliation(fechaConciliacion));
     } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo consultar la conciliación.'), 'error');
+      setConciliacion(null);
+      setConciliacionError(err);
     }
   };
 
-  const handleSaveCommission = async (companyId: string) => {
-    if (!user) return;
-    const rate = Number(commissionDrafts[companyId]);
-    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
-      showToast('Ingresa un porcentaje de comisión válido (0–100).', 'warning');
-      return;
-    }
-    try {
-      await adminCompanyRepo.updateCommission(user, companyId, rate);
-      showToast(`Comisión actualizada a ${rate}%.`, 'success');
-      await loadAll();
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo actualizar la comisión.'), 'error');
-    }
-  };
-
-  if (loading) return <LoadingSkeleton rows={5} />;
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const siguiente = new Set(prev);
+      if (siguiente.has(id)) siguiente.delete(id);
+      else siguiente.add(id);
+      return siguiente;
+    });
 
   return (
     <div className="proto-pane">
       <div className="filterbar">
-        {(
-          [
-            ['pagos', `Pagos y reembolsos (${payments.length})`],
-            ['liquidaciones', 'Liquidaciones'],
-            ['conciliacion', 'Conciliación diaria'],
-            ['pendientes', `Reembolsos pendientes (${pendingRefunds.length})`],
-            ['comisiones', 'Comisión por empresa'],
-          ] as [FinanceTab, string][]
-        ).map(([key, label]) => (
-          <div
-            key={key}
-            className={`fchip ${tab === key ? 'on' : ''}`}
-            onClick={() => setTab(key)}
-            role="button"
-            tabIndex={0}
-          >
-            {label}
-          </div>
-        ))}
+        <Chips
+          opciones={[
+            { valor: 'pagos' as FinanceTab, etiqueta: 'Pagos y liquidaciones' },
+            { valor: 'conciliacion' as FinanceTab, etiqueta: 'Conciliación diaria' },
+            { valor: 'pendientes' as FinanceTab, etiqueta: 'Reembolsos pendientes' },
+          ]}
+          valor={tab}
+          onCambiar={cambiarVista}
+        />
+        <button className="tbtn" style={{ marginLeft: 'auto' }} onClick={() => navigate('/admin/empresas')}>
+          Comisión por empresa → Empresas
+        </button>
       </div>
 
       {tab === 'pagos' && (
-        <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-          <table className="proto-table">
-            <thead>
-              <tr>
-                <th>Pago</th>
-                <th>Reserva</th>
-                <th>Empresa</th>
-                <th>Subtotal</th>
-                <th>ITBIS</th>
-                <th>Total</th>
-                <th>Comisión</th>
-                <th>Neto</th>
-                <th>Reembolsado</th>
-                <th>Estado</th>
-                <th>Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {payments.map((p) => (
-                <tr key={p.id}>
-                  <td style={{ fontFamily: 'monospace', fontWeight: 700 }}>{p.id}</td>
-                  <td style={{ fontFamily: 'monospace', color: 'var(--red)' }}>{p.bookingId}</td>
-                  <td>{p.companyName}</td>
-                  <td>{formatCurrencyRD(p.subtotalRD)}</td>
-                  <td>{formatCurrencyRD(p.itbisRD)}</td>
-                  <td><b>{formatCurrencyRD(p.totalRD)}</b></td>
-                  <td>-{formatCurrencyRD(p.commissionRD)}</td>
-                  <td style={{ color: 'var(--ok)', fontWeight: 700 }}>{formatCurrencyRD(p.netRD)}</td>
-                  <td>{formatCurrencyRD(p.refundedRD)}</td>
-                  <td><span className="proto-badge b-ok">{p.status}</span></td>
-                  <td>
-                    <button
-                      className="tbtn dg"
-                      disabled={p.refundedRD >= p.totalRD}
-                      onClick={() => {
-                        setRefundTarget(p);
-                        setRefundAmount('');
-                        setRefundReason('');
-                      }}
-                    >
-                      Reembolsar
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {tab === 'liquidaciones' && (
-        <div className="proto-card" style={{ maxWidth: 560 }}>
-          <div className="cardhead">
-            <div className="t">Registrar liquidación a empresa</div>
+        <>
+          <div className="filterbar" style={{ alignItems: 'center' }}>
+            <Chips opciones={ESTADO_PAGO} valor={estado} onCambiar={(v) => url.set({ estado: v || undefined, vista: undefined })} />
+            <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+              Desde
+              <input type="date" value={desde} onChange={(e) => url.set({ desde: e.target.value || undefined })} style={{ ...estiloCampo, width: 150 }} />
+            </label>
+            <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              Hasta
+              <input type="date" value={hasta} onChange={(e) => url.set({ hasta: e.target.value || undefined })} style={{ ...estiloCampo, width: 150 }} />
+            </label>
+            {canManage && (
+              <button className="tbtn pri" disabled={submitting || selected.size === 0} onClick={handleSettle}>
+                Liquidar seleccionados ({selected.size})
+              </button>
+            )}
           </div>
-          <form onSubmit={handleCreateSettlement} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                Empresa
-              </label>
-              <select
-                className="fselect"
-                style={{ width: '100%' }}
-                value={settlementCompanyId}
-                onChange={(e) => setSettlementCompanyId(e.target.value)}
-              >
-                {companies.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.status})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
-                Referencia bancaria / transferencia (opcional)
-              </label>
-              <input
-                type="text"
-                value={settlementRef}
-                onChange={(e) => setSettlementRef(e.target.value)}
-                placeholder="Ej. TRF-2026-1124"
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: 10,
-                  border: '1px solid var(--line)',
-                  fontSize: 12.5,
-                }}
-              />
-            </div>
-            <button type="submit" className="tbtn pri" disabled={submitting}>
-              {submitting ? 'Procesando…' : 'Registrar liquidación'}
-            </button>
-          </form>
-        </div>
+
+          <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
+            <EstadoLista
+              data={pagos.data}
+              loading={pagos.loading}
+              error={pagos.error}
+              onRetry={pagos.recargar}
+              fallback="No se pudieron cargar los pagos."
+              vacio="No hay pagos con estos filtros."
+              onPagina={url.setPagina}
+            >
+              {(items) => (
+                <table className="proto-table">
+                  <thead>
+                    <tr>
+                      {canManage && <th aria-label="Seleccionar" />}
+                      <th>Reserva</th>
+                      <th>Empresa</th>
+                      <th>Cobrado</th>
+                      <th>Comisión</th>
+                      <th>Neto</th>
+                      <th>Reembolsado</th>
+                      <th>Estado</th>
+                      <th>Liquidación</th>
+                      {canManage && <th>Acción</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((p) => (
+                      <tr key={p.id}>
+                        {canManage && (
+                          <td>
+                            {p.status === 'aprobado' && p.settlement === 'por_liquidar' && (
+                              <input
+                                type="checkbox"
+                                checked={selected.has(p.id)}
+                                onChange={() => toggle(p.id)}
+                                aria-label={`Seleccionar pago de ${p.bookingCode}`}
+                              />
+                            )}
+                          </td>
+                        )}
+                        <td style={{ fontFamily: 'monospace', color: 'var(--red)', fontWeight: 700 }}>{p.bookingCode}</td>
+                        <td>{p.companyName}</td>
+                        <td>
+                          <b>{formatCurrencyRD(p.chargedRD)}</b>
+                        </td>
+                        <td>{formatCurrencyRD(p.commissionRD)}</td>
+                        <td style={{ color: 'var(--ok)', fontWeight: 700 }}>{formatCurrencyRD(p.netRD)}</td>
+                        <td>{formatCurrencyRD(p.refundedRD)}</td>
+                        <td>
+                          <span className={`proto-badge ${BADGE_PAGO[p.status]}`}>{p.status}</span>
+                        </td>
+                        <td>{p.settlement === 'liquidada' ? 'Liquidada' : 'Por liquidar'}</td>
+                        {canManage && (
+                          <td>
+                            {p.status === 'aprobado' && (
+                              <button
+                                className="tbtn dg"
+                                onClick={() => {
+                                  setRefundTarget(p);
+                                  setRefundAmount('');
+                                  setRefundReason('');
+                                }}
+                              >
+                                Reembolsar
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </EstadoLista>
+          </div>
+        </>
       )}
 
       {tab === 'conciliacion' && (
         <div className="proto-card">
           <div className="cardhead">
-            <div className="t">Conciliación diaria</div>
+            <div className="t">Conciliación diaria con la pasarela</div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input
                 type="date"
                 className="fselect"
-                value={reconciliationDate}
-                onChange={(e) => setReconciliationDate(e.target.value)}
+                value={fechaConciliacion}
+                onChange={(e) => setFechaConciliacion(e.target.value)}
+                aria-label="Fecha a conciliar"
               />
               <button className="tbtn pri" onClick={handleFetchReconciliation}>
                 Consultar
               </button>
             </div>
           </div>
-          {reconciliation && (
-            <div className="kpis" style={{ marginTop: 12 }}>
-              <div className="kpi c1">
-                <div className="lb">Pagos conciliados</div>
-                <div className="vl">{reconciliation.totalPagos}</div>
-                <div className="dl">Fecha: {reconciliation.fecha}</div>
+          {conciliacionError ? (
+            <ErrorState message={mensajeError(conciliacionError, 'No se pudo consultar la conciliación.')} onRetry={handleFetchReconciliation} />
+          ) : !conciliacion ? (
+            <p className="proto-muted" style={{ padding: 16 }}>
+              Elige una fecha y pulsa Consultar para comparar los pagos con la pasarela.
+            </p>
+          ) : (
+            <>
+              <div className="kpis" style={{ marginTop: 12 }}>
+                <div className="kpi c1">
+                  <div className="lb">Pagos revisados</div>
+                  <div className="vl">{conciliacion.reviewed}</div>
+                  <div className="dl">Fecha: {conciliacion.date}</div>
+                </div>
+                <div className="kpi c2">
+                  <div className="lb">Coincidencias</div>
+                  <div className="vl">{conciliacion.matches}</div>
+                  <div className="dl">con la pasarela</div>
+                </div>
+                <div className="kpi c4">
+                  <div className="lb">Diferencias</div>
+                  <div className="vl">{conciliacion.differences.length}</div>
+                  <div className="dl">{conciliacion.differences.length === 0 ? 'Cuadre exacto' : 'Revisar'}</div>
+                </div>
               </div>
-              <div className="kpi c2">
-                <div className="lb">Monto cobrado</div>
-                <div className="vl">{formatCurrencyRD(reconciliation.montoCobradoRD)}</div>
-                <div className="dl">Reembolsado: {formatCurrencyRD(reconciliation.reembolsadoRD)}</div>
-              </div>
-              <div className="kpi c3">
-                <div className="lb">Comisión plataforma</div>
-                <div className="vl">{formatCurrencyRD(reconciliation.comisionRD)}</div>
-                <div className="dl">Neto empresas: {formatCurrencyRD(reconciliation.netoRD)}</div>
-              </div>
-              <div className="kpi c4">
-                <div className="lb">Discrepancias</div>
-                <div className="vl">{reconciliation.discrepancias}</div>
-                <div className="dl">{reconciliation.discrepancias === 0 ? 'Cuadre exacto' : 'Revisar'}</div>
-              </div>
-            </div>
+              {conciliacion.truncated && (
+                <p className="proto-muted" style={{ padding: '8px 4px' }}>
+                  El resultado quedó truncado: hay más pagos en esa fecha de los que la consulta devuelve.
+                </p>
+              )}
+              {conciliacion.differences.length > 0 && (
+                <table className="proto-table" style={{ marginTop: 12 }}>
+                  <thead>
+                    <tr>
+                      <th>Reserva</th>
+                      <th>Referencia</th>
+                      <th>Diferencia</th>
+                      <th>En Poppins</th>
+                      <th>En la pasarela</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {conciliacion.differences.map((d) => (
+                      <tr key={d.paymentId}>
+                        <td style={{ fontFamily: 'monospace', color: 'var(--red)' }}>{d.bookingCode}</td>
+                        <td>{d.reference ?? '—'}</td>
+                        <td>{TIPO_DIFERENCIA[d.kind]}</td>
+                        <td>
+                          {d.localStatus} · {formatCurrencyRD(d.localAmountRD)}
+                        </td>
+                        <td>
+                          {d.gatewayResult ? `${d.gatewayResult} · ${formatCurrencyRD(d.gatewayAmountRD)}` : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
           )}
         </div>
       )}
 
       {tab === 'pendientes' && (
         <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-          <table className="proto-table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Pago</th>
-                <th>Reserva</th>
-                <th>Monto</th>
-                <th>Motivo</th>
-                <th>Intentos</th>
-                <th>Fecha</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pendingRefunds.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="proto-muted" style={{ textAlign: 'center', padding: 24 }}>
-                    No hay reembolsos pendientes en cola.
-                  </td>
-                </tr>
-              ) : (
-                pendingRefunds.map((r) => (
-                  <tr key={r.id}>
-                    <td style={{ fontFamily: 'monospace' }}>{r.id}</td>
-                    <td style={{ fontFamily: 'monospace' }}>{r.paymentId}</td>
-                    <td style={{ fontFamily: 'monospace', color: 'var(--red)' }}>{r.bookingId}</td>
-                    <td><b>{formatCurrencyRD(r.amountRD)}</b></td>
-                    <td>{r.reason}</td>
-                    <td>{r.attempts}</td>
-                    <td>{r.createdAt ? formatDateTime(r.createdAt) : '—'}</td>
+          <EstadoLista
+            data={pendientes.data}
+            loading={pendientes.loading}
+            error={pendientes.error}
+            onRetry={pendientes.recargar}
+            fallback="No se pudieron cargar los reembolsos pendientes."
+            vacio="No hay reembolsos pendientes en cola."
+            onPagina={url.setPagina}
+          >
+            {(items) => (
+              <table className="proto-table">
+                <thead>
+                  <tr>
+                    <th>Reserva</th>
+                    <th>Monto</th>
+                    <th>Estado</th>
+                    <th>Intentos</th>
+                    <th>Último error</th>
+                    <th>Creado</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {tab === 'comisiones' && (
-        <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-          <table className="proto-table">
-            <thead>
-              <tr>
-                <th>Empresa</th>
-                <th>Estado</th>
-                <th>Comisión actual (%)</th>
-                <th>Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {companies.map((c) => (
-                <tr key={c.id}>
-                  <td><b>{c.name}</b></td>
-                  <td><span className="proto-badge b-ok">{c.status}</span></td>
-                  <td>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={0.5}
-                      value={commissionDrafts[c.id] ?? String(c.commissionRate ?? 15)}
-                      onChange={(e) =>
-                        setCommissionDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))
-                      }
-                      style={{
-                        width: 90,
-                        padding: '6px 8px',
-                        borderRadius: 8,
-                        border: '1px solid var(--line)',
-                        fontSize: 12.5,
-                      }}
-                    />
-                  </td>
-                  <td>
-                    <button className="tbtn pri" onClick={() => handleSaveCommission(c.id)}>
-                      Guardar comisión
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                </thead>
+                <tbody>
+                  {items.map((r) => (
+                    <tr key={r.id}>
+                      <td style={{ fontFamily: 'monospace', color: 'var(--red)' }}>{r.bookingCode}</td>
+                      <td>
+                        <b>{formatCurrencyRD(r.amountRD)}</b>
+                      </td>
+                      <td>{r.status}</td>
+                      <td>{r.attempts}</td>
+                      <td>{r.lastError ?? '—'}</td>
+                      <td>{formatDateTime(r.createdAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </EstadoLista>
         </div>
       )}
 
@@ -402,8 +377,8 @@ export const AdminFinancesPage: React.FC = () => {
         isOpen={Boolean(refundTarget)}
         onCancel={() => setRefundTarget(null)}
         onConfirm={handleConfirmRefund}
-        title={`Reembolsar pago ${refundTarget?.id ?? ''}`}
-        description={`Total cobrado: ${formatCurrencyRD(refundTarget?.totalRD ?? 0)}. Deja el monto vacío para reembolso total (100%).`}
+        title={`Reembolsar el pago de ${refundTarget?.bookingCode ?? ''}`}
+        description={`Cobrado: ${formatCurrencyRD(refundTarget?.chargedRD ?? null)} · Ya reembolsado: ${formatCurrencyRD(refundTarget?.refundedRD ?? null)}. Indica el monto a devolver y el motivo.`}
         confirmLabel="Confirmar reembolso"
         variant="danger"
         isLoading={submitting}
@@ -415,15 +390,15 @@ export const AdminFinancesPage: React.FC = () => {
             step={1}
             value={refundAmount}
             onChange={(e) => setRefundAmount(e.target.value)}
-            placeholder="Monto parcial en RD$ (vacío = total)"
-            style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 12.5 }}
+            placeholder="Monto a reembolsar en RD$ (obligatorio)"
+            style={estiloCampo}
           />
           <input
             type="text"
             value={refundReason}
             onChange={(e) => setRefundReason(e.target.value)}
             placeholder="Motivo del reembolso (obligatorio)"
-            style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 12.5 }}
+            style={estiloCampo}
           />
         </div>
       </ConfirmDialog>

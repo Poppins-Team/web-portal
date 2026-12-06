@@ -1,7 +1,11 @@
 /**
- * Modelos de dominio del Backoffice Administrativo de Poppins (A01–A12 + Finanzas).
- * Alineados con docs/openapi.yaml (v1).
+ * Modelos de interfaz del backoffice administrativo de Poppins. Se construyen en `services.ts` a
+ * partir de los tipos generados del contrato; los montos llegan en centavos y aquí se guardan en RD$
+ * solo para mostrarlos (sin sumas ni cálculos en el navegador).
  */
+import type { Page } from '@/types';
+
+export type { Page };
 
 export type AdminRole = 'superadmin' | 'operaciones' | 'soporte' | 'finanzas';
 
@@ -33,218 +37,295 @@ export interface AdminUser {
   title: string;
 }
 
+/* ---------------------------------- Cuentas ---------------------------------- */
 export type AccountRole = 'hogar' | 'responsable' | 'personal' | 'administrador';
 export type AccountStatus = 'activa' | 'suspendida' | 'invitada';
 
-export interface UserAccountEvent {
-  id: string;
-  timestamp: string;
-  actor: string;
-  action: string;
-  reason: string;
-}
-
 export interface UserAccount {
   id: string;
-  name: string;
-  nombres?: string;
-  apellidos?: string;
-  email: string;
-  phone?: string;
   role: AccountRole;
-  adminLevel?: AdminRole | null;
-  companyName?: string | null;
-  zone: string;
+  name: string;
+  email: string;
   status: AccountStatus | null;
+  adminLevel: AdminRole | null;
+  companyId: string | null;
+  companyName: string | null;
   createdAt: string;
-  events: UserAccountEvent[];
 }
 
+export interface UserAccountDetail extends UserAccount {
+  phone: string | null;
+  totalBookings: number;
+  tickets: { id: string; code: string; type: string; priority: string; status: string; bookingId: string | null; createdAt: string }[];
+  incidents: { id: string; bookingId: string; type: string; status: string; createdAt: string }[];
+}
+
+/* ---------------------------------- Empresas ---------------------------------- */
 export type CertificationStatus = 'pendiente' | 'certificada' | 'suspendida';
 
 export interface AdminCompany {
   id: string;
+  legalName: string;
   name: string;
-  legalName?: string;
   rnc: string;
-  zone: string;
-  email: string;
-  staffCount: number;
-  completedJobs: number;
-  rating: number;
-  commissionRate?: number;
   status: CertificationStatus;
-  submittedAt: string;
-  lastReason?: string;
+  certifiedAt: string | null;
+  createdAt: string;
+  pendingVerification: boolean;
+  rating: number;
+  totalReviews: number;
 }
 
 export type VerificationStatus = 'pendiente' | 'aprobada' | 'rechazada';
 
-export interface VerificationDecision {
+export interface CompanyVerification {
   id: string;
-  timestamp: string;
-  actor: string;
   status: VerificationStatus;
-  observation: string;
+  observations: string | null;
+  submittedAt: string;
+  decidedAt: string | null;
+  documents: { id: string; type: string }[];
 }
 
-export interface IdentityVerification {
+export interface AdminCompanyDetail extends AdminCompany {
+  email: string;
+  phone: string;
+  address: string;
+  description: string | null;
+  /** Tasa propia (%); `null` = la comisión general de la configuración. */
+  commissionRate: number | null;
+  zones: { id: string; zone: string; province: string }[];
+  responsibles: { id: string; name: string; email: string; status: string }[];
+  staffCount: number;
+  verifications: CompanyVerification[];
+}
+
+/* ------------------------------- Verificaciones ------------------------------- */
+export interface VerificationRow {
+  kind: 'empresa' | 'personal';
   id: string;
-  staffName: string;
+  subjectId: string;
+  name: string;
   companyId: string;
   companyName: string;
-  zone: string;
-  documentType: string;
-  documentId?: string;
   status: VerificationStatus;
   submittedAt: string;
-  decisions: VerificationDecision[];
+  decidedAt: string | null;
 }
 
+export interface StaffVerificationDetail {
+  id: string;
+  status: VerificationStatus;
+  observations: string | null;
+  submittedAt: string;
+  decidedAt: string | null;
+  current: boolean;
+  staff: { id: string; name: string; email: string; verificationStatus: string; accountStatus: string };
+  company: { id: string; name: string; status: CertificationStatus };
+  documents: { id: string; type: string }[];
+  history: { id: string; status: VerificationStatus; observations: string | null; submittedAt: string; decidedAt: string | null }[];
+}
+
+/* ---------------------------------- Reservas ---------------------------------- */
+export type AdminBookingStatus = 'agendada' | 'confirmada' | 'en_camino' | 'en_ejecucion' | 'completada' | 'cancelada';
+
+export interface AdminBookingRow {
+  id: string;
+  code: string;
+  status: AdminBookingStatus;
+  dateTime: string;
+  createdAt: string;
+  companyId: string;
+  companyName: string;
+  category: string;
+  sector: string;
+  totalRD: number;
+}
+
+export interface AdminBookingDetail extends AdminBookingRow {
+  householdId: string;
+  address: { alias: string | null; street: string | null; sector: string; city: string | null };
+  rooms: number | null;
+  notes: string | null;
+  cancelReason: string | null;
+  breakdown: {
+    categoryRD: number;
+    addons: { name: string; priceRD: number }[];
+    subtotalRD: number;
+    itbisRD: number;
+    totalRD: number;
+  };
+  payment: {
+    status: string;
+    method: string;
+    chargedRD: number;
+    commissionRD: number;
+    netRD: number;
+    refundedRD: number;
+    settlement: 'por_liquidar' | 'liquidada';
+    reference: string | null;
+    date: string | null;
+  } | null;
+  staff: { id: string; name: string; assignedAt: string | null; receptionConfirmedAt: string | null } | null;
+  arrivedAt: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  milestones: { event: string; etaMinutes: number | null; date: string }[];
+  incidents: { id: string; type: string; status: string; createdAt: string }[];
+  tickets: { id: string; code: string; type: string; priority: string; status: string; createdAt: string }[];
+}
+
+/* ---------------------------------- Catálogo ---------------------------------- */
 export interface CatalogCategory {
   id: string;
-  codigo: string;
-  nombre: string;
-  descripcion: string;
-  activa: boolean;
+  name: string;
+  description: string | null;
+  referencePriceRD: number | null;
+  referenceMinutes: number | null;
+  createdAt: string;
 }
 
 export interface CatalogAddon {
   id: string;
-  nombre: string;
-  descripcion: string;
-  precioSugeridoRD: number;
-  activo: boolean;
-}
-
-export interface AdminServiceOffer {
-  id: string;
-  companyId: string;
-  companyName: string;
-  category: 'express' | 'profunda' | 'mudanza';
   name: string;
-  durationHours: number;
-  price: number;
-  active: boolean;
 }
 
+/* ---------------------------------- Soporte ---------------------------------- */
 export type TicketStatus = 'abierto' | 'en_proceso' | 'respondido' | 'resuelto';
 export type TicketPriority = 'alta' | 'media' | 'baja';
+export type TicketKind = 'problema_servicio' | 'cobro_incorrecto' | 'cancelacion' | 'calidad' | 'otro';
+
+export interface SupportTicketRow {
+  id: string;
+  code: string;
+  type: TicketKind;
+  priority: TicketPriority;
+  status: TicketStatus;
+  bookingId: string | null;
+  slaDueAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  openedBy: 'hogar' | 'empresa';
+  assignedAdminId: string | null;
+}
 
 export interface TicketMessage {
   id: string;
-  senderRole: string;
-  senderName: string;
+  author: 'hogar' | 'empresa' | 'soporte';
   body: string;
   timestamp: string;
 }
 
-export interface SupportTicket {
-  id: string;
-  subject: string;
-  category: string;
-  customerName: string;
-  companyName: string;
-  bookingId: string;
-  status: TicketStatus;
-  priority: TicketPriority;
-  assignee: string;
-  createdAt: string;
-  resolutionNote?: string;
+export interface SupportTicketDetail extends SupportTicketRow {
+  resolution: string | null;
+  resolvedAt: string | null;
   messages: TicketMessage[];
 }
 
+/* ---------------------------------- Reseñas ---------------------------------- */
 export type ReviewModerationStatus = 'visible' | 'reportada' | 'oculta';
 
 export interface AdminReview {
   id: string;
+  bookingId: string;
   companyId: string;
   companyName: string;
-  bookingId: string;
-  author: string;
   rating: number;
-  comment: string;
-  date: string;
+  comment: string | null;
+  tags: string[];
   status: ReviewModerationStatus;
-  reportReason?: string;
-  moderationReason?: string;
+  createdAt: string;
 }
+
+/* ---------------------------------- Finanzas ---------------------------------- */
+export type PaymentStatus = 'pendiente' | 'aprobado' | 'rechazado' | 'reembolsado';
+export type SettlementStatus = 'por_liquidar' | 'liquidada';
 
 export interface AdminPayment {
   id: string;
   bookingId: string;
+  bookingCode: string;
   companyId: string;
   companyName: string;
-  customerName: string;
-  subtotalRD: number;
-  itbisRD: number;
-  totalRD: number;
+  status: PaymentStatus;
+  settlement: SettlementStatus;
+  method: string;
+  chargedRD: number;
   commissionRD: number;
   netRD: number;
   refundedRD: number;
-  status: string;
+  transactionAt: string | null;
   createdAt: string;
+}
+
+export interface AdminPaymentDetail extends AdminPayment {
+  reference: string | null;
+  bookingStatus: string;
+  settledAt: string | null;
+  attempts: { reference: string | null; result: string; reason: string | null; date: string }[];
 }
 
 export interface PendingRefundItem {
   id: string;
-  paymentId: string;
   bookingId: string;
+  bookingCode: string;
+  paymentId: string | null;
   amountRD: number;
-  reason: string;
+  status: string;
   attempts: number;
+  lastError: string | null;
   createdAt: string;
 }
 
-export interface ReconciliationSummary {
-  fecha: string;
-  totalPagos: number;
-  montoCobradoRD: number;
-  reembolsadoRD: number;
-  comisionRD: number;
-  netoRD: number;
-  discrepancias: number;
+export interface Reconciliation {
+  date: string;
+  reviewed: number;
+  matches: number;
+  truncated: boolean;
+  differences: {
+    paymentId: string;
+    bookingCode: string;
+    reference: string | null;
+    kind: 'desconocido_en_pasarela' | 'estado_distinto' | 'monto_distinto';
+    localStatus: string;
+    localAmountRD: number;
+    gatewayResult: string | null;
+    gatewayAmountRD: number | null;
+  }[];
 }
 
+/* ---------------------------------- Config / bitácora / reportes ---------------------------------- */
 export interface AdminConfigParams {
   comisionPorDefecto: number;
   itbis: number;
   penalidadConfirmada: number;
   penalidadEnCamino: number;
   toleranciaPuntualidadMinutos: number;
-  slaHoras: {
-    alta: number | null;
-    media: number | null;
-    baja: number | null;
-  };
+  slaHoras: { alta: number | null; media: number | null; baja: number | null };
+  updatedAt: string | null;
 }
 
 export interface AuditEvent {
   id: string;
-  timestamp: string;
-  actorName: string;
-  actorRole: AdminRole;
+  adminId: string;
+  adminName: string;
   action: string;
-  entityType: string;
-  entityId: string;
-  entityLabel: string;
-  before?: string;
-  after?: string;
-  reason: string;
+  entity: string;
+  entityId: string | null;
+  date: string;
+  before: string | null;
+  after: string | null;
 }
 
-export interface AdminStoreSnapshot {
-  version: number;
-  users: UserAccount[];
-  companies: AdminCompany[];
-  verifications: IdentityVerification[];
-  categories: CatalogCategory[];
-  addons: CatalogAddon[];
-  catalog: AdminServiceOffer[];
-  tickets: SupportTicket[];
-  reviews: AdminReview[];
-  payments: AdminPayment[];
-  pendingRefunds: PendingRefundItem[];
-  config: AdminConfigParams;
-  audit: AuditEvent[];
+export type ReportType = 'ingresos' | 'reservas' | 'calificaciones' | 'empresas';
+
+export interface AdminReport {
+  type: ReportType;
+  from: string;
+  to: string;
+  byCategory: { key: string; payments: number; grossRD: number; refundedRD: number; commissionRD: number; netRD: number }[];
+  byMethod: { key: string; payments: number; grossRD: number; refundedRD: number; commissionRD: number; netRD: number }[];
+  totals: { payments: number; grossRD: number; refundedRD: number; commissionRD: number; netRD: number } | null;
+  rows: { key: string; count: number }[];
+  trend: { month: string; reviews: number; average: number }[];
 }

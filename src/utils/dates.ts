@@ -1,11 +1,53 @@
 /**
- * Utilidades de fecha para el escenario demo (Etapa 02).
- * Las fechas "YYYY-MM-DD" se interpretan en hora local para evitar
- * desfases de un día por la zona horaria de República Dominicana.
+ * Utilidades de fecha del portal (ORDEN-ALAN-WEB-3, D-3).
+ * Las fechas "YYYY-MM-DD" se interpretan en hora local para evitar desfases de un día; los
+ * instantes de la API (ISO 8601) se llevan a la zona horaria `America/Santo_Domingo` (UTC-4,
+ * sin horario de verano) con `fechaSD`, `horaSD` y `isoSD`.
  */
 
-/** Fecha de referencia reproducible del escenario de demostración. */
-export const DEMO_TODAY = '2026-11-16';
+export const ZONA_HORARIA = 'America/Santo_Domingo';
+const DESPLAZAMIENTO_SD = '-04:00';
+
+function partesSD(instante: Date): Record<string, string> {
+  const partes = new Intl.DateTimeFormat('en-CA', {
+    timeZone: ZONA_HORARIA,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(instante);
+  return Object.fromEntries(partes.map((p) => [p.type, p.value]));
+}
+
+/** Fecha de hoy (YYYY-MM-DD) en `America/Santo_Domingo`. Usa el reloj del sistema. */
+export function hoyEnSantoDomingo(): string {
+  return fechaSD(new Date());
+}
+
+/** Fecha (YYYY-MM-DD) en Santo Domingo de un instante ISO 8601 o `Date`; '' si no es válido. */
+export function fechaSD(instante: string | Date | null | undefined): string {
+  if (!instante) return '';
+  const d = instante instanceof Date ? instante : new Date(instante);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = partesSD(d);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+/** Hora (HH:mm, 24 h) en Santo Domingo de un instante ISO 8601; '' si no es válido. */
+export function horaSD(instante: string | Date | null | undefined): string {
+  if (!instante) return '';
+  const d = instante instanceof Date ? instante : new Date(instante);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = partesSD(d);
+  return `${p.hour}:${p.minute}`;
+}
+
+/** Arma un instante ISO 8601 con el desplazamiento de Santo Domingo (el contrato exige zona horaria). */
+export function isoSD(fecha: string, hora: string): string {
+  return `${fecha.slice(0, 10)}T${hora.slice(0, 5)}:00${DESPLAZAMIENTO_SD}`;
+}
 
 export const DAY_LABELS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 export const MONTH_LABELS = [
@@ -57,4 +99,18 @@ export function formatHourLabel(hour: number): string {
 
 export function isDateOnly(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+export type Periodo = 'semana' | 'mes' | 'trimestre' | 'todo';
+
+/** Rango (YYYY-MM-DD, Santo Domingo) de un periodo que termina hoy o al final de la semana. */
+export function rangoPeriodo(periodo: Periodo, hoy: string = hoyEnSantoDomingo()): { from: string; to: string } {
+  const ref = parseLocalDate(hoy);
+  if (periodo === 'semana') {
+    const lunes = startOfWeek(ref);
+    return { from: toISODate(lunes), to: toISODate(addDays(lunes, 6)) };
+  }
+  if (periodo === 'mes') return { from: `${hoy.slice(0, 8)}01`, to: hoy };
+  if (periodo === 'trimestre') return { from: toISODate(addDays(ref, -90)), to: hoy };
+  return { from: '2020-01-01', to: hoy };
 }
