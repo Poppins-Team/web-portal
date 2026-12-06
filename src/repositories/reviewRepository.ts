@@ -34,7 +34,7 @@ export class ReviewRepository implements IReviewRepository {
 
   /** El contrato no recibe motivo (llega con la ORDEN-ALAN-WEB-4). */
   async report(id: string): Promise<void> {
-    await apiClient.post(construirRuta(RUTAS.empresaResenaReportar, { id }), undefined, {
+    await apiClient.post(construirRuta(RUTAS.empresaResenaReportar, { id }), {}, {
       idempotencyKey: true,
     });
   }

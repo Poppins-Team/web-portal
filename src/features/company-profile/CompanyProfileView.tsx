@@ -37,6 +37,9 @@ const campoFijo: React.CSSProperties = { ...campo, background: '#faf4f0' };
  * fiscal, estado y comisión) son de solo lectura: el contrato solo permite editar nombre comercial,
  * descripción, teléfono y datos bancarios. Las zonas de cobertura vienen de `GET /empresa/zonas`.
  */
+/** Misma regla del contrato para la cuenta nueva: de 4 a 34 caracteres, dígitos y guiones. */
+const CUENTA_VALIDA = /^[0-9-]{4,34}$/;
+
 export const CompanyProfileView: React.FC = () => {
   const { addToast } = useUIStore();
   const soloLectura = useSoloLectura();
@@ -50,7 +53,9 @@ export const CompanyProfileView: React.FC = () => {
   const [description, setDescription] = useState('');
   const [phone, setPhone] = useState('');
   const [bank, setBank] = useState('');
-  const [accountNumber, setAccountNumber] = useState('');
+  // La API solo devuelve la cuenta enmascarada. Solo se envía una cuenta cuando la persona escribe una nueva.
+  const [changingAccount, setChangingAccount] = useState(false);
+  const [newAccountNumber, setNewAccountNumber] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -63,7 +68,8 @@ export const CompanyProfileView: React.FC = () => {
       setDescription(data.description ?? '');
       setPhone(data.phone);
       setBank(data.bank ?? '');
-      setAccountNumber(data.accountNumber ?? '');
+      setChangingAccount(false);
+      setNewAccountNumber('');
     } catch (err) {
       setError(getErrorMessage(err, 'No fue posible cargar el perfil de la empresa.'));
     } finally {
@@ -77,6 +83,15 @@ export const CompanyProfileView: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nuevaCuenta = changingAccount ? newAccountNumber.trim() : '';
+    if (nuevaCuenta && !CUENTA_VALIDA.test(nuevaCuenta)) {
+      addToast({
+        title: 'Cuenta no válida',
+        description: 'Usa de 4 a 34 caracteres: solo dígitos y guiones.',
+        type: 'error',
+      });
+      return;
+    }
     setSaving(true);
     try {
       const updated = await companyRepository.updateProfile({
@@ -84,9 +99,12 @@ export const CompanyProfileView: React.FC = () => {
         description: description.trim() || null,
         phone: phone.trim(),
         bank: bank.trim() || null,
-        accountNumber: accountNumber.trim() || null,
+        // Sin cuenta nueva no se envía el campo: la API conserva la que ya tiene.
+        ...(nuevaCuenta ? { accountNumber: nuevaCuenta } : {}),
       });
       setProfile(updated);
+      setChangingAccount(false);
+      setNewAccountNumber('');
       addToast({
         title: 'Perfil actualizado',
         description: 'Los datos de la empresa se guardaron correctamente.',
@@ -228,14 +246,44 @@ export const CompanyProfileView: React.FC = () => {
               <input type="text" value={bank} onChange={(e) => setBank(e.target.value)} disabled={soloLectura} style={campo} />
             </div>
             <div>
-              <label style={etiqueta}>Número de cuenta</label>
-              <input
-                type="text"
-                value={accountNumber}
-                onChange={(e) => setAccountNumber(e.target.value)}
-                disabled={soloLectura}
-                style={campo}
-              />
+              <label htmlFor="cuenta-bancaria" style={etiqueta}>
+                Número de cuenta
+              </label>
+              {changingAccount ? (
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    id="cuenta-bancaria"
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Escribe la cuenta nueva"
+                    value={newAccountNumber}
+                    onChange={(e) => setNewAccountNumber(e.target.value)}
+                    disabled={soloLectura}
+                    style={campo}
+                  />
+                  <button
+                    type="button"
+                    className="tbtn"
+                    onClick={() => {
+                      setChangingAccount(false);
+                      setNewAccountNumber('');
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <span id="cuenta-bancaria" style={{ fontFamily: 'monospace', fontSize: 14 }}>
+                    {profile.maskedAccountNumber ?? 'Sin cuenta registrada'}
+                  </span>
+                  {!soloLectura && (
+                    <button type="button" className="tbtn" onClick={() => setChangingAccount(true)}>
+                      Cambiar cuenta
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 

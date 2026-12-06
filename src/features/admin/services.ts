@@ -508,6 +508,8 @@ function mapCategoria(c: ApiCategoria): CatalogCategory {
 
 export interface CategoryInput {
   name: string;
+  /** Identificador estable (`^[a-z0-9_]{2,40}$`); solo se envía al crear. */
+  code?: string;
   description?: string | null;
   referencePriceRD?: number | null;
   referenceMinutes?: number | null;
@@ -532,7 +534,15 @@ export const adminCatalogRepo = {
 
   async createCategory(input: CategoryInput): Promise<CatalogCategory> {
     if (!input.name.trim()) throw new Error('El nombre de la categoría es obligatorio.');
-    const body: Peticion<'/admin/categorias', 'post'> = { nombre: input.name.trim(), ...cuerpoCategoria({ ...input, name: undefined }) };
+    const codigo = input.code?.trim() ?? '';
+    if (!/^[a-z0-9_]{2,40}$/.test(codigo)) {
+      throw new Error('El código debe tener de 2 a 40 caracteres: minúsculas, números o guion bajo.');
+    }
+    const body: Peticion<'/admin/categorias', 'post'> = {
+      nombre: input.name.trim(),
+      codigo,
+      ...cuerpoCategoria({ ...input, name: undefined }),
+    };
     const res = await apiClient.post<ApiCategoria>(construirRuta(RUTAS.adminCategoriaCrear), body);
     return mapCategoria(res);
   },

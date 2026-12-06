@@ -30,11 +30,14 @@ export type Respuesta<P extends keyof paths, M extends Metodo> = paths[P][M] ext
       : never
   : never;
 
-/** Parámetros de consulta de `METODO ruta`. */
+/**
+ * Parámetros de consulta de `METODO ruta`. El contrato declara las fechas de filtro (`desde`, `hasta`)
+ * sin tipo (`unknown`); en la URL viajan como texto.
+ */
 export type Consulta<P extends keyof paths, M extends Metodo> = paths[P][M] extends {
   parameters: { query?: infer Q };
 }
-  ? NonNullable<Q>
+  ? { [K in keyof NonNullable<Q>]: unknown extends NonNullable<Q>[K] ? string | undefined : NonNullable<Q>[K] }
   : never;
 
 export type Pagina<T> = { elementos: T[]; pagina: number; limite: number; total: number };

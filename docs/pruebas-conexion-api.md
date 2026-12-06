@@ -34,7 +34,7 @@ Resultado de la última corrida local (2026-12-06): `npm test` → 9 archivos, 7
 
 | ID | Tipo | Qué verifica | Resultado | Fecha |
 |---|---|---|---|---|
-| PW-22 | unitaria | Los tipos se generan desde `contrato/openapi.yaml` (+ `complementos.yaml`) y el validador acepta ejemplos del contrato y rechaza campos faltantes, tipos erróneos y enums inválidos | PASS (`contrato.test.ts`) | 2026-12-06 |
+| PW-22 | unitaria | Los tipos se generan desde `contrato/openapi.yaml` y el validador acepta ejemplos del contrato y rechaza campos faltantes, tipos erróneos y enums inválidos | PASS (`contrato.test.ts`) | 2026-12-06 |
 | PW-23 | unitaria | Portal de empresa: cada operación del contrato envía petición válida y mapea la respuesta válida (todas pasan por `validarContrato`; un test de cobertura falla si una ruta de `RUTAS` no se probó) | PASS (`operaciones.test.ts`) | 2026-12-06 |
 | PW-24 | unitaria | Backoffice: ídem para las operaciones `/admin/*` (listas paginadas, filtros, acciones con cuerpo `{}`, reembolso con `montoRD`) | PASS (`operaciones.test.ts`) | 2026-12-06 |
 | PW-25 | integración | Con el reloj fijado en una fecha cualquiera, el panel pide la agenda del día y las métricas desde el primero del mes (hora de Santo Domingo, `-04:00`); a las 23:30 locales sigue siendo el mismo día | PASS (`vistas.test.tsx`) | 2026-12-06 |
@@ -48,6 +48,8 @@ Resultado de la última corrida local (2026-12-06): `npm test` → 9 archivos, 7
 | PW-33 | integración | Backoffice: `pagina=1&limite=25`, siguiente página y filtro de estado viajan al servidor | PASS (`vistas.test.tsx`) | 2026-12-06 |
 | PW-34 | integración | Errores visibles con «Reintentar» en listas; en el dashboard una tarjeta que falla muestra «—» y las demás siguen | PASS (`vistas.test.tsx`) | 2026-12-06 |
 | PW-35 | integración | D-5: `useRefresco` llama cada 60 s y al volver a la pestaña, y se detiene al desmontar; los tickets de la empresa se vuelven a pedir | PASS (`vistas.test.tsx`) | 2026-12-06 |
+| PW-54 | integración | Guardar el perfil sin tocar la cuenta no envía `numeroCuenta` (ni `null`); la pantalla muestra la cuenta enmascarada | PASS (`cuentaBancaria.test.tsx`) | 2026-12-06 |
+| PW-55 | integración | Cambiar la cuenta envía solo el valor nuevo (validado `^[0-9-]{4,34}$`) y la pantalla vuelve a mostrar la enmascarada | PASS (`cuentaBancaria.test.tsx`) | 2026-12-06 |
 
 ## Lo que NO se pudo comprobar
 
@@ -56,10 +58,8 @@ Resultado de la última corrida local (2026-12-06): `npm test` → 9 archivos, 7
 
 ## Consultas para Randy
 
-1. El contrato del backend referencia 5 esquemas `#/$defs/X` que no define (`Personal`, `TicketResumen` y otros tres que el portal no usa). Se declararon en `contrato/complementos.yaml`; conviene corregir el generador `npm run openapi`.
-2. `POST` de suspender/reactivar usuario, certificar/aprobar empresa y aprobar verificación: el contrato no define cuerpo, pero el servidor exige JSON; el portal envía `{}`.
-3. `GET /admin/empresas` no tiene filtro `q` (búsqueda por nombre/RNC).
-4. `GET /empresa/reservas` no trae datos del hogar (nombre/dirección) ni permite buscar por servicio o personal.
-5. `GET /empresa/tickets` solo admite paginación: no hay filtro por `estado`, por lo que la bandeja de la empresa muestra todos los tickets de la página.
-6. Reseñas del backoffice: faltan autor y motivo del reporte; el motivo del reporte de la empresa se pierde (BE-008).
-7. El contrato fijado es el del commit `df1b48f` (`dev`); los esquemas faltantes se tomaron de `4cf8ff7`. Confirmar si hay un contrato más nuevo que deba fijarse.
+1. `POST` de suspender/reactivar usuario, certificar/aprobar empresa y aprobar verificación: el contrato no define cuerpo, pero el servidor exige JSON; el portal envía `{}`.
+2. `GET /admin/empresas` no tiene filtro `q` (búsqueda por nombre/RNC).
+3. `GET /empresa/reservas` no trae datos del hogar (nombre/dirección) ni permite buscar por servicio o personal.
+4. `GET /empresa/tickets` solo admite paginación: no hay filtro por `estado`, por lo que la bandeja de la empresa muestra todos los tickets de la página.
+5. Reseñas del backoffice: faltan autor y motivo del reporte; el motivo del reporte de la empresa se pierde (BE-008).

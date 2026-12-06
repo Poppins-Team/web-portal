@@ -193,7 +193,7 @@ export interface CatalogAddon {
 /* ---------------------------------- Soporte ---------------------------------- */
 export type TicketStatus = 'abierto' | 'en_proceso' | 'respondido' | 'resuelto';
 export type TicketPriority = 'alta' | 'media' | 'baja';
-export type TicketKind = 'problema_servicio' | 'cobro_incorrecto' | 'cancelacion' | 'calidad' | 'otro';
+export type TicketKind = 'problema_servicio' | 'cobro_incorrecto' | 'cancelacion' | 'calidad' | 'otro' | 'solicitud_categoria';
 
 export interface SupportTicketRow {
   id: string;
