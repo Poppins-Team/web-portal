@@ -1,686 +1,954 @@
-import {
+/**
+ * Servicios del backoffice (ORDEN-ALAN-WEB-3, W2/W6). Cada función usa los tipos generados del
+ * contrato (`Peticion` / `Respuesta` / `Consulta`), mapea a los modelos de `types.ts` y deja que los
+ * errores de la API suban hasta la pantalla (nada se convierte en 0 ni en lista vacía).
+ */
+import type {
   AccountRole,
   AccountStatus,
+  AdminBookingDetail,
+  AdminBookingRow,
   AdminCompany,
+  AdminCompanyDetail,
   AdminConfigParams,
   AdminPayment,
+  AdminPaymentDetail,
+  AdminReport,
   AdminReview,
   AdminRole,
-  AdminUser,
   AuditEvent,
   CatalogAddon,
   CatalogCategory,
   CertificationStatus,
-  IdentityVerification,
+  Page,
   PendingRefundItem,
-  ReconciliationSummary,
+  Reconciliation,
+  ReportType,
   ReviewModerationStatus,
-  SupportTicket,
+  StaffVerificationDetail,
+  SupportTicketDetail,
+  SupportTicketRow,
+  TicketMessage,
   UserAccount,
+  UserAccountDetail,
+  VerificationRow,
   VerificationStatus,
 } from './types';
-import { Booking } from '@/types';
-import {
-  apiClient,
-  centavosToRD,
-  clampPageLimit,
-  construirRuta,
-  rdToCentavos,
-  RUTAS,
-  type PaginatedResponse,
-} from '@/lib/api';
+import { apiClient, centavosToRD, clampPageLimit, construirRuta, rdToCentavos, RUTAS } from '@/lib/api';
+import type { Consulta, Pagina, Peticion, Respuesta } from '@/lib/api/tipos';
+import { nombreCompleto } from '@/lib/api/mapeo';
 
-/* ==========================================================================
- * A04 · Empresas (/admin/empresas)
- * ========================================================================== */
-interface ApiAdminEmpresa {
-  id: string;
-  nombreComercial?: string;
-  razonSocial?: string;
-  rnc?: string;
-  correoEmpresarial?: string;
-  estado?: CertificationStatus;
-  comisionPorcentaje?: number;
-  calificacionPromedio?: number;
-  serviciosCompletados?: number;
-  totalPersonal?: number;
-  zonas?: Array<{ zona: string }>;
-  creadoEn?: string;
-  observaciones?: string;
+/** Tamaño de página de todas las listas del backoffice (D-4). */
+export const TAMANO_PAGINA_ADMIN = 25;
+
+function pagina<A, B>(res: Pagina<A>, items: B[]): Page<B> {
+  return { items, page: res.pagina, limit: res.limite, total: res.total };
 }
 
-function mapApiCompany(c: ApiAdminEmpresa): AdminCompany {
+const rd = (centavos: number): number => centavosToRD(centavos);
+const rdOpt = (centavos: number | null): number | null => (centavos === null ? null : centavosToRD(centavos));
+const nivel = (n: string | null | undefined): AdminRole | null =>
+  n === 'superadmin' || n === 'operaciones' || n === 'soporte' || n === 'finanzas' ? n : null;
+
+interface Paginacion {
+  pagina?: number;
+  limite?: number;
+}
+const paginacion = (p?: Paginacion) => ({
+  pagina: p?.pagina ?? 1,
+  limite: clampPageLimit(p?.limite ?? TAMANO_PAGINA_ADMIN),
+});
+
+/* ============================== Cuentas ============================== */
+type ApiCuentaFila = Respuesta<'/admin/cuentas', 'get'>['elementos'][number];
+type ApiCuentaDetalle = Respuesta<'/admin/cuentas/{rol}/{id}', 'get'>;
+
+function mapCuenta(a: ApiCuentaFila): UserAccount {
   return {
-    id: c.id,
-    name: c.nombreComercial || c.razonSocial || 'Empresa',
-    legalName: c.razonSocial,
-    rnc: c.rnc || '',
-    zone: c.zonas?.[0]?.zona || 'Santo Domingo',
-    email: c.correoEmpresarial || '',
-    staffCount: c.totalPersonal ?? 0,
-    completedJobs: c.serviciosCompletados ?? 0,
-    rating: c.calificacionPromedio ?? 0,
-    commissionRate: c.comisionPorcentaje ?? 15,
-    status: c.estado ?? 'pendiente',
-    submittedAt: (c.creadoEn || '').slice(0, 10),
-    lastReason: c.observaciones,
+    id: a.id,
+    role: a.rol,
+    name: nombreCompleto({ nombres: a.nombres, apellidos: a.apellidos }),
+    email: a.correo,
+    status: a.estado,
+    adminLevel: nivel(a.nivel),
+    companyId: a.idEmpresa,
+    companyName: a.empresa,
+    createdAt: a.fechaCreacion,
   };
 }
 
-export const adminCompanyRepo = {
-  async list(estado?: CertificationStatus): Promise<AdminCompany[]> {
-    const res = await apiClient.get<PaginatedResponse<ApiAdminEmpresa>>(
-      construirRuta(RUTAS.adminEmpresas),
-      { query: { estado, pagina: 1, limite: clampPageLimit(50) } }
-    );
-    return (res.elementos ?? []).map(mapApiCompany);
-  },
-
-  async certify(_actor: AdminUser, companyId: string, reason?: string): Promise<AdminCompany> {
-    void _actor;
-    void reason;
-    const res = await apiClient.post<ApiAdminEmpresa>(
-      construirRuta(RUTAS.adminEmpresaCertificar, { id: companyId }),
-      {}
-    );
-    return mapApiCompany(res);
-  },
-
-  /** Al rechazar, la empresa permanece en estado `pendiente` (según OpenAPI). */
-  async reject(_actor: AdminUser, companyId: string, observaciones: string): Promise<AdminCompany> {
-    void _actor;
-    const clean = observaciones.trim();
-    if (!clean) throw new Error('Debes indicar observaciones para rechazar la certificación.');
-    const res = await apiClient.post<ApiAdminEmpresa>(
-      construirRuta(RUTAS.adminEmpresaRechazar, { id: companyId }),
-      { observaciones: clean }
-    );
-    return mapApiCompany(res);
-  },
-
-  async suspend(_actor: AdminUser, companyId: string, motivo: string): Promise<AdminCompany> {
-    void _actor;
-    const clean = motivo.trim();
-    if (!clean) throw new Error('Debes indicar el motivo de suspensión.');
-    const res = await apiClient.post<ApiAdminEmpresa>(
-      construirRuta(RUTAS.adminEmpresaSuspender, { id: companyId }),
-      { motivo: clean }
-    );
-    return mapApiCompany(res);
-  },
-
-  async reactivate(_actor: AdminUser, companyId: string, reason?: string): Promise<AdminCompany> {
-    void _actor;
-    void reason;
-    const res = await apiClient.post<ApiAdminEmpresa>(
-      construirRuta(RUTAS.adminEmpresaReactivar, { id: companyId }),
-      {}
-    );
-    return mapApiCompany(res);
-  },
-
-  async updateCommission(
-    _actor: AdminUser,
-    companyId: string,
-    comisionPorcentaje: number
-  ): Promise<AdminCompany> {
-    const res = await apiClient.patch<ApiAdminEmpresa>(
-      construirRuta(RUTAS.adminEmpresaComision, { id: companyId }),
-      { comisionPorcentaje }
-    );
-    return mapApiCompany(res);
-  },
-};
-
-/* ==========================================================================
- * A03 · Usuarios y Administradores (/admin/cuentas, /admin/administradores)
- * ========================================================================== */
-interface ApiAdminCuenta {
-  id: string;
-  rol: AccountRole;
-  nombres?: string;
-  apellidos?: string;
-  correo: string;
-  telefono?: string | null;
-  estado?: AccountStatus | null;
-  nivel?: AdminRole | null;
-  empresa?: { nombreComercial?: string } | null;
-  creadoEn?: string;
-}
-
-function mapApiAccount(a: ApiAdminCuenta): UserAccount {
+function mapCuentaDetalle(a: ApiCuentaDetalle): UserAccountDetail {
   return {
-    id: a.id,
-    name: `${a.nombres ?? ''} ${a.apellidos ?? ''}`.trim() || a.correo,
-    nombres: a.nombres,
-    apellidos: a.apellidos,
-    email: a.correo,
-    phone: a.telefono ?? undefined,
-    role: a.rol,
-    adminLevel: a.nivel ?? null,
-    companyName: a.empresa?.nombreComercial ?? null,
-    zone: 'Santo Domingo',
-    status: a.estado ?? null,
-    createdAt: (a.creadoEn || '').slice(0, 10),
-    events: [],
+    ...mapCuenta(a),
+    phone: a.telefono,
+    totalBookings: a.totalReservas,
+    tickets: a.tickets.map((t) => ({
+      id: t.idTicket,
+      code: t.codigo,
+      type: t.tipo,
+      priority: t.prioridad,
+      status: t.estado,
+      bookingId: t.idReserva,
+      createdAt: t.fechaCreacion,
+    })),
+    incidents: a.incidencias.map((i) => ({
+      id: i.idIncidencia,
+      bookingId: i.idReserva,
+      type: i.tipo,
+      status: i.estado,
+      createdAt: i.fechaCreacion,
+    })),
   };
 }
 
 export const adminUserRepo = {
-  async list(filters?: { rol?: AccountRole; estado?: AccountStatus; q?: string }): Promise<UserAccount[]> {
-    const res = await apiClient.get<PaginatedResponse<ApiAdminCuenta>>(
-      construirRuta(RUTAS.adminCuentas),
-      {
-        query: {
-          rol: filters?.rol,
-          estado: filters?.estado,
-          q: filters?.q,
-          pagina: 1,
-          limite: clampPageLimit(50),
-        },
-      }
-    );
-    return (res.elementos ?? []).map(mapApiAccount);
+  async list(
+    filters: { rol?: AccountRole; estado?: AccountStatus; q?: string } & Paginacion = {}
+  ): Promise<Page<UserAccount>> {
+    const query: Consulta<'/admin/cuentas', 'get'> = {
+      ...(filters.rol ? { rol: filters.rol } : {}),
+      ...(filters.estado ? { estado: filters.estado } : {}),
+      ...(filters.q?.trim() ? { q: filters.q.trim() } : {}),
+      ...paginacion(filters),
+    };
+    const res = await apiClient.get<Respuesta<'/admin/cuentas', 'get'>>(construirRuta(RUTAS.adminCuentas), { query });
+    return pagina(res, res.elementos.map(mapCuenta));
   },
 
-  async createAdmin(
-    _actor: AdminUser,
-    payload: { nombres: string; apellidos: string; correo: string; contrasena: string; nivel: AdminRole }
-  ): Promise<UserAccount> {
-    const res = await apiClient.post<ApiAdminCuenta>(
-      construirRuta(RUTAS.adminAdministradoresCrear),
-      payload,
-      { idempotencyKey: true }
-    );
-    return mapApiAccount(res);
+  async getById(rol: AccountRole, id: string): Promise<UserAccountDetail> {
+    const res = await apiClient.get<ApiCuentaDetalle>(construirRuta(RUTAS.adminCuentaDetalle, { rol, id }));
+    return mapCuentaDetalle(res);
   },
 
-  async changeAdminLevel(_actor: AdminUser, adminId: string, nivel: AdminRole): Promise<UserAccount> {
-    const res = await apiClient.patch<ApiAdminCuenta>(
-      construirRuta(RUTAS.adminAdministradorNivel, { id: adminId }),
-      { nivel }
-    );
-    return mapApiAccount(res);
+  async createAdmin(payload: {
+    nombres: string;
+    apellidos: string;
+    correo: string;
+    contrasena: string;
+    nivel: Exclude<AdminRole, 'superadmin'>;
+    versionPolitica: string;
+  }): Promise<UserAccountDetail> {
+    const body: Peticion<'/admin/administradores', 'post'> = {
+      nombres: payload.nombres.trim(),
+      apellidos: payload.apellidos.trim(),
+      correo: payload.correo.trim(),
+      contrasena: payload.contrasena,
+      nivel: payload.nivel,
+      versionPolitica: payload.versionPolitica,
+    };
+    const res = await apiClient.post<ApiCuentaDetalle>(construirRuta(RUTAS.adminAdministradoresCrear), body, {
+      idempotencyKey: true,
+    });
+    return mapCuentaDetalle(res);
+  },
+
+  async changeAdminLevel(id: string, nuevoNivel: Exclude<AdminRole, 'superadmin'>): Promise<UserAccountDetail> {
+    const body: Peticion<'/admin/administradores/{id}/nivel', 'patch'> = { nivel: nuevoNivel };
+    const res = await apiClient.patch<ApiCuentaDetalle>(construirRuta(RUTAS.adminAdministradorNivel, { id }), body);
+    return mapCuentaDetalle(res);
   },
 
   async updateCredentials(
-    _actor: AdminUser,
-    role: AccountRole,
-    userId: string,
+    rol: AccountRole,
+    id: string,
     payload: { correo?: string; contrasena?: string }
   ): Promise<void> {
-    await apiClient.patch(
-      construirRuta(RUTAS.adminCuentaCredenciales, { rol: role, id: userId }),
-      payload
-    );
+    const body: Peticion<'/admin/cuentas/{rol}/{id}/credenciales', 'patch'> = {
+      ...(payload.correo?.trim() ? { correo: payload.correo.trim() } : {}),
+      ...(payload.contrasena ? { contrasena: payload.contrasena } : {}),
+    };
+    if (Object.keys(body).length === 0) throw new Error('Indica el nuevo correo o la nueva contraseña.');
+    await apiClient.patch(construirRuta(RUTAS.adminCuentaCredenciales, { rol, id }), body);
   },
 
-  async changeStatus(
-    _actor: AdminUser,
-    user: UserAccount,
-    nextStatus: 'activa' | 'suspendida',
-    reason: string
-  ): Promise<UserAccount> {
-    const cleanReason = reason.trim();
-    if (nextStatus === 'suspendida' && !cleanReason) {
-      throw new Error('Debes indicar un motivo para suspender la cuenta.');
-    }
-
-    const ruta =
-      nextStatus === 'suspendida' ? RUTAS.adminCuentaSuspender : RUTAS.adminCuentaReactivar;
-    const res = await apiClient.post<ApiAdminCuenta>(
-      construirRuta(ruta, { rol: user.role, id: user.id }),
-      nextStatus === 'suspendida' ? { motivo: cleanReason } : {}
-    );
-    return mapApiAccount(res);
+  /** El contrato no define cuerpo para suspender/reactivar; el servidor exige un objeto JSON vacío. */
+  async suspend(rol: AccountRole, id: string): Promise<UserAccountDetail> {
+    const res = await apiClient.post<ApiCuentaDetalle>(construirRuta(RUTAS.adminCuentaSuspender, { rol, id }), {});
+    return mapCuentaDetalle(res);
   },
 
-  async deleteAccount(_actor: AdminUser, user: UserAccount): Promise<void> {
-    await apiClient.delete(
-      construirRuta(RUTAS.adminCuentaEliminar, { rol: user.role, id: user.id })
+  async reactivate(rol: AccountRole, id: string): Promise<UserAccountDetail> {
+    const res = await apiClient.post<ApiCuentaDetalle>(construirRuta(RUTAS.adminCuentaReactivar, { rol, id }), {});
+    return mapCuentaDetalle(res);
+  },
+
+  async remove(rol: AccountRole, id: string): Promise<'eliminado' | 'anonimizado'> {
+    const res = await apiClient.delete<Respuesta<'/admin/cuentas/{rol}/{id}', 'delete'>>(
+      construirRuta(RUTAS.adminCuentaEliminar, { rol, id })
     );
+    return res.resultado;
   },
 };
 
-/* ==========================================================================
- * A05 · Verificaciones de Personal (/admin/verificaciones)
- * ========================================================================== */
-interface ApiAdminVerificacion {
-  id: string;
-  nombres?: string;
-  apellidos?: string;
-  nombre?: string;
-  empresa?: { id?: string; nombreComercial?: string } | null;
-  estadoVerificacion?: VerificationStatus;
-  creadoEn?: string;
+/* ============================== Empresas ============================== */
+type ApiEmpresaFila = Respuesta<'/admin/empresas', 'get'>['elementos'][number];
+type ApiEmpresaDetalle = Respuesta<'/admin/empresas/{id}', 'get'>;
+
+function mapEmpresa(c: ApiEmpresaFila): AdminCompany {
+  return {
+    id: c.idEmpresa,
+    legalName: c.razonSocial,
+    name: c.nombreComercial,
+    rnc: c.rnc,
+    status: c.estado,
+    certifiedAt: c.fechaCertificacion,
+    createdAt: c.fechaCreacion,
+    pendingVerification: c.verificacionPendiente,
+    rating: c.calificacionPromedio,
+    totalReviews: c.totalResenas,
+  };
 }
 
-function mapApiVerification(v: ApiAdminVerificacion): IdentityVerification {
+function mapEmpresaDetalle(c: ApiEmpresaDetalle): AdminCompanyDetail {
   return {
-    id: v.id,
-    staffName: v.nombre || `${v.nombres ?? ''} ${v.apellidos ?? ''}`.trim() || 'Personal',
-    companyId: v.empresa?.id || '',
-    companyName: v.empresa?.nombreComercial || 'Empresa',
-    zone: 'Santo Domingo',
-    documentType: 'Cédula + Antecedentes penales',
-    status: v.estadoVerificacion ?? 'pendiente',
-    submittedAt: (v.creadoEn || '').slice(0, 10),
-    decisions: [],
+    ...mapEmpresa(c),
+    email: c.correoEmpresarial,
+    phone: c.telefono,
+    address: c.direccionFiscal,
+    description: c.descripcion,
+    commissionRate: c.tasaComision,
+    zones: c.zonas.map((z) => ({ id: z.idZona, zone: z.zona, province: z.provincia })),
+    responsibles: c.responsables.map((r) => ({
+      id: r.idResponsable,
+      name: nombreCompleto({ nombres: r.nombres, apellidos: r.apellidos }),
+      email: r.correo,
+      status: r.estado,
+    })),
+    staffCount: c.totalPersonal,
+    verifications: c.verificaciones.map((v) => ({
+      id: v.idVerificacion,
+      status: v.estado,
+      observations: v.observaciones,
+      submittedAt: v.fechaEnvio,
+      decidedAt: v.fechaDecision,
+      documents: v.documentos.map((d) => ({ id: d.idDocumento, type: d.tipo })),
+    })),
+  };
+}
+
+export const adminCompanyRepo = {
+  async list(filters: { estado?: CertificationStatus } & Paginacion = {}): Promise<Page<AdminCompany>> {
+    const query: Consulta<'/admin/empresas', 'get'> = {
+      ...(filters.estado ? { estado: filters.estado } : {}),
+      ...paginacion(filters),
+    };
+    const res = await apiClient.get<Respuesta<'/admin/empresas', 'get'>>(construirRuta(RUTAS.adminEmpresas), { query });
+    return pagina(res, res.elementos.map(mapEmpresa));
+  },
+
+  async getById(id: string): Promise<AdminCompanyDetail> {
+    const res = await apiClient.get<ApiEmpresaDetalle>(construirRuta(RUTAS.adminEmpresaDetalle, { id }));
+    return mapEmpresaDetalle(res);
+  },
+
+  async certify(id: string): Promise<AdminCompanyDetail> {
+    const res = await apiClient.post<ApiEmpresaDetalle>(construirRuta(RUTAS.adminEmpresaCertificar, { id }), {});
+    return mapEmpresaDetalle(res);
+  },
+
+  /** Al rechazar, la empresa permanece en `pendiente` y las observaciones llegan a la empresa. */
+  async reject(id: string, observaciones: string): Promise<AdminCompanyDetail> {
+    const clean = observaciones.trim();
+    if (!clean) throw new Error('Debes indicar observaciones para rechazar la certificación.');
+    const body: Peticion<'/admin/empresas/{id}/rechazar', 'post'> = { observaciones: clean };
+    const res = await apiClient.post<ApiEmpresaDetalle>(construirRuta(RUTAS.adminEmpresaRechazar, { id }), body);
+    return mapEmpresaDetalle(res);
+  },
+
+  async suspend(id: string, motivo: string): Promise<AdminCompanyDetail> {
+    const clean = motivo.trim();
+    if (!clean) throw new Error('Debes indicar el motivo de suspensión.');
+    const body: Peticion<'/admin/empresas/{id}/suspender', 'post'> = { motivo: clean };
+    const res = await apiClient.post<ApiEmpresaDetalle>(construirRuta(RUTAS.adminEmpresaSuspender, { id }), body);
+    return mapEmpresaDetalle(res);
+  },
+
+  async reactivate(id: string): Promise<AdminCompanyDetail> {
+    const res = await apiClient.post<ApiEmpresaDetalle>(construirRuta(RUTAS.adminEmpresaReactivar, { id }), {});
+    return mapEmpresaDetalle(res);
+  },
+
+  /** `null` devuelve a la empresa a la comisión general de la configuración. */
+  async updateCommission(id: string, tasaComision: number | null): Promise<number | null> {
+    const body: Peticion<'/admin/empresas/{id}/comision', 'patch'> = { tasaComision };
+    const res = await apiClient.patch<Respuesta<'/admin/empresas/{id}/comision', 'patch'>>(
+      construirRuta(RUTAS.adminEmpresaComision, { id }),
+      body
+    );
+    return res.tasaComision;
+  },
+};
+
+/* ============================== Verificaciones ============================== */
+type ApiVerificacionFila = Respuesta<'/admin/verificaciones', 'get'>['elementos'][number];
+type ApiVerificacionDetalle = Respuesta<'/admin/verificaciones/personal/{id}', 'get'>;
+
+function mapVerificacion(v: ApiVerificacionFila): VerificationRow {
+  return {
+    kind: v.tipo,
+    id: v.idVerificacion,
+    subjectId: v.idSujeto,
+    name: v.nombre,
+    companyId: v.idEmpresa,
+    companyName: v.empresa,
+    status: v.estado,
+    submittedAt: v.fechaEnvio,
+    decidedAt: v.fechaDecision,
+  };
+}
+
+function mapVerificacionDetalle(v: ApiVerificacionDetalle): StaffVerificationDetail {
+  return {
+    id: v.idVerificacion,
+    status: v.estado,
+    observations: v.observaciones,
+    submittedAt: v.fechaEnvio,
+    decidedAt: v.fechaDecision,
+    current: v.vigente,
+    staff: {
+      id: v.personal.idPersonal,
+      name: nombreCompleto({ nombres: v.personal.nombres, apellidos: v.personal.apellidos }),
+      email: v.personal.correo,
+      verificationStatus: v.personal.estadoVerificacion,
+      accountStatus: v.personal.estadoCuenta,
+    },
+    company: { id: v.empresa.idEmpresa, name: v.empresa.nombreComercial, status: v.empresa.estado },
+    documents: v.documentos.map((d) => ({ id: d.idDocumento, type: d.tipo })),
+    history: v.historial.map((h) => ({
+      id: h.idVerificacion,
+      status: h.estado,
+      observations: h.observaciones,
+      submittedAt: h.fechaEnvio,
+      decidedAt: h.fechaDecision,
+    })),
   };
 }
 
 export const adminVerificationRepo = {
-  async list(_actor: AdminUser): Promise<IdentityVerification[]> {
-    void _actor;
-    const res = await apiClient.get<PaginatedResponse<ApiAdminVerificacion>>(
+  async list(
+    filters: { tipo?: 'empresa' | 'personal'; estado?: VerificationStatus } & Paginacion = {}
+  ): Promise<Page<VerificationRow>> {
+    const query: Consulta<'/admin/verificaciones', 'get'> = {
+      ...(filters.tipo ? { tipo: filters.tipo } : {}),
+      ...(filters.estado ? { estado: filters.estado } : {}),
+      ...paginacion(filters),
+    };
+    const res = await apiClient.get<Respuesta<'/admin/verificaciones', 'get'>>(
       construirRuta(RUTAS.adminVerificaciones),
-      { query: { pagina: 1, limite: clampPageLimit(50) } }
+      { query }
     );
-    return (res.elementos ?? []).map(mapApiVerification);
+    return pagina(res, res.elementos.map(mapVerificacion));
   },
 
-  async getDocumentUrl(_actor: AdminUser, tipo: 'empresa' | 'personal', id: string): Promise<string> {
-    const res = await apiClient.get<{ url: string }>(
+  async getStaff(id: string): Promise<StaffVerificationDetail> {
+    const res = await apiClient.get<ApiVerificacionDetalle>(construirRuta(RUTAS.adminVerificacionDetalle, { id }));
+    return mapVerificacionDetalle(res);
+  },
+
+  /** `id` es el `idDocumento` que trae el detalle (no el de la verificación). */
+  async getDocumentUrl(tipo: 'empresa' | 'personal', id: string): Promise<string> {
+    const res = await apiClient.get<Respuesta<'/admin/documentos/{tipo}/{id}/url', 'get'>>(
       construirRuta(RUTAS.adminDocumentoUrl, { tipo, id })
     );
     return res.url;
   },
 
-  async resolve(
-    _actor: AdminUser,
-    verificationId: string,
-    decision: Exclude<VerificationStatus, 'pendiente'>,
-    observation: string
-  ): Promise<IdentityVerification> {
-    const cleanObs = observation.trim();
-    if (decision === 'rechazada' && !cleanObs) {
-      throw new Error('Debes ingresar una observación para rechazar la verificación.');
-    }
+  async approve(id: string): Promise<StaffVerificationDetail> {
+    const res = await apiClient.post<ApiVerificacionDetalle>(construirRuta(RUTAS.adminVerificacionAprobar, { id }), {});
+    return mapVerificacionDetalle(res);
+  },
 
-    const ruta =
-      decision === 'aprobada'
-        ? RUTAS.adminVerificacionAprobar
-        : RUTAS.adminVerificacionRechazar;
-    const res = await apiClient.post<ApiAdminVerificacion>(
-      construirRuta(ruta, { id: verificationId }),
-      decision === 'rechazada' ? { motivo: cleanObs } : {}
+  async reject(id: string, observaciones: string): Promise<StaffVerificationDetail> {
+    const clean = observaciones.trim();
+    if (!clean) throw new Error('Debes ingresar una observación para rechazar la verificación.');
+    const body: Peticion<'/admin/verificaciones/personal/{id}/rechazar', 'post'> = { observaciones: clean };
+    const res = await apiClient.post<ApiVerificacionDetalle>(
+      construirRuta(RUTAS.adminVerificacionRechazar, { id }),
+      body
     );
-    return mapApiVerification(res);
+    return mapVerificacionDetalle(res);
   },
 };
 
-/* ==========================================================================
- * A06 · Reservas (/admin/reservas)
- * ========================================================================== */
+/* ============================== Reservas ============================== */
+type ApiReservaFila = Respuesta<'/admin/reservas', 'get'>['elementos'][number];
+type ApiReservaDetalle = Respuesta<'/admin/reservas/{id}', 'get'>;
+
+function mapReserva(r: ApiReservaFila): AdminBookingRow {
+  return {
+    id: r.idReserva,
+    code: r.codigo,
+    status: r.estado,
+    dateTime: r.fechaHora,
+    createdAt: r.fechaCreacion,
+    companyId: r.idEmpresa,
+    companyName: r.empresa,
+    category: r.categoria,
+    sector: r.sector,
+    totalRD: rd(r.totalCentavos),
+  };
+}
+
+function mapReservaDetalle(r: ApiReservaDetalle): AdminBookingDetail {
+  return {
+    ...mapReserva(r),
+    householdId: r.idHogar,
+    address: {
+      alias: r.direccion.alias,
+      street: r.direccion.calle,
+      sector: r.direccion.sector,
+      city: r.direccion.ciudad,
+    },
+    rooms: r.cantidadHabitaciones,
+    notes: r.notas,
+    cancelReason: r.motivoCancelacion,
+    breakdown: {
+      categoryRD: rd(r.desglose.precioCategoriaCentavos),
+      addons: r.desglose.adicionales.map((a) => ({ name: a.nombre, priceRD: rd(a.precioCentavos) })),
+      subtotalRD: rd(r.desglose.subtotalCentavos),
+      itbisRD: rd(r.desglose.itbisCentavos),
+      totalRD: rd(r.desglose.totalCentavos),
+    },
+    payment: r.pago
+      ? {
+          status: r.pago.estado,
+          method: r.pago.metodoPago,
+          chargedRD: rd(r.pago.montoCobradoCentavos),
+          commissionRD: rd(r.pago.comisionCentavos),
+          netRD: rd(r.pago.netoCentavos),
+          refundedRD: rd(r.pago.montoReembolsadoCentavos),
+          settlement: r.pago.estadoLiquidacion,
+          reference: r.pago.referencia,
+          date: r.pago.fechaTransaccion,
+        }
+      : null,
+    staff: r.personal
+      ? {
+          id: r.personal.idPersonal,
+          name: nombreCompleto({ nombres: r.personal.nombres, apellidos: r.personal.apellidos }),
+          assignedAt: r.personal.fechaAsignacion,
+          receptionConfirmedAt: r.personal.fechaConfirmacionRecepcion,
+        }
+      : null,
+    arrivedAt: r.horaLlegada,
+    startedAt: r.horaInicio,
+    finishedAt: r.horaFin,
+    milestones: r.hitos.map((h) => ({ event: h.evento, etaMinutes: h.etaMinutos, date: h.fecha })),
+    incidents: r.incidencias.map((i) => ({
+      id: i.idIncidencia,
+      type: i.tipo,
+      status: i.estado,
+      createdAt: i.fechaCreacion,
+    })),
+    tickets: r.tickets.map((t) => ({
+      id: t.idTicket,
+      code: t.codigo,
+      type: t.tipo,
+      priority: t.prioridad,
+      status: t.estado,
+      createdAt: t.fechaCreacion,
+    })),
+  };
+}
+
 export const adminBookingRepo = {
-  async list(): Promise<Booking[]> {
-    const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>(
-      construirRuta(RUTAS.adminReservas),
-      { query: { pagina: 1, limite: clampPageLimit(50) } }
-    );
-    return (res.elementos ?? []).map((r) => ({
-      id: String(r.id ?? ''),
-      customerName: String(r.nombreHogar ?? 'Cliente'),
-      customerPhone: '',
-      address: String(r.direccion ?? ''),
-      zone: String(r.zona ?? ''),
-      serviceId: String(r.idCategoria ?? ''),
-      serviceName: String(r.nombreServicio ?? 'Servicio'),
-      date: String(r.fecha ?? '').slice(0, 10),
-      time: String(r.horaInicio ?? ''),
-      durationHours: 2,
-      subtotalAmount: centavosToRD(Number(r.subtotalCentavos ?? 0)),
-      itbisAmount: centavosToRD(Number(r.itbisCentavos ?? 0)),
-      totalAmount: centavosToRD(Number(r.totalCentavos ?? 0)),
-      commissionAmount: centavosToRD(Number(r.comisionCentavos ?? 0)),
-      netAmount: centavosToRD(Number(r.netoCentavos ?? 0)),
-      status: (r.estado as Booking['status']) ?? 'confirmada',
-      assignedStaffId: (r.idPersonal as string) ?? null,
-      assignedStaffName: (r.nombrePersonal as string) ?? null,
-      paymentApproved: true,
-      events: [],
-      createdAt: String(r.creadoEn ?? new Date().toISOString()),
-    }));
+  async list(
+    filters: {
+      estado?: AdminBookingRow['status'];
+      idEmpresa?: string;
+      desde?: string;
+      hasta?: string;
+      codigo?: string;
+    } & Paginacion = {}
+  ): Promise<Page<AdminBookingRow>> {
+    const query = {
+      ...(filters.estado ? { estado: filters.estado } : {}),
+      ...(filters.idEmpresa ? { idEmpresa: filters.idEmpresa } : {}),
+      ...(filters.desde ? { desde: filters.desde } : {}),
+      ...(filters.hasta ? { hasta: filters.hasta } : {}),
+      ...(filters.codigo?.trim() ? { codigo: filters.codigo.trim() } : {}),
+      ...paginacion(filters),
+    };
+    const res = await apiClient.get<Respuesta<'/admin/reservas', 'get'>>(construirRuta(RUTAS.adminReservas), { query });
+    return pagina(res, res.elementos.map(mapReserva));
   },
 
-  async cancelByIntervention(_actor: AdminUser, bookingId: string, motivo: string): Promise<void> {
+  async getById(id: string): Promise<AdminBookingDetail> {
+    const res = await apiClient.get<ApiReservaDetalle>(construirRuta(RUTAS.adminReservaDetalle, { id }));
+    return mapReservaDetalle(res);
+  },
+
+  /** Devuelve el reembolso (RD$) que calculó el servidor. */
+  async cancelByIntervention(id: string, motivo: string): Promise<{ status: string; refundRD: number }> {
     const clean = motivo.trim();
     if (!clean) throw new Error('Debes indicar el motivo de cancelación por intervención.');
-    await apiClient.post(
-      construirRuta(RUTAS.adminReservaCancelar, { id: bookingId }),
-      { motivo: clean },
+    const body: Peticion<'/admin/reservas/{id}/cancelar', 'post'> = { motivo: clean };
+    const res = await apiClient.post<Respuesta<'/admin/reservas/{id}/cancelar', 'post'>>(
+      construirRuta(RUTAS.adminReservaCancelar, { id }),
+      body,
       { idempotencyKey: true }
     );
+    return { status: res.estado, refundRD: rd(res.reembolsoCentavos) };
   },
 };
 
-/* ==========================================================================
- * A07 · Catálogo General (/admin/categorias y /admin/servicios-adicionales)
- * ========================================================================== */
+/* ============================== Catálogo general ============================== */
+type ApiCategoria = Respuesta<'/admin/categorias', 'get'>[number];
+
+function mapCategoria(c: ApiCategoria): CatalogCategory {
+  return {
+    id: c.idCategoria,
+    name: c.nombre,
+    description: c.descripcion,
+    referencePriceRD: rdOpt(c.precioReferencialCentavos),
+    referenceMinutes: c.duracionReferencialMinutos,
+    createdAt: c.fechaCreacion,
+  };
+}
+
+export interface CategoryInput {
+  name: string;
+  /** Identificador estable (`^[a-z0-9_]{2,40}$`); solo se envía al crear. */
+  code?: string;
+  description?: string | null;
+  referencePriceRD?: number | null;
+  referenceMinutes?: number | null;
+}
+
+function cuerpoCategoria(input: Partial<CategoryInput>) {
+  return {
+    ...(input.name !== undefined ? { nombre: input.name.trim() } : {}),
+    ...(input.description !== undefined ? { descripcion: input.description?.trim() || null } : {}),
+    ...(input.referencePriceRD !== undefined
+      ? { precioReferencialCentavos: input.referencePriceRD === null ? null : rdToCentavos(input.referencePriceRD) }
+      : {}),
+    ...(input.referenceMinutes !== undefined ? { duracionReferencialMinutos: input.referenceMinutes } : {}),
+  };
+}
+
 export const adminCatalogRepo = {
   async listCategories(): Promise<CatalogCategory[]> {
-    const res = await apiClient.get<{ elementos?: CatalogCategory[] } | CatalogCategory[]>(
-      construirRuta(RUTAS.adminCategorias)
-    );
-    return Array.isArray(res) ? res : res.elementos ?? [];
+    const res = await apiClient.get<Respuesta<'/admin/categorias', 'get'>>(construirRuta(RUTAS.adminCategorias));
+    return res.map(mapCategoria);
   },
 
-  async createCategory(
-    _actor: AdminUser,
-    payload: Omit<CatalogCategory, 'id'>
-  ): Promise<CatalogCategory> {
-    return apiClient.post<CatalogCategory>(construirRuta(RUTAS.adminCategoriaCrear), payload);
+  async createCategory(input: CategoryInput): Promise<CatalogCategory> {
+    if (!input.name.trim()) throw new Error('El nombre de la categoría es obligatorio.');
+    const codigo = input.code?.trim() ?? '';
+    if (!/^[a-z0-9_]{2,40}$/.test(codigo)) {
+      throw new Error('El código debe tener de 2 a 40 caracteres: minúsculas, números o guion bajo.');
+    }
+    const body: Peticion<'/admin/categorias', 'post'> = {
+      nombre: input.name.trim(),
+      codigo,
+      ...cuerpoCategoria({ ...input, name: undefined }),
+    };
+    const res = await apiClient.post<ApiCategoria>(construirRuta(RUTAS.adminCategoriaCrear), body);
+    return mapCategoria(res);
   },
 
-  async updateCategory(
-    _actor: AdminUser,
-    id: string,
-    patch: Partial<Omit<CatalogCategory, 'id'>>
-  ): Promise<CatalogCategory> {
-    return apiClient.patch<CatalogCategory>(
-      construirRuta(RUTAS.adminCategoriaActualizar, { id }),
-      patch
-    );
+  async updateCategory(id: string, input: Partial<CategoryInput>): Promise<CatalogCategory> {
+    const body: Peticion<'/admin/categorias/{id}', 'patch'> = cuerpoCategoria(input);
+    const res = await apiClient.patch<ApiCategoria>(construirRuta(RUTAS.adminCategoriaActualizar, { id }), body);
+    return mapCategoria(res);
   },
 
-  async deleteCategory(_actor: AdminUser, id: string): Promise<void> {
+  async deleteCategory(id: string): Promise<void> {
     await apiClient.delete(construirRuta(RUTAS.adminCategoriaEliminar, { id }));
   },
 
   async listAddons(): Promise<CatalogAddon[]> {
-    const res = await apiClient.get<
-      Array<{ id: string; nombre: string; descripcion?: string; precioSugeridoCentavos?: number; activo?: boolean }>
-    >(construirRuta(RUTAS.adminAdicionales));
-    const items = Array.isArray(res) ? res : [];
-    return items.map((a) => ({
-      id: a.id,
-      nombre: a.nombre,
-      descripcion: a.descripcion || '',
-      precioSugeridoRD: centavosToRD(a.precioSugeridoCentavos ?? 0),
-      activo: a.activo ?? true,
-    }));
+    const res = await apiClient.get<Respuesta<'/admin/servicios-adicionales', 'get'>>(
+      construirRuta(RUTAS.adminAdicionales)
+    );
+    return res.map((a) => ({ id: a.idServicioAdicional, name: a.nombre }));
   },
 
-  async createAddon(_actor: AdminUser, payload: Omit<CatalogAddon, 'id'>): Promise<CatalogAddon> {
-    const res = await apiClient.post<{
-      id: string;
-      nombre: string;
-      descripcion?: string;
-      precioSugeridoCentavos?: number;
-      activo?: boolean;
-    }>(construirRuta(RUTAS.adminAdicionalCrear), {
-      nombre: payload.nombre,
-      descripcion: payload.descripcion,
-      precioSugeridoCentavos: rdToCentavos(payload.precioSugeridoRD),
-      activo: payload.activo,
-    });
-    return {
-      id: res.id,
-      nombre: res.nombre,
-      descripcion: res.descripcion || '',
-      precioSugeridoRD: centavosToRD(res.precioSugeridoCentavos ?? 0),
-      activo: res.activo ?? true,
-    };
+  async createAddon(name: string): Promise<CatalogAddon> {
+    if (!name.trim()) throw new Error('El nombre del servicio adicional es obligatorio.');
+    const body: Peticion<'/admin/servicios-adicionales', 'post'> = { nombre: name.trim() };
+    const res = await apiClient.post<Respuesta<'/admin/servicios-adicionales', 'post'>>(
+      construirRuta(RUTAS.adminAdicionalCrear),
+      body
+    );
+    return { id: res.idServicioAdicional, name: res.nombre };
   },
 
-  async updateAddon(
-    _actor: AdminUser,
-    id: string,
-    patch: Partial<Omit<CatalogAddon, 'id'>>
-  ): Promise<CatalogAddon> {
-    const res = await apiClient.patch<{
-      id: string;
-      nombre: string;
-      descripcion?: string;
-      precioSugeridoCentavos?: number;
-      activo?: boolean;
-    }>(construirRuta(RUTAS.adminAdicionalActualizar, { id }), {
-      nombre: patch.nombre,
-      descripcion: patch.descripcion,
-      precioSugeridoCentavos:
-        patch.precioSugeridoRD !== undefined ? rdToCentavos(patch.precioSugeridoRD) : undefined,
-      activo: patch.activo,
-    });
-    return {
-      id: res.id,
-      nombre: res.nombre,
-      descripcion: res.descripcion || '',
-      precioSugeridoRD: centavosToRD(res.precioSugeridoCentavos ?? 0),
-      activo: res.activo ?? true,
-    };
+  async updateAddon(id: string, name: string): Promise<CatalogAddon> {
+    if (!name.trim()) throw new Error('El nombre del servicio adicional es obligatorio.');
+    const body: Peticion<'/admin/servicios-adicionales/{id}', 'patch'> = { nombre: name.trim() };
+    const res = await apiClient.patch<Respuesta<'/admin/servicios-adicionales/{id}', 'patch'>>(
+      construirRuta(RUTAS.adminAdicionalActualizar, { id }),
+      body
+    );
+    return { id: res.idServicioAdicional, name: res.nombre };
   },
 
-  async deleteAddon(_actor: AdminUser, id: string): Promise<void> {
+  async deleteAddon(id: string): Promise<void> {
     await apiClient.delete(construirRuta(RUTAS.adminAdicionalEliminar, { id }));
   },
 };
 
-/* ==========================================================================
- * A08 · Soporte (/admin/tickets)
- * ========================================================================== */
+/* ============================== Soporte ============================== */
+type ApiTicketFila = Respuesta<'/admin/tickets', 'get'>['elementos'][number];
+type ApiTicketDetalle = Respuesta<'/admin/tickets/{id}', 'get'>;
+
+function mapTicketFila(t: ApiTicketFila): SupportTicketRow {
+  return {
+    id: t.idTicket,
+    code: t.codigo,
+    type: t.tipo,
+    priority: t.prioridad,
+    status: t.estado,
+    bookingId: t.idReserva,
+    slaDueAt: t.slaVencimiento,
+    createdAt: t.fechaCreacion,
+    updatedAt: t.fechaActualizacion,
+    openedBy: t.abiertoPor,
+    assignedAdminId: t.idAdministradorAsignado,
+  };
+}
+
+function mapMensaje(m: {
+  idMensaje: string;
+  autor: TicketMessage['author'];
+  contenido: string;
+  fecha: string;
+}): TicketMessage {
+  return { id: m.idMensaje, author: m.autor, body: m.contenido, timestamp: m.fecha };
+}
+
+function mapTicketDetalle(t: ApiTicketDetalle): SupportTicketDetail {
+  return {
+    ...mapTicketFila(t),
+    resolution: t.resolucion,
+    resolvedAt: t.fechaResolucion,
+    messages: t.mensajes.map(mapMensaje),
+  };
+}
+
 export const adminTicketRepo = {
-  async list(): Promise<SupportTicket[]> {
-    const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>(
-      construirRuta(RUTAS.adminTickets),
-      { query: { pagina: 1, limite: clampPageLimit(50) } }
-    );
-    return (res.elementos ?? []).map((t) => ({
-      id: String(t.id ?? ''),
-      subject: String(t.descripcion ?? ''),
-      category: String(t.tipo ?? 'otro'),
-      customerName: String(t.nombreAutor ?? 'Usuario'),
-      companyName: String(t.nombreEmpresa ?? ''),
-      bookingId: String(t.idReserva ?? ''),
-      status: (t.estado as SupportTicket['status']) ?? 'abierto',
-      priority: (t.prioridad as SupportTicket['priority']) ?? 'media',
-      assignee: String(t.asignadoA ?? 'Sin asignar'),
-      createdAt: String(t.creadoEn ?? new Date().toISOString()),
-      resolutionNote: (t.resolucion as string) ?? undefined,
-      messages: Array.isArray(t.mensajes)
-        ? (t.mensajes as Array<Record<string, unknown>>).map((m, idx) => ({
-            id: String(m.id ?? idx),
-            senderRole: String(m.rolAutor ?? 'sistema'),
-            senderName: String(m.autor ?? 'Poppins'),
-            body: String(m.mensaje ?? ''),
-            timestamp: String(m.creadoEn ?? new Date().toISOString()),
-          }))
-        : [],
-    }));
+  async list(
+    filters: {
+      estado?: SupportTicketRow['status'];
+      prioridad?: SupportTicketRow['priority'];
+      sla?: 'vencido' | 'por_vencer';
+    } & Paginacion = {}
+  ): Promise<Page<SupportTicketRow>> {
+    const query: Consulta<'/admin/tickets', 'get'> = {
+      ...(filters.estado ? { estado: filters.estado } : {}),
+      ...(filters.prioridad ? { prioridad: filters.prioridad } : {}),
+      ...(filters.sla ? { sla: filters.sla } : {}),
+      ...paginacion(filters),
+    };
+    const res = await apiClient.get<Respuesta<'/admin/tickets', 'get'>>(construirRuta(RUTAS.adminTickets), { query });
+    return pagina(res, res.elementos.map(mapTicketFila));
   },
 
-  async assign(_actor: AdminUser, ticketId: string): Promise<void> {
-    await apiClient.post(construirRuta(RUTAS.adminTicketAsignar, { id: ticketId }), {});
+  async getById(id: string): Promise<SupportTicketDetail> {
+    const res = await apiClient.get<ApiTicketDetalle>(construirRuta(RUTAS.adminTicketDetalle, { id }));
+    return mapTicketDetalle(res);
   },
 
-  async reply(_actor: AdminUser, ticketId: string, body: string): Promise<void> {
-    const clean = body.trim();
+  /** Sin `idAdministrador` el ticket se asigna a quien llama. */
+  async assign(id: string, idAdministrador?: string): Promise<SupportTicketDetail> {
+    const body: Peticion<'/admin/tickets/{id}/asignar', 'post'> = idAdministrador ? { idAdministrador } : {};
+    const res = await apiClient.post<ApiTicketDetalle>(construirRuta(RUTAS.adminTicketAsignar, { id }), body);
+    return mapTicketDetalle(res);
+  },
+
+  async reply(id: string, contenido: string): Promise<TicketMessage> {
+    const clean = contenido.trim();
     if (!clean) throw new Error('Escribe una respuesta antes de enviar.');
-    await apiClient.post(construirRuta(RUTAS.adminTicketMensaje, { id: ticketId }), {
-      mensaje: clean,
-    });
+    const body: Peticion<'/admin/tickets/{id}/mensajes', 'post'> = { contenido: clean };
+    const res = await apiClient.post<Respuesta<'/admin/tickets/{id}/mensajes', 'post'>>(
+      construirRuta(RUTAS.adminTicketMensaje, { id }),
+      body
+    );
+    return mapMensaje(res);
   },
 
-  async resolve(_actor: AdminUser, ticketId: string, resolucion: string): Promise<void> {
+  async resolve(id: string, resolucion: string): Promise<SupportTicketDetail> {
     const clean = resolucion.trim();
     if (!clean) throw new Error('Debes ingresar una nota de resolución.');
-    await apiClient.post(construirRuta(RUTAS.adminTicketResolver, { id: ticketId }), {
-      resolucion: clean,
-    });
+    const body: Peticion<'/admin/tickets/{id}/resolver', 'post'> = { resolucion: clean };
+    const res = await apiClient.post<ApiTicketDetalle>(construirRuta(RUTAS.adminTicketResolver, { id }), body);
+    return mapTicketDetalle(res);
   },
 };
 
-/* ==========================================================================
- * A09 · Reseñas (/admin/resenas)
- * ========================================================================== */
+/* ============================== Reseñas ============================== */
+type ApiResena = Respuesta<'/admin/resenas', 'get'>['elementos'][number];
+
+function mapResena(r: ApiResena): AdminReview {
+  return {
+    id: r.idResena,
+    bookingId: r.idReserva,
+    companyId: r.idEmpresa,
+    companyName: r.empresa,
+    rating: r.calificacion,
+    comment: r.comentario,
+    tags: r.etiquetas,
+    status: r.estadoModeracion,
+    createdAt: r.fechaCreacion,
+  };
+}
+
 export const adminReviewRepo = {
-  async list(): Promise<AdminReview[]> {
-    const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>(
-      construirRuta(RUTAS.adminResenas),
-      { query: { pagina: 1, limite: clampPageLimit(50) } }
-    );
-    return (res.elementos ?? []).map((r) => ({
-      id: String(r.id ?? ''),
-      companyId: String(r.idEmpresa ?? ''),
-      companyName: String(r.nombreEmpresa ?? 'Empresa'),
-      bookingId: String(r.idReserva ?? ''),
-      author: String(r.autor ?? 'Cliente'),
-      rating: Number(r.calificacion ?? 0),
-      comment: String(r.comentario ?? ''),
-      date: String(r.creadoEn ?? '').slice(0, 10),
-      status: (r.estado as ReviewModerationStatus) ?? 'visible',
-      reportReason: (r.motivoReporte as string) ?? undefined,
-    }));
+  async list(filters: { estadoModeracion?: ReviewModerationStatus } & Paginacion = {}): Promise<Page<AdminReview>> {
+    const query: Consulta<'/admin/resenas', 'get'> = {
+      ...(filters.estadoModeracion ? { estadoModeracion: filters.estadoModeracion } : {}),
+      ...paginacion(filters),
+    };
+    const res = await apiClient.get<Respuesta<'/admin/resenas', 'get'>>(construirRuta(RUTAS.adminResenas), { query });
+    return pagina(res, res.elementos.map(mapResena));
   },
 
-  async moderate(
-    _actor: AdminUser,
-    reviewId: string,
-    estado: Extract<ReviewModerationStatus, 'visible' | 'oculta'>
-  ): Promise<void> {
-    await apiClient.post(construirRuta(RUTAS.adminResenaModerar, { id: reviewId }), { estado });
+  async moderate(id: string, estado: 'visible' | 'oculta'): Promise<AdminReview> {
+    const body: Peticion<'/admin/resenas/{id}/moderar', 'post'> = { estado };
+    const res = await apiClient.post<ApiResena>(construirRuta(RUTAS.adminResenaModerar, { id }), body);
+    return mapResena(res);
   },
 };
 
-/* ==========================================================================
- * Finanzas (/admin/pagos, /admin/liquidaciones, /admin/reembolsos/pendientes)
- * ========================================================================== */
+/* ============================== Finanzas ============================== */
+type ApiPagoFila = Respuesta<'/admin/pagos', 'get'>['elementos'][number];
+type ApiPagoDetalle = Respuesta<'/admin/pagos/{id}', 'get'>;
+
+function mapPago(p: ApiPagoFila): AdminPayment {
+  return {
+    id: p.idPago,
+    bookingId: p.idReserva,
+    bookingCode: p.codigoReserva,
+    companyId: p.idEmpresa,
+    companyName: p.empresa,
+    status: p.estado,
+    settlement: p.estadoLiquidacion,
+    method: p.metodoPago,
+    chargedRD: rd(p.montoCobradoCentavos),
+    commissionRD: rd(p.comisionCentavos),
+    netRD: rd(p.netoCentavos),
+    refundedRD: rd(p.reembolsadoCentavos),
+    transactionAt: p.fechaTransaccion,
+    createdAt: p.fechaCreacion,
+  };
+}
+
+function mapPagoDetalle(p: ApiPagoDetalle): AdminPaymentDetail {
+  return {
+    ...mapPago(p),
+    reference: p.referencia,
+    bookingStatus: p.estadoReserva,
+    settledAt: p.fechaLiquidacion,
+    attempts: p.intentos.map((i) => ({
+      reference: i.referencia,
+      result: i.resultado,
+      reason: i.motivo,
+      date: i.fecha,
+    })),
+  };
+}
+
 export const adminFinanceRepo = {
-  async listPayments(_actor: AdminUser): Promise<AdminPayment[]> {
-    void _actor;
-    const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>(
-      construirRuta(RUTAS.adminPagos),
-      { query: { pagina: 1, limite: clampPageLimit(50) } }
-    );
-    return (res.elementos ?? []).map((p) => ({
-      id: String(p.id ?? ''),
-      bookingId: String(p.idReserva ?? ''),
-      companyId: String(p.idEmpresa ?? ''),
-      companyName: String(p.nombreEmpresa ?? 'Empresa'),
-      customerName: String(p.nombreHogar ?? 'Cliente'),
-      subtotalRD: centavosToRD(Number(p.subtotalCentavos ?? 0)),
-      itbisRD: centavosToRD(Number(p.itbisCentavos ?? 0)),
-      totalRD: centavosToRD(Number(p.montoCobradoCentavos ?? p.totalCentavos ?? 0)),
-      commissionRD: centavosToRD(Number(p.comisionCentavos ?? 0)),
-      netRD: centavosToRD(Number(p.netoCentavos ?? 0)),
-      refundedRD: centavosToRD(Number(p.reembolsadoCentavos ?? 0)),
-      status: String(p.estado ?? 'aprobado'),
-      createdAt: String(p.creadoEn ?? ''),
-    }));
+  async listPayments(
+    filters: { estado?: AdminPayment['status']; desde?: string; hasta?: string } & Paginacion = {}
+  ): Promise<Page<AdminPayment>> {
+    const query = {
+      ...(filters.estado ? { estado: filters.estado } : {}),
+      ...(filters.desde ? { desde: filters.desde } : {}),
+      ...(filters.hasta ? { hasta: filters.hasta } : {}),
+      ...paginacion(filters),
+    };
+    const res = await apiClient.get<Respuesta<'/admin/pagos', 'get'>>(construirRuta(RUTAS.adminPagos), { query });
+    return pagina(res, res.elementos.map(mapPago));
   },
 
-  async refundPayment(
-    _actor: AdminUser,
-    paymentId: string,
-    payload: { montoRD?: number; motivo: string }
-  ): Promise<void> {
-    const clean = payload.motivo.trim();
-    if (!clean) throw new Error('Debes indicar el motivo del reembolso.');
-    await apiClient.post(
-      construirRuta(RUTAS.adminPagoReembolsar, { id: paymentId }),
-      {
-        ...(payload.montoRD !== undefined ? { montoCentavos: rdToCentavos(payload.montoRD) } : {}),
-        motivo: clean,
-      },
-      { idempotencyKey: true }
-    );
+  async getPayment(id: string): Promise<AdminPaymentDetail> {
+    const res = await apiClient.get<ApiPagoDetalle>(construirRuta(RUTAS.adminPagoDetalle, { id }));
+    return mapPagoDetalle(res);
   },
 
-  async createSettlement(
-    _actor: AdminUser,
-    payload: { idEmpresa: string; desde?: string; hasta?: string; referencia?: string }
-  ): Promise<void> {
-    await apiClient.post(construirRuta(RUTAS.adminLiquidaciones), payload, {
+  /** El monto a reembolsar es obligatorio en el contrato (en RD$ se convierte a centavos). */
+  async refundPayment(id: string, payload: { montoRD: number; motivo: string }): Promise<AdminPaymentDetail> {
+    const motivo = payload.motivo.trim();
+    if (!motivo) throw new Error('Debes indicar el motivo del reembolso.');
+    const montoCentavos = rdToCentavos(payload.montoRD);
+    if (!Number.isInteger(montoCentavos) || montoCentavos < 1) throw new Error('Indica un monto de reembolso válido.');
+    const body: Peticion<'/admin/pagos/{id}/reembolsar', 'post'> = { montoCentavos, motivo };
+    const res = await apiClient.post<ApiPagoDetalle>(construirRuta(RUTAS.adminPagoReembolsar, { id }), body, {
       idempotencyKey: true,
     });
+    return mapPagoDetalle(res);
   },
 
-  async getReconciliation(_actor: AdminUser, fecha: string): Promise<ReconciliationSummary> {
-    const res = await apiClient.get<Record<string, unknown>>(
+  /** Liquida los pagos indicados (los que el servidor acepte); devuelve cuántos liquidó. */
+  async settle(idsPago: string[]): Promise<number> {
+    if (idsPago.length === 0) throw new Error('Selecciona al menos un pago por liquidar.');
+    const body: Peticion<'/admin/liquidaciones', 'post'> = { idsPago };
+    const res = await apiClient.post<Respuesta<'/admin/liquidaciones', 'post'>>(
+      construirRuta(RUTAS.adminLiquidaciones),
+      body,
+      { idempotencyKey: true }
+    );
+    return res.liquidados;
+  },
+
+  async getReconciliation(fecha: string): Promise<Reconciliation> {
+    const query: Consulta<'/admin/pagos/conciliacion', 'get'> = { fecha };
+    const res = await apiClient.get<Respuesta<'/admin/pagos/conciliacion', 'get'>>(
       construirRuta(RUTAS.adminPagosConciliacion),
-      { query: { fecha } }
+      { query }
     );
     return {
-      fecha,
-      totalPagos: Number(res.totalPagos ?? 0),
-      montoCobradoRD: centavosToRD(Number(res.montoCobradoCentavos ?? 0)),
-      reembolsadoRD: centavosToRD(Number(res.reembolsadoCentavos ?? 0)),
-      comisionRD: centavosToRD(Number(res.comisionCentavos ?? 0)),
-      netoRD: centavosToRD(Number(res.netoCentavos ?? 0)),
-      discrepancias: Number(res.discrepancias ?? 0),
+      date: res.fecha,
+      reviewed: res.revisados,
+      matches: res.coincidencias,
+      truncated: res.truncado,
+      differences: res.diferencias.map((d) => ({
+        paymentId: d.idPago,
+        bookingCode: d.codigoReserva,
+        reference: d.referencia,
+        kind: d.tipo,
+        localStatus: d.local.estado,
+        localAmountRD: rd(d.local.montoCentavos),
+        gatewayResult: d.pasarela ? d.pasarela.resultado : null,
+        gatewayAmountRD: d.pasarela ? rdOpt(d.pasarela.montoCentavos) : null,
+      })),
     };
   },
 
-  async listPendingRefunds(_actor: AdminUser): Promise<PendingRefundItem[]> {
-    void _actor;
-    const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>(
+  async listPendingRefunds(p?: Paginacion): Promise<Page<PendingRefundItem>> {
+    const res = await apiClient.get<Respuesta<'/admin/reembolsos/pendientes', 'get'>>(
       construirRuta(RUTAS.adminReembolsosPendientes),
-      { query: { pagina: 1, limite: clampPageLimit(50) } }
+      { query: paginacion(p) }
     );
-    return (res.elementos ?? []).map((r) => ({
-      id: String(r.id ?? ''),
-      paymentId: String(r.idPago ?? ''),
-      bookingId: String(r.idReserva ?? ''),
-      amountRD: centavosToRD(Number(r.montoCentavos ?? 0)),
-      reason: String(r.motivo ?? ''),
-      attempts: Number(r.intentos ?? 0),
-      createdAt: String(r.creadoEn ?? ''),
-    }));
+    return pagina(
+      res,
+      res.elementos.map((r) => ({
+        id: r.idEvento,
+        bookingId: r.idReserva,
+        bookingCode: r.codigoReserva,
+        paymentId: r.idPago,
+        amountRD: rd(r.montoCentavos),
+        status: r.estadoEvento,
+        attempts: r.intentos,
+        lastError: r.ultimoError,
+        createdAt: r.fechaCreacion,
+      }))
+    );
   },
 };
 
-/* ==========================================================================
- * A10 · Bitácora de Auditoría (/admin/bitacora)
- * ========================================================================== */
+/* ============================== Bitácora ============================== */
 export const adminAuditRepo = {
-  async list(_actor: AdminUser): Promise<AuditEvent[]> {
-    void _actor;
-    const res = await apiClient.get<PaginatedResponse<Record<string, unknown>>>(
-      construirRuta(RUTAS.adminBitacora),
-      { query: { pagina: 1, limite: clampPageLimit(50) } }
+  async list(
+    filters: { desde?: string; hasta?: string; idAdministrador?: string; accion?: string } & Paginacion = {}
+  ): Promise<Page<AuditEvent>> {
+    const query = {
+      ...(filters.desde ? { desde: filters.desde } : {}),
+      ...(filters.hasta ? { hasta: filters.hasta } : {}),
+      ...(filters.idAdministrador?.trim() ? { idAdministrador: filters.idAdministrador.trim() } : {}),
+      ...(filters.accion?.trim() ? { accion: filters.accion.trim() } : {}),
+      ...paginacion(filters),
+    };
+    const res = await apiClient.get<Respuesta<'/admin/bitacora', 'get'>>(construirRuta(RUTAS.adminBitacora), { query });
+    return pagina(
+      res,
+      res.elementos.map((e) => ({
+        id: e.idBitacora,
+        adminId: e.idAdministrador,
+        adminName: e.administrador,
+        action: e.accion,
+        entity: e.entidad,
+        entityId: e.idEntidad,
+        date: e.fecha,
+        before: e.valorAnterior,
+        after: e.valorNuevo,
+      }))
     );
-    return (res.elementos ?? []).map((e) => ({
-      id: String(e.id ?? ''),
-      timestamp: String(e.creadoEn ?? ''),
-      actorName: String(e.actorNombre ?? e.idActor ?? 'Admin'),
-      actorRole: (e.actorNivel as AdminRole) ?? 'superadmin',
-      action: String(e.accion ?? ''),
-      entityType: String(e.entidad ?? ''),
-      entityId: String(e.idEntidad ?? ''),
-      entityLabel: String(e.idEntidad ?? ''),
-      before: e.valorAnterior ? JSON.stringify(e.valorAnterior) : undefined,
-      after: e.valorNuevo ? JSON.stringify(e.valorNuevo) : undefined,
-      reason: String(e.motivo ?? ''),
-    }));
   },
 };
 
-/* ==========================================================================
- * A11 · Reportes (/admin/reportes/{tipo})
- * ========================================================================== */
+/* ============================== Reportes ============================== */
+type ApiReporte = Respuesta<'/admin/reportes/{tipo}', 'get'>;
+
+function consultaReporte(rango: { desde?: string; hasta?: string }, formato: 'json' | 'csv') {
+  return {
+    ...(rango.desde ? { desde: rango.desde } : {}),
+    ...(rango.hasta ? { hasta: rango.hasta } : {}),
+    formato,
+  };
+}
+
 export const adminReportRepo = {
-  async downloadCsv(
-    _actor: AdminUser,
-    tipo: 'ingresos' | 'reservas' | 'calificaciones' | 'empresas'
-  ): Promise<string> {
+  async get(tipo: ReportType, rango: { desde?: string; hasta?: string } = {}): Promise<AdminReport> {
+    const res = await apiClient.get<ApiReporte>(construirRuta(RUTAS.adminReportes, { tipo }), {
+      query: consultaReporte(rango, 'json'),
+    });
+    const fila = (f: NonNullable<ApiReporte['porCategoria']>[number]) => ({
+      key: f.clave,
+      payments: f.pagos,
+      grossRD: rd(f.brutoCentavos),
+      refundedRD: rd(f.reembolsadoCentavos),
+      commissionRD: rd(f.comisionCentavos),
+      netRD: rd(f.netoCentavos),
+    });
+    return {
+      type: res.tipo,
+      from: res.desde,
+      to: res.hasta,
+      byCategory: (res.porCategoria ?? []).map(fila),
+      byMethod: (res.porMetodoPago ?? []).map(fila),
+      totals: res.totales
+        ? {
+            payments: res.totales.pagos,
+            grossRD: rd(res.totales.brutoCentavos),
+            refundedRD: rd(res.totales.reembolsadoCentavos),
+            commissionRD: rd(res.totales.comisionCentavos),
+            netRD: rd(res.totales.netoCentavos),
+          }
+        : null,
+      rows: (res.filas ?? []).map((f) => ({ key: f.clave, count: f.cantidad })),
+      trend: (res.tendencia ?? []).map((t) => ({ month: t.mes, reviews: t.resenas, average: t.promedio })),
+    };
+  },
+
+  async downloadCsv(tipo: ReportType, rango: { desde?: string; hasta?: string } = {}): Promise<string> {
     return apiClient.getText(construirRuta(RUTAS.adminReportes, { tipo }), {
-      query: { formato: 'csv' },
+      query: consultaReporte(rango, 'csv'),
     });
   },
 };
 
-/* ==========================================================================
- * A12 · Configuración Global (/admin/configuracion)
- * ========================================================================== */
+/* ============================== Configuración ============================== */
+type ApiConfig = Respuesta<'/admin/configuracion', 'get'>;
+
+function mapConfig(c: ApiConfig): AdminConfigParams {
+  return {
+    comisionPorDefecto: c.comisionPorDefecto,
+    itbis: c.itbis,
+    penalidadConfirmada: c.penalidadConfirmada,
+    penalidadEnCamino: c.penalidadEnCamino,
+    toleranciaPuntualidadMinutos: c.toleranciaPuntualidadMinutos,
+    slaHoras: { alta: c.slaHoras.alta, media: c.slaHoras.media, baja: c.slaHoras.baja },
+    updatedAt: c.fechaActualizacion,
+  };
+}
+
 export const adminConfigRepo = {
-  async get(_actor: AdminUser): Promise<AdminConfigParams> {
-    void _actor;
-    return apiClient.get<AdminConfigParams>(construirRuta(RUTAS.adminConfiguracion));
+  async get(): Promise<AdminConfigParams> {
+    return mapConfig(await apiClient.get<ApiConfig>(construirRuta(RUTAS.adminConfiguracion)));
   },
 
-  async update(_actor: AdminUser, params: AdminConfigParams): Promise<AdminConfigParams> {
-    return apiClient.patch<AdminConfigParams>(
-      construirRuta(RUTAS.adminConfiguracionActualizar),
-      params
-    );
+  async update(params: Omit<AdminConfigParams, 'updatedAt'>): Promise<AdminConfigParams> {
+    const body: Peticion<'/admin/configuracion', 'patch'> = {
+      comisionPorDefecto: params.comisionPorDefecto,
+      itbis: params.itbis,
+      penalidadConfirmada: params.penalidadConfirmada,
+      penalidadEnCamino: params.penalidadEnCamino,
+      toleranciaPuntualidadMinutos: params.toleranciaPuntualidadMinutos,
+      slaHoras: params.slaHoras,
+    };
+    return mapConfig(await apiClient.patch<ApiConfig>(construirRuta(RUTAS.adminConfiguracionActualizar), body));
   },
 };

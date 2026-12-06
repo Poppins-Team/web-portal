@@ -1,5 +1,5 @@
 /**
- * Tipos de contrato REST alineados con docs/openapi.yaml (v1).
+ * Tipos de contrato REST alineados con contrato/openapi.yaml (v1); los tipos generados viven en esquema.d.ts.
  */
 
 export type UserRole = 'hogar' | 'responsable' | 'personal' | 'administrador';
@@ -26,32 +26,8 @@ export type TicketType =
 
 export type ReviewStatus = 'visible' | 'reportada' | 'oculta';
 
-export interface YoEmpresaSummary {
-  id: string;
-  nombreComercial: string;
-  razonSocial?: string;
-  estado: CompanyStatus;
-}
+import type { Respuesta } from './tipos';
 
-export interface YoResponse {
-  rol: UserRole;
-  idPerfil: string;
-  nombres: string;
-  apellidos: string;
-  correo: string;
-  telefono: string | null;
-  estadoCuenta: AccountStatus | null;
-  empresa?: YoEmpresaSummary | null;
-  estadoVerificacion?: StaffVerificationStatus | null;
-  nivel?: AdminLevel | null;
-}
-
-export interface ApiDesglosePrecio {
-  subtotalCentavos: number;
-  itbisCentavos: number;
-  totalCentavos: number;
-  comisionCentavos?: number;
-  netoCentavos?: number;
-  tasaItbis?: number;
-  tasaComision?: number;
-}
+/** Respuesta de `GET /yo`, tomada del contrato generado. */
+export type YoResponse = Respuesta<'/yo', 'get'>;
+export type YoEmpresaSummary = NonNullable<YoResponse['empresa']>;

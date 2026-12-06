@@ -5,7 +5,7 @@ import {
   getErrorMessage,
   onApiSessionExpired,
   RUTAS,
-  type CompanyStatus,
+  type YoEmpresaSummary,
   type YoResponse,
 } from '@/lib/api';
 import { entorno } from '@/config/entorno';
@@ -19,12 +19,7 @@ export interface CompanyAuthUser {
   nombres: string;
   apellidos: string;
   role: 'responsable';
-  empresa: {
-    id: string;
-    nombreComercial: string;
-    razonSocial?: string;
-    estado: CompanyStatus;
-  } | null;
+  empresa: YoEmpresaSummary | null;
 }
 
 interface AuthResult {
@@ -202,3 +197,13 @@ export const useAuthStore = create<AuthState>((set, get) => {
     },
   };
 });
+
+/** Estado de la empresa del responsable; sin empresa se trata como pendiente (lo más restrictivo). */
+export function estadoEmpresa(user: CompanyAuthUser | null): 'pendiente' | 'certificada' | 'suspendida' {
+  return user?.empresa?.estado ?? 'pendiente';
+}
+
+/** WEB-012: con la empresa suspendida todas las pantallas quedan en solo lectura. */
+export function useSoloLectura(): boolean {
+  return useAuthStore((s) => estadoEmpresa(s.user) === 'suspendida');
+}

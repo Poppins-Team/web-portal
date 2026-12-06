@@ -2,11 +2,12 @@
  * Utilidades de formateo para República Dominicana (Moneda RD$ y fechas en español)
  */
 
-export function formatCurrencyRD(amount: number): string {
-  if (isNaN(amount)) return 'RD$ 0';
+/** Monto en RD$ ya convertido de centavos. Un valor ausente se muestra como "—", nunca como 0. */
+export function formatCurrencyRD(amount: number | null | undefined): string {
+  if (amount === null || amount === undefined || Number.isNaN(amount)) return '—';
   return `RD$ ${amount.toLocaleString('es-DO', {
     minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
   })}`;
 }
 

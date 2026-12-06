@@ -3,8 +3,9 @@ import { Navigate, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { NAV_ICONS } from '@/assets/iconos';
 import { ToastContainer } from '@/components/ui/Toast';
-import { bookingRepository } from '@/repositories';
-import { useAuthStore } from '@/store/authStore';
+import { availabilityRepository } from '@/repositories';
+import { estadoEmpresa, useAuthStore } from '@/store/authStore';
+import { addDays, hoyEnSantoDomingo, parseLocalDate, toISODate } from '@/utils/dates';
 import { entorno } from '@/config/entorno';
 import { NotConfiguredScreen } from './NotConfiguredScreen';
 
@@ -86,20 +87,25 @@ export const PortalLayout: React.FC = () => {
 
   const currentPath = location.pathname;
   const [pendingCount, setPendingCount] = useState(0);
-  const [globalSearch, setGlobalSearch] = useState('');
 
   useEffect(() => {
     hydrate();
   }, [hydrate]);
 
-  // Badge dinámico: reservas confirmadas pendientes de asignación
+  const companyEstado = estadoEmpresa(user);
+
+  // Insignia: reservas sin asignar de los próximos 30 días (la lista "sinAsignar" la arma la API).
   useEffect(() => {
-    if (!isAuthenticated) return;
-    bookingRepository
-      .list({ status: 'confirmada' })
-      .then((list) => setPendingCount(list.filter((b) => !b.assignedStaffId).length))
+    if (!isAuthenticated || companyEstado !== 'certificada') {
+      setPendingCount(0);
+      return;
+    }
+    const hoy = hoyEnSantoDomingo();
+    availabilityRepository
+      .getAgenda({ from: hoy, to: toISODate(addDays(parseLocalDate(hoy), 30)), view: 'mes' })
+      .then((agenda) => setPendingCount(agenda.unassigned.length))
       .catch(() => setPendingCount(0));
-  }, [isAuthenticated, location.pathname, location.search]);
+  }, [isAuthenticated, companyEstado, location.pathname]);
 
   if (!entorno.portalConfigurado) {
     return (
@@ -123,7 +129,6 @@ export const PortalLayout: React.FC = () => {
   }
 
   const companyName = user.empresa?.nombreComercial || user.name || 'Empresa';
-  const companyEstado = user.empresa?.estado ?? 'certificada';
   const companyEstadoLabel =
     companyEstado === 'certificada'
       ? 'Empresa certificada'
@@ -131,10 +136,12 @@ export const PortalLayout: React.FC = () => {
         ? 'Pendiente de certificación'
         : 'Empresa suspendida';
 
-  const submitSearch = () => {
-    const q = globalSearch.trim();
-    navigate(q ? `/empresa/reservas?q=${encodeURIComponent(q)}` : '/empresa/reservas');
-  };
+  // WEB-012 (D-8): con la empresa pendiente solo hay Perfil.
+  if (companyEstado === 'pendiente' && currentPath !== '/empresa/perfil') {
+    return <Navigate to="/empresa/perfil" replace />;
+  }
+  const navItems =
+    companyEstado === 'pendiente' ? NAV_ITEMS.filter((item) => item.id === 'perfil') : NAV_ITEMS;
 
   let activeMeta = ROUTE_META[currentPath];
   if (!activeMeta && currentPath.includes('/empresa/reservas/')) {
@@ -159,7 +166,7 @@ export const PortalLayout: React.FC = () => {
         <div className="sb-role">PANEL EMPRESA</div>
 
         <nav className="app-nav">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const isActive =
               currentPath === item.path ||
               (item.id === 'reservas' && currentPath.includes('/empresa/reservas'));
@@ -233,26 +240,17 @@ export const PortalLayout: React.FC = () => {
             <div className="crumb">{activeMeta.crumb}</div>
           </div>
 
-          <div className="search">
-            <span>🔎</span>
-            <input
-              placeholder="Buscar reservas…"
-              aria-label="Buscar reservas por cliente, zona o ID"
-              value={globalSearch}
-              onChange={(e) => setGlobalSearch(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && submitSearch()}
-            />
-          </div>
-
-          <div
-            className="iconbtn"
-            title={`${pendingCount} reserva(s) confirmadas sin asignar`}
-            role="button"
-            tabIndex={0}
-            onClick={() => navigate('/empresa/reservas?status=confirmada')}
-          >
-            🔔{pendingCount > 0 && <span className="dot"></span>}
-          </div>
+          {companyEstado === 'certificada' && (
+            <div
+              className="iconbtn"
+              title={`${pendingCount} reserva(s) sin asignar en los próximos 30 días`}
+              role="button"
+              tabIndex={0}
+              onClick={() => navigate('/empresa/agenda')}
+            >
+              📅{pendingCount > 0 && <span className="dot"></span>}
+            </div>
+          )}
         </header>
 
         <main className="content">
@@ -267,9 +265,8 @@ export const PortalLayout: React.FC = () => {
                 fontSize: '12.5px',
               }}
             >
-              <strong>Empresa pendiente de certificación:</strong> Tu solicitud está en revisión por
-              el equipo de Poppins. Mientras tanto solo puedes consultar tu perfil y subir documentos
-              de verificación.
+              <strong>Tu cuenta está en revisión:</strong> el equipo de Poppins está revisando los
+              documentos de tu empresa. Mientras tanto solo puedes consultar tu perfil.
             </div>
           )}
           {companyEstado === 'suspendida' && (
@@ -283,8 +280,8 @@ export const PortalLayout: React.FC = () => {
                 fontSize: '12.5px',
               }}
             >
-              <strong>Empresa suspendida:</strong> Tu panel se encuentra en modo solo lectura.
-              Contacta a soporte para más información.
+              <strong>Empresa suspendida:</strong> puedes consultar tu información, pero no hacer
+              cambios. Escríbenos a soporte para más información.
             </div>
           )}
           <Outlet />

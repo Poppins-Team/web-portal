@@ -14,22 +14,20 @@ export interface PaginatedResponse<T> {
   total: number;
 }
 
-/** Convierte centavos enteros (ej. 185000) a pesos dominicanos (1850). */
-export function centavosToRD(centavos: number | null | undefined): number {
-  if (typeof centavos !== 'number' || !Number.isFinite(centavos)) return 0;
-  return Math.round(centavos) / 100;
+/** Convierte centavos enteros (ej. 185000) a pesos dominicanos (1850). Solo conversión: no calcula. */
+export function centavosToRD(centavos: number): number {
+  return centavos / 100;
 }
 
 /** Convierte pesos dominicanos (ej. 1850.5) a centavos enteros (185050). */
-export function rdToCentavos(rd: number | null | undefined): number {
-  if (typeof rd !== 'number' || !Number.isFinite(rd)) return 0;
+export function rdToCentavos(rd: number): number {
   return Math.round(rd * 100);
 }
 
-/** Formatea centavos enteros directamente como "RD$ 1,850.00". */
+/** Formatea centavos enteros directamente como "RD$ 1,850.00"; "—" si no hay valor. */
 export function formatCentavosRD(centavos: number | null | undefined): string {
-  const rd = centavosToRD(centavos);
-  return `RD$ ${rd.toLocaleString('es-DO', {
+  if (typeof centavos !== 'number' || !Number.isFinite(centavos)) return '—';
+  return `RD$ ${centavosToRD(centavos).toLocaleString('es-DO', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;

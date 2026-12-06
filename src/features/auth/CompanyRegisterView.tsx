@@ -7,6 +7,7 @@ import { FormError } from '@/components/ui/ErrorState';
 import { useUIStore } from '@/store/uiStore';
 import { companyRepository } from '@/repositories';
 import { getErrorMessage } from '@/lib/api';
+import { VERSION_POLITICA } from '@/config/politica';
 import {
   Building2,
   Mail,
@@ -18,6 +19,8 @@ import {
   User,
   Lock,
   Upload,
+  Plus,
+  X,
 } from 'lucide-react';
 
 /**
@@ -37,8 +40,7 @@ export const CompanyRegisterView: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [description, setDescription] = useState('');
-  const [zona, setZona] = useState('Piantini');
-  const [provincia, setProvincia] = useState('Distrito Nacional');
+  const [zonas, setZonas] = useState<{ zona: string; provincia: string }[]>([{ zona: '', provincia: 'Distrito Nacional' }]);
 
   // Datos del responsable principal
   const [respNombres, setRespNombres] = useState('');
@@ -51,7 +53,7 @@ export const CompanyRegisterView: React.FC = () => {
   const [docRnc, setDocRnc] = useState<File | null>(null);
   const [docPoliza, setDocPoliza] = useState<File | null>(null);
   const [docRepLegal, setDocRepLegal] = useState<File | null>(null);
-  const [acceptPolicy, setAcceptPolicy] = useState(true);
+  const [acceptPolicy, setAcceptPolicy] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -82,6 +84,12 @@ export const CompanyRegisterView: React.FC = () => {
       return;
     }
 
+    const zonasValidas = zonas.map((z) => ({ zona: z.zona.trim(), provincia: z.provincia.trim() })).filter((z) => z.zona && z.provincia);
+    if (zonasValidas.length === 0) {
+      setError('Agrega al menos una zona de cobertura.');
+      return;
+    }
+
     if (!acceptPolicy) {
       setError('Debes aceptar las políticas de Poppins para enviar la solicitud.');
       return;
@@ -99,7 +107,7 @@ export const CompanyRegisterView: React.FC = () => {
           direccionFiscal: address.trim(),
           descripcion: description.trim() || undefined,
         },
-        zonas: [{ zona: zona.trim(), provincia: provincia.trim() }],
+        zonas: zonasValidas,
         responsable: {
           nombres: respNombres.trim(),
           apellidos: respApellidos.trim(),
@@ -107,7 +115,7 @@ export const CompanyRegisterView: React.FC = () => {
           telefono: respTelefono.trim() || undefined,
           contrasena: respPassword,
         },
-        versionPolitica: '1.0',
+        versionPolitica: VERSION_POLITICA,
         documentos: {
           rnc: docRnc,
           poliza: docPoliza,
@@ -178,7 +186,7 @@ export const CompanyRegisterView: React.FC = () => {
             type="text"
             value={legalName}
             onChange={(e) => setLegalName(e.target.value)}
-            placeholder="Servicios de Limpieza XYZ, SRL"
+            placeholder="Nombre legal registrado, S.R.L."
             leftIcon={<Building2 className="w-4 h-4" />}
             required
           />
@@ -187,7 +195,7 @@ export const CompanyRegisterView: React.FC = () => {
             type="text"
             value={commercialName}
             onChange={(e) => setCommercialName(e.target.value)}
-            placeholder="CleanPro RD"
+            placeholder="Nombre con el que te conocen tus clientes"
             leftIcon={<Building2 className="w-4 h-4" />}
             required
           />
@@ -199,7 +207,7 @@ export const CompanyRegisterView: React.FC = () => {
             type="text"
             value={rnc}
             onChange={(e) => setRnc(e.target.value.replace(/\D/g, '').slice(0, 11))}
-            placeholder="130123456"
+            placeholder="9 u 11 dígitos"
             leftIcon={<FileText className="w-4 h-4" />}
             required
           />
@@ -220,7 +228,7 @@ export const CompanyRegisterView: React.FC = () => {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="contacto@cleanpro.do"
+            placeholder="contacto@tuempresa.do"
             leftIcon={<Mail className="w-4 h-4" />}
             required
           />
@@ -235,26 +243,45 @@ export const CompanyRegisterView: React.FC = () => {
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="Zona de cobertura principal"
-            type="text"
-            value={zona}
-            onChange={(e) => setZona(e.target.value)}
-            placeholder="Piantini"
-            required
-          />
-          <div>
-            <label className="block text-xs font-semibold text-[#4F000B] mb-1">Provincia</label>
-            <select
-              value={provincia}
-              onChange={(e) => setProvincia(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-[#EBDCDC] text-xs bg-white text-[#2B1D1A]"
-            >
-              <option value="Distrito Nacional">Distrito Nacional</option>
-              <option value="Santo Domingo">Santo Domingo</option>
-            </select>
-          </div>
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-[#4F000B]">Zonas de cobertura</label>
+          {zonas.map((z, i) => (
+            <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center">
+              <input
+                type="text"
+                value={z.zona}
+                onChange={(e) => setZonas((prev) => prev.map((p, j) => (j === i ? { ...p, zona: e.target.value } : p)))}
+                placeholder="Sector o zona (ej. Naco)"
+                aria-label={`Zona ${i + 1}`}
+                className="w-full px-3 py-2.5 rounded-xl border border-[#EBDCDC] text-xs bg-white text-[#2B1D1A]"
+              />
+              <select
+                value={z.provincia}
+                onChange={(e) => setZonas((prev) => prev.map((p, j) => (j === i ? { ...p, provincia: e.target.value } : p)))}
+                aria-label={`Provincia de la zona ${i + 1}`}
+                className="w-full px-3 py-2.5 rounded-xl border border-[#EBDCDC] text-xs bg-white text-[#2B1D1A]"
+              >
+                <option value="Distrito Nacional">Distrito Nacional</option>
+                <option value="Santo Domingo">Santo Domingo</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setZonas((prev) => prev.filter((_, j) => j !== i))}
+                disabled={zonas.length === 1}
+                aria-label={`Quitar zona ${i + 1}`}
+                className="p-2 rounded-lg text-[#720026] disabled:opacity-30"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => setZonas((prev) => [...prev, { zona: '', provincia: 'Distrito Nacional' }])}
+            className="text-xs font-semibold text-[#720026] flex items-center gap-1 hover:underline"
+          >
+            <Plus className="w-3.5 h-3.5" /> Agregar otra zona
+          </button>
         </div>
 
         <Input
@@ -296,7 +323,7 @@ export const CompanyRegisterView: React.FC = () => {
             type="email"
             value={respCorreo}
             onChange={(e) => setRespCorreo(e.target.value)}
-            placeholder="laura@cleanpro.do"
+            placeholder="responsable@tuempresa.do"
             leftIcon={<Mail className="w-4 h-4" />}
             required
           />
@@ -369,7 +396,7 @@ export const CompanyRegisterView: React.FC = () => {
             checked={acceptPolicy}
             onChange={(e) => setAcceptPolicy(e.target.checked)}
           />
-          Acepto los términos y política de privacidad de Poppins (v1.0).
+          Acepto los términos y política de privacidad de Poppins (versión {VERSION_POLITICA}).
         </label>
 
         <div className="pt-2">

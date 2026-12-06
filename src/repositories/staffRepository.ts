@@ -1,120 +1,95 @@
-import { Staff, StaffVerificationStatus } from '@/types';
+import type { NewStaffInput, Staff, StaffDetail } from '@/types';
 import { IStaffRepository } from './contracts';
-import {
-  apiClient,
-  clampPageLimit,
-  construirRuta,
-  RUTAS,
-  type PaginatedResponse,
-} from '@/lib/api';
+import { apiClient, construirRuta, RUTAS } from '@/lib/api';
+import type { Esq, Respuesta } from '@/lib/api/tipos';
+import { nombreCompleto } from '@/lib/api/mapeo';
 import { validarArchivosPeticion } from '@/config/limites';
 
-interface ApiPersonal {
-  id: string;
-  nombres?: string;
-  apellidos?: string;
-  nombre?: string;
-  correo?: string;
-  telefono?: string;
-  zona?: string;
-  estadoVerificacion?: StaffVerificationStatus;
-  estadoCuenta?: 'activa' | 'suspendida' | 'invitada';
-  calificacionPromedio?: number;
-  serviciosCompletados?: number;
-  asignacionesActivas?: number;
+type ApiPersonal = Respuesta<'/empresa/personal', 'get'>[number];
+type ApiDetalle = Respuesta<'/empresa/personal/{id}', 'get'>;
+
+function mapPersonal(p: ApiPersonal): Staff {
+  return {
+    id: p.idPersonal,
+    name: nombreCompleto(p),
+    firstName: p.nombres,
+    lastName: p.apellidos,
+    email: p.correo,
+    photoUrl: p.fotoUrl,
+    zoneId: p.zona.idZona,
+    zone: p.zona.nombre,
+    accountStatus: p.estadoCuenta,
+    status: p.estadoVerificacion,
+    availability: p.estadoDisponibilidad,
+    assignable: p.asignable,
+    createdAt: p.fechaCreacion,
+  };
 }
 
-function mapApiPersonal(p: ApiPersonal): Staff {
-  const fullName = p.nombre || `${p.nombres ?? ''} ${p.apellidos ?? ''}`.trim() || 'Personal';
+function mapDetalle(p: ApiDetalle): StaffDetail {
   return {
-    id: p.id,
-    name: fullName,
-    zone: p.zona || 'Santo Domingo',
-    status: p.estadoVerificacion ?? 'pendiente',
-    accountStatus: p.estadoCuenta ?? 'activa',
-    phone: p.telefono || '',
-    email: p.correo || '',
-    rating: p.calificacionPromedio ?? 0,
-    completedJobs: p.serviciosCompletados ?? 0,
-    activeAssignments: p.asignacionesActivas ?? 0,
+    ...mapPersonal(p),
+    categoryIds: p.categorias,
+    schedule: p.horarios.map((h) => ({ day: h.dia, start: h.horaInicio, end: h.horaFin })),
+    verifications: p.verificaciones.map((v) => ({
+      id: v.idVerificacion,
+      status: v.estado,
+      notes: v.observaciones,
+      sentAt: v.fechaEnvio,
+      decidedAt: v.fechaDecision ?? null,
+      documents: v.documentos,
+    })),
   };
 }
 
 export class StaffRepository implements IStaffRepository {
+  /** La lista de personal de una empresa no es paginada en la API. */
   async list(): Promise<Staff[]> {
-    const res = await apiClient.get<PaginatedResponse<ApiPersonal>>(
-      construirRuta(RUTAS.empresaPersonal),
-      { query: { pagina: 1, limite: clampPageLimit(50) } }
+    const res = await apiClient.get<Respuesta<'/empresa/personal', 'get'>>(
+      construirRuta(RUTAS.empresaPersonal)
     );
-    return (res.elementos ?? []).map(mapApiPersonal);
+    return res.map(mapPersonal);
   }
 
-  async getById(id: string): Promise<Staff | null> {
-    try {
-      const res = await apiClient.get<ApiPersonal>(
-        construirRuta(RUTAS.empresaPersonalDetalle, { id })
-      );
-      return mapApiPersonal(res);
-    } catch {
-      return null;
+  async getById(id: string): Promise<StaffDetail> {
+    const res = await apiClient.get<ApiDetalle>(construirRuta(RUTAS.empresaPersonalDetalle, { id }));
+    return mapDetalle(res);
+  }
+
+  async create(input: NewStaffInput): Promise<StaffDetail> {
+    if (!input.idCard || !input.criminalRecord) {
+      throw new Error('Adjunta la cédula y el certificado de antecedentes penales.');
     }
-  }
-
-  async getVerifiedStaff(): Promise<Staff[]> {
-    const list = await this.list();
-    return list.filter((s) => s.status === 'aprobada' && s.accountStatus !== 'suspendida');
-  }
-
-  async create(
-    data: Omit<Staff, 'id' | 'completedJobs' | 'activeAssignments'> & {
-      contrasena?: string;
-      cedula?: File | null;
-      antecedentesPenales?: File | null;
-    }
-  ): Promise<Staff> {
-    const sizeError = validarArchivosPeticion([data.cedula, data.antecedentesPenales]);
+    const sizeError = validarArchivosPeticion([input.idCard, input.criminalRecord]);
     if (sizeError) throw new Error(sizeError);
 
-    const [nombres, ...rest] = data.name.trim().split(/\s+/);
-    const apellidos = rest.join(' ') || nombres;
+    const datos: Esq<'NuevoPersonal'> = {
+      nombres: input.firstName.trim(),
+      apellidos: input.lastName.trim(),
+      correo: input.email.trim(),
+      contrasena: input.password,
+      versionPolitica: input.policyVersion,
+      idZona: input.zoneId,
+      categorias: input.categoryIds,
+      horarios: input.schedule.map((h) => ({ dia: h.day, horaInicio: h.start, horaFin: h.end })),
+    };
     const formData = new FormData();
-    formData.append(
-      'datos',
-      JSON.stringify({
-        nombres,
-        apellidos,
-        correo: data.email,
-        telefono: data.phone,
-        contrasena: data.contrasena,
-      })
-    );
-    if (data.cedula) formData.append('cedula', data.cedula);
-    if (data.antecedentesPenales) {
-      formData.append('antecedentes_penales', data.antecedentesPenales);
-    }
+    formData.append('datos', JSON.stringify(datos));
+    formData.append('cedula', input.idCard);
+    formData.append('antecedentes_penales', input.criminalRecord);
 
-    const res = await apiClient.post<ApiPersonal>(
-      construirRuta(RUTAS.empresaPersonalCrear),
-      formData,
-      { idempotencyKey: true }
-    );
-    return mapApiPersonal(res);
+    const res = await apiClient.post<ApiDetalle>(construirRuta(RUTAS.empresaPersonalCrear), formData, {
+      idempotencyKey: true,
+    });
+    return mapDetalle(res);
   }
 
-  async suspend(id: string, motivo = 'Suspendido por la empresa'): Promise<Staff> {
-    const res = await apiClient.post<ApiPersonal>(
-      construirRuta(RUTAS.empresaPersonalSuspender, { id }),
-      { motivo }
-    );
-    return mapApiPersonal(res);
+  async suspend(id: string): Promise<void> {
+    await apiClient.post(construirRuta(RUTAS.empresaPersonalSuspender, { id }));
   }
 
-  async reactivate(id: string): Promise<Staff> {
-    const res = await apiClient.post<ApiPersonal>(
-      construirRuta(RUTAS.empresaPersonalReactivar, { id }),
-      {}
-    );
-    return mapApiPersonal(res);
+  async reactivate(id: string): Promise<void> {
+    await apiClient.post(construirRuta(RUTAS.empresaPersonalReactivar, { id }));
   }
 }
 
