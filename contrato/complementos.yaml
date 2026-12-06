@@ -1,0 +1,49 @@
+# Esquemas que el contrato del backend referencia como `#/$defs/X` pero no define
+# (defecto del generador `npm run openapi` del backend; ver "Consultas para Randy" del PR de WEB-3).
+# Las formas de Personal y TicketResumen se tomaron de los esquemas zod del backend
+# (src/interfaces/http/schemas/company/team.schema.ts y support/tickets.schema.ts, commit 4cf8ff7).
+# Los otros tres no los usa el portal y se declaran sin forma estricta.
+# Cuando el backend corrija el contrato, este archivo se vacía.
+schemas:
+  Personal:
+    type: object
+    properties:
+      idPersonal: { type: string, format: uuid }
+      nombres: { type: string }
+      apellidos: { type: string }
+      correo: { type: string }
+      fotoUrl: { type: [string, "null"], description: "URL firmada de 5 minutos" }
+      zona:
+        type: object
+        properties:
+          idZona: { type: string, format: uuid }
+          nombre: { type: string }
+        required: [idZona, nombre]
+      estadoCuenta: { type: string, enum: [activa, suspendida] }
+      estadoVerificacion: { type: string, enum: [pendiente, aprobada, rechazada] }
+      estadoDisponibilidad: { type: string, enum: [disponible, no_disponible, vacaciones] }
+      asignable: { type: boolean, description: "Verificado, activo y disponible" }
+      fechaCreacion: { type: string }
+    required: [idPersonal, nombres, apellidos, correo, fotoUrl, zona, estadoCuenta, estadoVerificacion, estadoDisponibilidad, asignable, fechaCreacion]
+  TicketResumen:
+    type: object
+    properties:
+      idTicket: { type: string, format: uuid }
+      codigo: { type: string }
+      tipo: { type: string, enum: [problema_servicio, cobro_incorrecto, cancelacion, calidad, otro] }
+      prioridad: { type: string, enum: [alta, media, baja] }
+      estado: { type: string, enum: [abierto, en_proceso, respondido, resuelto] }
+      idReserva: { type: [string, "null"], format: uuid }
+      slaVencimiento: { type: [string, "null"] }
+      fechaCreacion: { type: string }
+      fechaActualizacion: { type: string }
+    required: [idTicket, codigo, tipo, prioridad, estado, idReserva, slaVencimiento, fechaCreacion, fechaActualizacion]
+  EmpresaDestacada:
+    type: object
+    additionalProperties: true
+  PagoDelHistorial:
+    type: object
+    additionalProperties: true
+  TarjetaEmpresa:
+    type: object
+    additionalProperties: true

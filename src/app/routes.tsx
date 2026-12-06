@@ -67,7 +67,7 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    // A01: Acceso administrativo demo
+    // A01: Acceso administrativo
     path: '/admin/login',
     element: (
       <ErrorBoundary>
@@ -77,7 +77,7 @@ export const router = createBrowserRouter([
     children: [{ index: true, element: <AdminLoginPage /> }],
   },
   {
-    // A02–A12: Backoffice administrativo con RBAC demo y Sidebar persistente
+    // A02–A12: Backoffice administrativo con permisos por nivel y Sidebar persistente
     path: '/admin',
     element: (
       <ErrorBoundary>
@@ -104,7 +104,7 @@ export const router = createBrowserRouter([
     ],
   },
   {
-    // W01: Acceso de empresa demo
+    // W01: Acceso de empresa
     path: '/empresa/login',
     element: (
       <ErrorBoundary>

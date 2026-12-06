@@ -1,27 +1,33 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { bookingRepository, staffRepository } from '@/repositories';
-import { Booking, Staff } from '@/types';
-import { formatCurrencyRD, formatDateDO } from '@/utils/format';
+import { bookingRepository } from '@/repositories';
+import type { BookingDetail } from '@/types';
+import { formatCurrencyRD, formatDateDO, formatDateTime } from '@/utils/format';
 import { STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
 import { getErrorMessage } from '@/lib/api';
+import { horaSD } from '@/utils/dates';
 import { useUIStore } from '@/store/uiStore';
+import { useSoloLectura } from '@/store/authStore';
+import { useRefresco } from '@/hooks/useRefresco';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ErrorDetalle } from '@/components/ui/ErrorDetalle';
 
 /**
- * W04 · Detalle de reserva
- * - El avance operativo (en_camino, en_ejecucion, completada) lo registra el personal en la app móvil.
- * - El portal solo muestra el estado, permite asignar/reasignar personal aprobado y cancelar por falta de personal.
- * - Subtotal, ITBIS (18%), total, comisión y neto vienen directamente de la API (sin cálculos en el front).
+ * Detalle de reserva
+ * - El avance operativo (en camino, en ejecución, completada) lo registra el personal en la app móvil.
+ * - El selector de personal ofrece solo `personalSugerido` (verificado, activo, disponible y libre).
+ * - Subtotal, ITBIS, comisión y neto vienen de la API; el portal no calcula montos.
+ * - Reasignar solo se ofrece cuando la trabajadora ya confirmó la recepción (regla vigente de la API).
  */
 export const BookingDetailView: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { addToast } = useUIStore();
+  const soloLectura = useSoloLectura();
 
-  const [booking, setBooking] = useState<Booking | null>(null);
-  const [verifiedStaffList, setVerifiedStaffList] = useState<Staff[]>([]);
+  const [booking, setBooking] = useState<BookingDetail | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
   const [reassignReason, setReassignReason] = useState('');
   const [cancelReason, setCancelReason] = useState('Falta de personal disponible para la franja horaria');
@@ -31,69 +37,73 @@ export const BookingDetailView: React.FC = () => {
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadDetail() {
+  const loadDetail = useCallback(
+    async (silencioso = false) => {
       if (!id) return;
       try {
-        setLoading(true);
-        const [bookingData, staffData] = await Promise.all([
-          bookingRepository.getById(id),
-          staffRepository.getVerifiedStaff(),
-        ]);
-        setBooking(bookingData);
-        setVerifiedStaffList(staffData);
-        if (bookingData?.assignedStaffId) {
-          setSelectedStaffId(bookingData.assignedStaffId);
-        } else if (staffData.length > 0) {
-          setSelectedStaffId(staffData[0].id);
-        }
+        if (!silencioso) setLoading(true);
+        const data = await bookingRepository.getById(id);
+        setBooking(data);
+        setLoadError(null);
+        setSelectedStaffId((actual) =>
+          data.suggestedStaff.some((p) => p.id === actual) ? actual : (data.suggestedStaff[0]?.id ?? '')
+        );
+      } catch (err) {
+        if (!silencioso) setLoadError(err);
       } finally {
         setLoading(false);
       }
-    }
-    loadDetail();
-  }, [id]);
+    },
+    [id]
+  );
+
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail]);
+
+  useRefresco(() => void loadDetail(true));
 
   if (loading) {
     return <LoadingSkeleton rows={6} />;
   }
 
-  if (!booking) {
+  if (loadError || !booking) {
     return (
-      <div className="proto-pane">
-        <div className="proto-card" style={{ textAlign: 'center', padding: '48px 24px' }}>
-          <h2 style={{ fontSize: '18px', color: 'var(--wine)', fontWeight: 700, marginBottom: '8px' }}>
-            Reserva no encontrada
-          </h2>
-          <p className="proto-muted" style={{ marginBottom: '18px' }}>
-            No se encontró ninguna reserva registrada con el identificador "{id}".
-          </p>
-          <button className="tbtn pri" onClick={() => navigate('/empresa/reservas')}>
-            Volver a la bandeja de reservas
-          </button>
-        </div>
-      </div>
+      <ErrorDetalle
+        error={loadError}
+        entidad="Reserva"
+        onRetry={() => void loadDetail()}
+        onBack={() => navigate('/empresa/reservas')}
+        backLabel="Volver a la bandeja de reservas"
+      />
     );
   }
 
+  const reassigning = Boolean(booking.assignedStaffId);
+  // La API solo permite reasignar una vez que la trabajadora confirmó la recepción (409 si no).
+  const canReassign = reassigning && Boolean(booking.receptionConfirmedAt);
+  const canAssign = booking.status === 'confirmada' && !soloLectura && (!reassigning || canReassign);
+
   const handleAssignStaff = async () => {
     if (!selectedStaffId) {
-      setErrorMsg('Selecciona un miembro del personal con verificación aprobada.');
+      setErrorMsg('Selecciona una trabajadora de las sugeridas para esta reserva.');
+      return;
+    }
+    if (reassigning && !reassignReason.trim()) {
+      setErrorMsg('Indica el motivo de la reasignación.');
       return;
     }
     setErrorMsg(null);
     setAssigning(true);
     try {
-      const updated = await bookingRepository.assignStaff(
-        booking.id,
-        selectedStaffId,
-        booking.assignedStaffId ? reassignReason : undefined
-      );
+      const updated = reassigning
+        ? await bookingRepository.reassignStaff(booking.id, selectedStaffId, reassignReason)
+        : await bookingRepository.assignStaff(booking.id, selectedStaffId);
       setBooking(updated);
       setReassignReason('');
       addToast({
-        title: booking.assignedStaffId ? 'Personal reasignado' : 'Personal asignado',
-        description: `Se asignó a ${updated.assignedStaffName} para atender la reserva ${booking.id}.`,
+        title: reassigning ? 'Personal reasignado' : 'Personal asignado',
+        description: `Se asignó a ${updated.assignedStaffName} para atender la reserva ${booking.code}.`,
         type: 'success',
       });
     } catch (err: unknown) {
@@ -114,19 +124,28 @@ export const BookingDetailView: React.FC = () => {
       setCancelDialogOpen(false);
       addToast({
         title: 'Reserva cancelada',
-        description: `La reserva ${booking.id} fue cancelada por falta de personal.`,
+        description: `La reserva ${booking.code} fue cancelada por falta de personal.`,
         type: 'warning',
       });
     } catch (err: unknown) {
       const msg = getErrorMessage(err, 'No se pudo cancelar la reserva');
       setErrorMsg(msg);
+      setCancelDialogOpen(false);
       addToast({ title: 'Operación no permitida', description: msg, type: 'error' });
     } finally {
       setCancelling(false);
     }
   };
 
-  const canAssign = booking.status === 'confirmada';
+  // Línea de tiempo con las fechas que trae el contrato (no hay lista de eventos).
+  const timeline = [
+    { label: 'Personal asignado', at: booking.assignedAt },
+    { label: 'Recepción confirmada por el personal', at: booking.receptionConfirmedAt },
+    { label: 'Llegada al hogar', at: booking.arrivedAt },
+    { label: 'Inicio del servicio', at: booking.startedAt },
+  ].filter((e): e is { label: string; at: string } => Boolean(e.at));
+
+  const { address, breakdown, payment } = booking;
 
   return (
     <div className="proto-pane" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -139,56 +158,36 @@ export const BookingDetailView: React.FC = () => {
           ← Volver a reservas
         </button>
         <span className="proto-muted" style={{ fontSize: '12px' }}>
-          / Reservas / <strong style={{ color: 'var(--wine)' }}>{booking.id}</strong>
+          / Reservas / <strong style={{ color: 'var(--wine)' }}>{booking.code}</strong>
         </span>
       </div>
 
-      {/* Cabecera Principal */}
       <div
         className="proto-card"
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '14px',
-        }}
+        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}
       >
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <span
-              style={{
-                fontFamily: 'monospace',
-                fontSize: '22px',
-                fontWeight: 700,
-                color: 'var(--wine)',
-              }}
-            >
-              {booking.id}
+            <span style={{ fontFamily: 'monospace', fontSize: '22px', fontWeight: 700, color: 'var(--wine)' }}>
+              {booking.code}
             </span>
             <span style={{ color: 'var(--sub)' }}>·</span>
-            <span className={`proto-badge ${STATUS_BADGE[booking.status]}`}>
-              {STATUS_LABELS[booking.status]}
-            </span>
-            {booking.paymentApproved && (
+            <span className={"proto-badge " + STATUS_BADGE[booking.status]}>{STATUS_LABELS[booking.status]}</span>
+            {payment && (
               <>
                 <span style={{ color: 'var(--sub)' }}>·</span>
-                <span className="proto-badge b-ok">✓ Pago aprobado</span>
+                <span className="proto-badge b-ok">Pago: {payment.status}</span>
               </>
             )}
           </div>
           <div className="proto-muted" style={{ marginTop: '4px' }}>
-            Registrada el {formatDateDO(booking.createdAt)} · El avance operativo (en camino, en ejecución y completada) se registra desde la app del personal.
+            El avance operativo (en camino, en ejecución y completada) se registra desde la app del personal.
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {booking.status === 'confirmada' && (
-            <button
-              className="tbtn dg"
-              disabled={cancelling}
-              onClick={() => setCancelDialogOpen(true)}
-            >
+          {booking.status === 'confirmada' && !soloLectura && (
+            <button className="tbtn dg" disabled={cancelling} onClick={() => setCancelDialogOpen(true)}>
               ✕ Cancelar por falta de personal
             </button>
           )}
@@ -217,81 +216,52 @@ export const BookingDetailView: React.FC = () => {
               <div className="t">Detalle del servicio contratado</div>
             </div>
 
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                gap: '12px',
-                fontSize: '12px',
-              }}
-            >
-              <div
-                style={{
-                  background: '#faf4f0',
-                  padding: '12px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid var(--line)',
-                }}
-              >
-                <span className="proto-muted" style={{ display: 'block', marginBottom: '2px' }}>
-                  Servicio
-                </span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', fontSize: '12px' }}>
+              <div style={{ background: '#faf4f0', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--line)' }}>
+                <span className="proto-muted" style={{ display: 'block', marginBottom: '2px' }}>Servicio</span>
                 <b style={{ color: 'var(--wine)', fontSize: '14px' }}>{booking.serviceName}</b>
-                <span className="proto-muted" style={{ display: 'block', marginTop: '2px' }}>
-                  Duración: {booking.durationHours} horas
-                </span>
+                {booking.rooms !== null && (
+                  <span className="proto-muted" style={{ display: 'block', marginTop: '2px' }}>
+                    Habitaciones: {booking.rooms}
+                  </span>
+                )}
               </div>
 
-              <div
-                style={{
-                  background: '#faf4f0',
-                  padding: '12px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid var(--line)',
-                }}
-              >
+              <div style={{ background: '#faf4f0', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--line)' }}>
                 <span className="proto-muted" style={{ display: 'block', marginBottom: '2px' }}>
-                  Total cobrado (incl. ITBIS)
+                  Total (incl. ITBIS)
                 </span>
-                <b style={{ color: 'var(--red)', fontSize: '15px' }}>
-                  {formatCurrencyRD(booking.totalAmount)}
-                </b>
-                <span className="proto-badge b-ok" style={{ display: 'inline-block', marginTop: '4px' }}>
-                  ✓ Pago registrado
-                </span>
+                <b style={{ color: 'var(--red)', fontSize: '15px' }}>{formatCurrencyRD(booking.totalAmount)}</b>
               </div>
 
-              <div
-                style={{
-                  background: '#faf4f0',
-                  padding: '12px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid var(--line)',
-                }}
-              >
+              <div style={{ background: '#faf4f0', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--line)' }}>
                 <span className="proto-muted" style={{ display: 'block', marginBottom: '2px' }}>
                   Fecha y hora programada
                 </span>
                 <b style={{ color: 'var(--ink)' }}>
                   {formatDateDO(booking.date)} · {booking.time}
                 </b>
+                <span className="proto-muted" style={{ display: 'block', marginTop: '2px' }}>
+                  Cupo: {horaSD(booking.slot.start)} – {horaSD(booking.slot.end)}
+                </span>
               </div>
 
-              <div
-                style={{
-                  background: '#faf4f0',
-                  padding: '12px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid var(--line)',
-                }}
-              >
-                <span className="proto-muted" style={{ display: 'block', marginBottom: '2px' }}>
-                  Cliente y ubicación
-                </span>
-                <b style={{ color: 'var(--ink)' }}>{booking.customerName}</b>
+              <div style={{ background: '#faf4f0', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--line)' }}>
+                <span className="proto-muted" style={{ display: 'block', marginBottom: '2px' }}>Ubicación</span>
+                <b style={{ color: 'var(--ink)' }}>{address.alias ?? address.sector}</b>
                 <span className="proto-muted" style={{ display: 'block', marginTop: '2px' }}>
-                  {booking.address} ({booking.zone})
+                  {[address.street, address.sector, address.city].filter(Boolean).join(', ')}
                 </span>
+                {address.latitude !== null && address.longitude !== null && (
+                  <a
+                    href={"https://www.google.com/maps?q=" + address.latitude + "," + address.longitude}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: 'var(--red)', fontSize: '11.5px', fontWeight: 600 }}
+                  >
+                    Ver en el mapa
+                  </a>
+                )}
               </div>
             </div>
 
@@ -313,56 +283,50 @@ export const BookingDetailView: React.FC = () => {
                 <p style={{ margin: 0 }}>{booking.notes}</p>
               </div>
             )}
+
+            {booking.cancelReason && (
+              <div
+                style={{
+                  marginTop: '14px',
+                  padding: '12px 14px',
+                  background: '#fbe7e7',
+                  border: '1px solid #f2c9c9',
+                  borderRadius: '12px',
+                  fontSize: '12px',
+                }}
+              >
+                <b style={{ color: 'var(--red)', display: 'block', marginBottom: '2px' }}>Motivo de cancelación:</b>
+                <p style={{ margin: 0 }}>{booking.cancelReason}</p>
+              </div>
+            )}
           </div>
 
           <div className="proto-card">
             <div className="cardhead">
-              <div className="t">Cronología y registro de eventos</div>
+              <div className="t">Cronología</div>
             </div>
-
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {booking.events.length === 0 ? (
+              {timeline.length === 0 ? (
                 <div className="proto-muted" style={{ fontSize: '12px' }}>
-                  Sin eventos adicionales registrados.
+                  Aún no hay hitos registrados para esta reserva.
                 </div>
               ) : (
-                booking.events.map((evt, index) => (
+                timeline.map((evt, index) => (
                   <div
-                    key={evt.id || index}
+                    key={evt.label}
                     style={{
                       display: 'flex',
                       alignItems: 'flex-start',
                       gap: '10px',
                       fontSize: '12px',
                       paddingBottom: '8px',
-                      borderBottom: index < booking.events.length - 1 ? '1px solid var(--line)' : 'none',
+                      borderBottom: index < timeline.length - 1 ? '1px solid var(--line)' : 'none',
                     }}
                   >
-                    <div
-                      style={{
-                        width: '8px',
-                        height: '8px',
-                        borderRadius: '50%',
-                        background: 'var(--red)',
-                        marginTop: '5px',
-                        flexShrink: 0,
-                      }}
-                    />
-                    <div style={{ flex: 1 }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: '10.5px',
-                          color: 'var(--sub)',
-                        }}
-                      >
-                        <span>{evt.actor}</span>
-                        <span>{new Date(evt.timestamp).toLocaleString('es-DO')}</span>
-                      </div>
-                      <p style={{ margin: '2px 0 0', fontWeight: 500, color: 'var(--ink)' }}>
-                        {evt.note}
-                      </p>
+                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--red)', marginTop: '5px', flexShrink: 0 }} />
+                    <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                      <span style={{ fontWeight: 500, color: 'var(--ink)' }}>{evt.label}</span>
+                      <span style={{ fontSize: '10.5px', color: 'var(--sub)' }}>{formatDateTime(evt.at)}</span>
                     </div>
                   </div>
                 ))
@@ -371,115 +335,67 @@ export const BookingDetailView: React.FC = () => {
           </div>
         </div>
 
-        {/* Columna Derecha: Asignación de Personal + Desglose Financiero */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div className="proto-card">
             <div className="cardhead">
               <div className="t">Asignar personal</div>
             </div>
             {booking.assignedStaffName ? (
-              <div
-                style={{
-                  padding: '12px 14px',
-                  background: '#eafaf0',
-                  border: '1px solid #ccefd9',
-                  borderRadius: '12px',
-                  marginBottom: '14px',
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: '11px',
-                    color: 'var(--ok)',
-                    fontWeight: 600,
-                    display: 'block',
-                    marginBottom: '2px',
-                  }}
-                >
+              <div style={{ padding: '12px 14px', background: '#eafaf0', border: '1px solid #ccefd9', borderRadius: '12px', marginBottom: '14px' }}>
+                <span style={{ fontSize: '11px', color: 'var(--ok)', fontWeight: 600, display: 'block', marginBottom: '2px' }}>
                   Especialista asignado:
                 </span>
-                <b style={{ color: 'var(--ink)', fontSize: '14px' }}>
-                  {booking.assignedStaffName}
-                </b>
+                <b style={{ color: 'var(--ink)', fontSize: '14px' }}>{booking.assignedStaffName}</b>
+                {!booking.receptionConfirmedAt && booking.status === 'confirmada' && (
+                  <span className="proto-muted" style={{ display: 'block', marginTop: 4 }}>
+                    Aún no confirma la recepción. Podrás reasignar cuando lo haga.
+                  </span>
+                )}
               </div>
             ) : (
-              <div
-                style={{
-                  padding: '12px 14px',
-                  background: '#fdf3e0',
-                  border: '1px solid #f9e2b8',
-                  borderRadius: '12px',
-                  marginBottom: '14px',
-                  fontSize: '12px',
-                  color: 'var(--warn)',
-                }}
-              >
-                ⚠️ Reserva sin asignar. Asigna personal con verificación aprobada.
+              booking.status === 'confirmada' && (
+                <div style={{ padding: '12px 14px', background: '#fdf3e0', border: '1px solid #f9e2b8', borderRadius: '12px', marginBottom: '14px', fontSize: '12px', color: 'var(--warn)' }}>
+                  Reserva sin asignar.
+                </div>
+              )
+            )}
+
+            {canAssign && booking.suggestedStaff.length === 0 && (
+              <div className="proto-muted" style={{ fontSize: '12px' }}>
+                No hay personal compatible para esta reserva. Si no puedes atenderla, cancélala por falta de personal.
               </div>
             )}
 
-            {canAssign && (
+            {canAssign && booking.suggestedStaff.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div>
-                  <label
-                    style={{
-                      fontSize: '11.5px',
-                      fontWeight: 600,
-                      color: 'var(--sub)',
-                      display: 'block',
-                      marginBottom: '6px',
-                    }}
-                  >
-                    Seleccionar personal aprobado
+                  <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--sub)', display: 'block', marginBottom: '6px' }}>
+                    Personal sugerido
                   </label>
                   <select
                     value={selectedStaffId}
                     onChange={(e) => setSelectedStaffId(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '9px 12px',
-                      borderRadius: '10px',
-                      border: '1px solid var(--line)',
-                      background: '#fff',
-                      font: 'inherit',
-                      fontSize: '12.5px',
-                      color: 'var(--ink)',
-                    }}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid var(--line)', background: '#fff', font: 'inherit', fontSize: '12.5px', color: 'var(--ink)' }}
                   >
-                    {verifiedStaffList.map((s) => (
+                    {booking.suggestedStaff.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} · Aprobada ({s.zone})
+                        {s.name}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {booking.assignedStaffId && (
+                {reassigning && (
                   <div>
-                    <label
-                      style={{
-                        fontSize: '11.5px',
-                        fontWeight: 600,
-                        color: 'var(--sub)',
-                        display: 'block',
-                        marginBottom: '6px',
-                      }}
-                    >
-                      Motivo de reasignación (opcional)
+                    <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--sub)', display: 'block', marginBottom: '6px' }}>
+                      Motivo de la reasignación
                     </label>
                     <input
                       type="text"
                       value={reassignReason}
                       onChange={(e) => setReassignReason(e.target.value)}
                       placeholder="Ej. Reajuste de ruta"
-                      style={{
-                        width: '100%',
-                        padding: '8px 12px',
-                        borderRadius: '10px',
-                        border: '1px solid var(--line)',
-                        font: 'inherit',
-                        fontSize: '12.5px',
-                      }}
+                      style={{ width: '100%', padding: '8px 12px', borderRadius: '10px', border: '1px solid var(--line)', font: 'inherit', fontSize: '12.5px' }}
                     />
                   </div>
                 )}
@@ -487,110 +403,64 @@ export const BookingDetailView: React.FC = () => {
                 <button
                   className="tbtn pri"
                   onClick={handleAssignStaff}
-                  disabled={assigning || verifiedStaffList.length === 0}
+                  disabled={assigning}
                   style={{ width: '100%', padding: '10px 14px', fontSize: '12.5px' }}
                 >
-                  {assigning
-                    ? 'Guardando…'
-                    : booking.assignedStaffId
-                      ? 'Reasignar personal'
-                      : 'Asignar personal'}
+                  {assigning ? 'Guardando…' : reassigning ? 'Reasignar personal' : 'Asignar personal'}
                 </button>
               </div>
             )}
           </div>
 
-          {/* Tarjeta Desglose Financiero (montos entregados por la API) */}
-          <div
-            className="proto-card"
-            style={{
-              background: 'linear-gradient(180deg, var(--wine), #380006)',
-              color: '#fff',
-              border: 'none',
-            }}
-          >
-            <div
-              style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                letterSpacing: '1px',
-                textTransform: 'uppercase',
-                color: 'var(--peach)',
-                marginBottom: '12px',
-              }}
-            >
+          <div className="proto-card" style={{ background: 'linear-gradient(180deg, var(--wine), #380006)', color: '#fff', border: 'none' }}>
+            <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--peach)', marginBottom: '12px' }}>
               Desglose financiero
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: '12px',
-                marginBottom: '8px',
-                color: '#f0dcd8',
-              }}
-            >
-              <span>Subtotal servicio:</span>
-              <b style={{ fontFamily: 'monospace' }}>{formatCurrencyRD(booking.subtotalAmount)}</b>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: '12px',
-                marginBottom: '8px',
-                color: '#f0dcd8',
-              }}
-            >
-              <span>ITBIS (18%):</span>
-              <b style={{ fontFamily: 'monospace' }}>{formatCurrencyRD(booking.itbisAmount)}</b>
-            </div>
-
+            <FilaDesglose label="Precio del servicio:" value={formatCurrencyRD(breakdown.categoryPrice)} />
+            {breakdown.extras.map((e) => (
+              <FilaDesglose key={e.name} label={"+ " + e.name + ":"} value={formatCurrencyRD(e.price)} />
+            ))}
+            <FilaDesglose label="Subtotal:" value={formatCurrencyRD(breakdown.subtotal)} />
+            <FilaDesglose label="ITBIS:" value={formatCurrencyRD(breakdown.itbis)} />
             <div
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 fontSize: '12.5px',
-                marginBottom: '10px',
+                margin: '4px 0 10px',
                 paddingBottom: '8px',
                 borderBottom: '1px solid rgba(255, 255, 255, 0.12)',
                 color: '#fff',
               }}
             >
               <span>Total cobrado al hogar:</span>
-              <b style={{ fontFamily: 'monospace' }}>{formatCurrencyRD(booking.totalAmount)}</b>
+              <b style={{ fontFamily: 'monospace' }}>{formatCurrencyRD(breakdown.total)}</b>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: '12px',
-                marginBottom: '12px',
-                color: '#f0dcd8',
-              }}
-            >
-              <span>Comisión Poppins (sobre subtotal):</span>
-              <b style={{ fontFamily: 'monospace' }}>-{formatCurrencyRD(booking.commissionAmount)}</b>
-            </div>
-
-            <div
-              style={{
-                borderTop: '1px solid rgba(255, 255, 255, 0.15)',
-                paddingTop: '10px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontSize: '14px',
-                fontWeight: 700,
-              }}
-            >
-              <span>Neto a liquidar:</span>
-              <span style={{ color: 'var(--tang2)', fontFamily: 'monospace' }}>
-                {formatCurrencyRD(booking.netAmount)}
-              </span>
-            </div>
+            {payment ? (
+              <>
+                <FilaDesglose label="Comisión Poppins:" value={"-" + formatCurrencyRD(payment.commission)} />
+                {payment.refunded > 0 && (
+                  <FilaDesglose label="Reembolsado al hogar:" value={"-" + formatCurrencyRD(payment.refunded)} />
+                )}
+                <div
+                  style={{
+                    borderTop: '1px solid rgba(255, 255, 255, 0.15)',
+                    paddingTop: '10px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: '14px',
+                    fontWeight: 700,
+                  }}
+                >
+                  <span>Neto a liquidar:</span>
+                  <span style={{ color: 'var(--tang2)', fontFamily: 'monospace' }}>{formatCurrencyRD(payment.net)}</span>
+                </div>
+              </>
+            ) : (
+              <div style={{ fontSize: '12px', color: '#f0dcd8' }}>Esta reserva todavía no tiene un pago registrado.</div>
+            )}
           </div>
         </div>
       </div>
@@ -600,7 +470,7 @@ export const BookingDetailView: React.FC = () => {
         onCancel={() => setCancelDialogOpen(false)}
         onConfirm={handleConfirmCancelNoStaff}
         title="¿Cancelar reserva por falta de personal?"
-        description={`La reserva ${booking.id} pasará a estado cancelada y se procesará el reembolso al cliente. Motivo registrado: "${cancelReason}".`}
+        description={"La reserva " + booking.code + " pasará a estado cancelada y se reembolsará al hogar. Motivo: " + cancelReason + "."}
         confirmLabel="Sí, cancelar reserva"
         cancelLabel="Volver"
         variant="danger"
@@ -614,18 +484,19 @@ export const BookingDetailView: React.FC = () => {
             type="text"
             value={cancelReason}
             onChange={(e) => setCancelReason(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '8px 10px',
-              borderRadius: '8px',
-              border: '1px solid var(--line)',
-              fontSize: '12.5px',
-            }}
+            style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--line)', fontSize: '12.5px' }}
           />
         </div>
       </ConfirmDialog>
     </div>
   );
 };
+
+const FilaDesglose: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '8px', color: '#f0dcd8' }}>
+    <span>{label}</span>
+    <b style={{ fontFamily: 'monospace' }}>{value}</b>
+  </div>
+);
 
 export default BookingDetailView;

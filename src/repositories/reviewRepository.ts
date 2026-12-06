@@ -1,56 +1,42 @@
-import { ReviewItem } from '@/types';
+import type { Page, ReviewItem } from '@/types';
 import { IReviewRepository } from './contracts';
-import {
-  apiClient,
-  clampPageLimit,
-  construirRuta,
-  RUTAS,
-  type PaginatedResponse,
-} from '@/lib/api';
+import { apiClient, clampPageLimit, construirRuta, RUTAS } from '@/lib/api';
+import type { Respuesta } from '@/lib/api/tipos';
+import { fechaSD } from '@/utils/dates';
 
-interface ApiResena {
-  id: string;
-  idReserva: string;
-  autor?: string;
-  hogar?: { nombres?: string; apellidos?: string } | null;
-  calificacion: number;
-  comentario?: string;
-  creadoEn?: string;
-  nombreServicio?: string;
-  nombrePersonal?: string;
-  estado?: 'visible' | 'reportada' | 'oculta';
-}
+type ApiResenas = Respuesta<'/empresa/resenas', 'get'>;
 
-function mapApiReview(r: ApiResena): ReviewItem {
-  const customerName =
-    r.autor ||
-    (r.hogar ? `${r.hogar.nombres ?? ''} ${r.hogar.apellidos ?? ''}`.trim() : '') ||
-    'Cliente';
-  return {
-    id: r.id,
-    bookingId: r.idReserva,
-    customerName,
-    rating: r.calificacion,
-    comment: r.comentario || '',
-    date: (r.creadoEn || '').slice(0, 10),
-    verified: true,
-    serviceName: r.nombreServicio || 'Servicio',
-    staffName: r.nombrePersonal,
-    status: r.estado ?? 'visible',
-  };
-}
-
+/**
+ * Reseñas de la empresa. El contrato no trae el autor ni el servicio: se muestran el código de la
+ * reserva, la fecha, la calificación, el comentario y las etiquetas (WEB-021).
+ */
 export class ReviewRepository implements IReviewRepository {
-  async list(): Promise<ReviewItem[]> {
-    const res = await apiClient.get<PaginatedResponse<ApiResena>>(
-      construirRuta(RUTAS.empresaResenas),
-      { query: { pagina: 1, limite: clampPageLimit(50) } }
-    );
-    return (res.elementos ?? []).map(mapApiReview);
+  async list(params?: { pagina?: number; limite?: number }): Promise<Page<ReviewItem>> {
+    const res = await apiClient.get<ApiResenas>(construirRuta(RUTAS.empresaResenas), {
+      query: { pagina: params?.pagina ?? 1, limite: clampPageLimit(params?.limite ?? 50) },
+    });
+    return {
+      items: res.elementos.map((r) => ({
+        id: r.idResena,
+        bookingId: r.idReserva,
+        bookingCode: r.codigoReserva,
+        rating: r.calificacion,
+        comment: r.comentario,
+        tags: r.etiquetas,
+        date: fechaSD(r.fecha),
+        status: r.estadoModeracion,
+      })),
+      page: res.pagina,
+      limit: res.limite,
+      total: res.total,
+    };
   }
 
-  async report(id: string, motivo: string): Promise<void> {
-    await apiClient.post(construirRuta(RUTAS.empresaResenaReportar, { id }), { motivo });
+  /** El contrato no recibe motivo (llega con la ORDEN-ALAN-WEB-4). */
+  async report(id: string): Promise<void> {
+    await apiClient.post(construirRuta(RUTAS.empresaResenaReportar, { id }), undefined, {
+      idempotencyKey: true,
+    });
   }
 }
 

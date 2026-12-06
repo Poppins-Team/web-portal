@@ -1,87 +1,116 @@
-import React, { useEffect, useState } from 'react';
-import { adminAuditRepo } from '../services';
-import { useAdminAuthStore } from '../store';
-import { ROLE_LABELS } from '../permissions';
-import { AuditEvent } from '../types';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import React, { useState } from 'react';
+import { adminAuditRepo, TAMANO_PAGINA_ADMIN } from '../services';
+import { useListaServidor, useParamsUrl } from '../hooks';
+import { EstadoLista, estiloCampo } from '../components/Lista';
 import { formatDateTime } from '@/utils/format';
-import { getErrorMessage } from '@/lib/api';
-import { showToast } from '@/utils/toast';
 
 /**
- * A10 · Bitácora de auditoría (/admin/auditoria)
- * Visible exclusivamente para nivel `superadmin`.
+ * A10 · Bitácora de auditoría (/admin/auditoria). Visible solo para el nivel `superadmin`.
+ * Filtros del servidor: desde, hasta, identificador del administrador y acción; paginación de 25.
  */
 export const AdminAuditPage: React.FC = () => {
-  const { user: actor } = useAdminAuthStore();
-  const [loading, setLoading] = useState(true);
-  const [events, setEvents] = useState<AuditEvent[]>([]);
-  const [search, setSearch] = useState('');
+  const url = useParamsUrl();
+  const desde = url.get('desde');
+  const hasta = url.get('hasta');
+  const idAdministrador = url.get('idAdministrador');
+  const accion = url.get('accion');
+  const [accionInput, setAccionInput] = useState(accion);
+  const [adminInput, setAdminInput] = useState(idAdministrador);
 
-  useEffect(() => {
-    if (!actor) return;
-    setLoading(true);
-    adminAuditRepo
-      .list(actor)
-      .then(setEvents)
-      .catch((err) => showToast(getErrorMessage(err, 'No se pudo cargar la bitácora.'), 'error'))
-      .finally(() => setLoading(false));
-  }, [actor]);
-
-  if (loading) return <LoadingSkeleton rows={5} />;
-
-  const q = search.toLowerCase().trim();
-  const filtered = events.filter((e) =>
-    q ? `${e.action} ${e.actorName} ${e.entityType} ${e.entityId} ${e.reason}`.toLowerCase().includes(q) : true
+  const lista = useListaServidor(
+    () =>
+      adminAuditRepo.list({
+        desde: desde || undefined,
+        hasta: hasta || undefined,
+        idAdministrador: idAdministrador || undefined,
+        accion: accion || undefined,
+        pagina: url.pagina,
+        limite: TAMANO_PAGINA_ADMIN,
+      }),
+    `${desde}|${hasta}|${idAdministrador}|${accion}|${url.pagina}`
   );
 
   return (
     <div className="proto-pane">
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        <span className="proto-muted">Registro inmutable de auditoría ({filtered.length} eventos)</span>
-        <div className="search" style={{ marginLeft: 'auto', width: 240 }}>
-          <span>🔎</span>
-          <input
-            placeholder="Acción, actor o entidad…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-      </div>
+      <form
+        className="filterbar"
+        style={{ alignItems: 'center' }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          url.set({ accion: accionInput.trim() || undefined, idAdministrador: adminInput.trim() || undefined });
+        }}
+      >
+        <span className="proto-muted">Registro de auditoría{lista.data ? ` (${lista.data.total} eventos)` : ''}</span>
+        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+          Desde
+          <input type="date" value={desde} onChange={(e) => url.set({ desde: e.target.value || undefined })} style={{ ...estiloCampo, width: 150 }} />
+        </label>
+        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          Hasta
+          <input type="date" value={hasta} onChange={(e) => url.set({ hasta: e.target.value || undefined })} style={{ ...estiloCampo, width: 150 }} />
+        </label>
+        <input
+          placeholder="Acción (ej. certificar_empresa)"
+          value={accionInput}
+          onChange={(e) => setAccionInput(e.target.value)}
+          aria-label="Filtrar por acción"
+          style={{ ...estiloCampo, width: 210 }}
+        />
+        <input
+          placeholder="ID del administrador"
+          value={adminInput}
+          onChange={(e) => setAdminInput(e.target.value)}
+          aria-label="Filtrar por administrador"
+          style={{ ...estiloCampo, width: 200 }}
+        />
+        <button type="submit" className="tbtn pri">
+          Filtrar
+        </button>
+      </form>
 
       <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-        <table className="proto-table">
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>Actor</th>
-              <th>Acción</th>
-              <th>Entidad</th>
-              <th>Anterior → Nuevo</th>
-              <th>Motivo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((e) => (
-              <tr key={e.id}>
-                <td style={{ fontSize: 11.5 }}>{e.timestamp ? formatDateTime(e.timestamp) : '—'}</td>
-                <td>
-                  <b>{e.actorName}</b>
-                  <div className="proto-muted" style={{ fontSize: 11 }}>
-                    {ROLE_LABELS[e.actorRole] ?? e.actorRole}
-                  </div>
-                </td>
-                <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{e.action}</td>
-                <td>{e.entityType} · {e.entityId}</td>
-                <td style={{ fontSize: 11.5 }}>
-                  {e.before ? `${e.before} → ` : ''}
-                  <b>{e.after || '—'}</b>
-                </td>
-                <td style={{ fontSize: 12 }}>{e.reason || '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <EstadoLista
+          data={lista.data}
+          loading={lista.loading}
+          error={lista.error}
+          onRetry={lista.recargar}
+          fallback="No se pudo cargar la bitácora."
+          vacio="No hay eventos con estos filtros."
+          onPagina={url.setPagina}
+        >
+          {(items) => (
+            <table className="proto-table">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Administrador</th>
+                  <th>Acción</th>
+                  <th>Entidad</th>
+                  <th>Anterior → Nuevo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((e) => (
+                  <tr key={e.id}>
+                    <td style={{ fontSize: 11.5 }}>{formatDateTime(e.date)}</td>
+                    <td>
+                      <b>{e.adminName}</b>
+                    </td>
+                    <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{e.action}</td>
+                    <td>
+                      {e.entity}
+                      {e.entityId ? ` · ${e.entityId}` : ''}
+                    </td>
+                    <td style={{ fontSize: 11.5 }}>
+                      {e.before ? `${e.before} → ` : ''}
+                      <b>{e.after ?? '—'}</b>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </EstadoLista>
       </div>
     </div>
   );

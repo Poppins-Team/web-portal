@@ -5,7 +5,7 @@ import imagotipoDark from '@/assets/brand/poppins-imagotipo-dark.png';
 
 /**
  * CuentaLayout (ORDEN-ALAN-WEB-1, D-1 & W1)
- * Layout público y responsive fuera de AuthLayout (sin avisos de demo):
+ * Layout público y responsive fuera de AuthLayout :
  * - < 768px: fondo #F6EFE9, logo de color arriba (44px), tarjeta debajo y pie.
  * - >= 768px: panel vino #4F000B a la izquierda y tarjeta centrada (max 440px) a la derecha.
  */

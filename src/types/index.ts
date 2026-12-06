@@ -1,6 +1,7 @@
 /**
- * Poppins Domain Types - Alineados con docs/openapi.yaml (v1).
- * Estados en minúscula y montos en RD$ convertidos desde centavos en los mappers.
+ * Tipos de la interfaz del portal de empresa. Se construyen desde los tipos generados del
+ * contrato (`src/lib/api/esquema.d.ts`) en los mapeadores de `src/repositories`.
+ * Estados en minúscula; los montos están en RD$ y solo se convierten desde centavos (no se calculan).
  */
 
 export type BookingStatus =
@@ -12,10 +13,9 @@ export type BookingStatus =
   | 'cancelada';
 
 export type StaffVerificationStatus = 'pendiente' | 'aprobada' | 'rechazada';
+export type StaffAvailability = 'disponible' | 'no_disponible' | 'vacaciones';
 
 export type CompanyStatus = 'pendiente' | 'certificada' | 'suspendida';
-
-export type ServiceCategory = 'express' | 'profunda' | 'mudanza';
 
 export type TicketStatus = 'abierto' | 'en_proceso' | 'respondido' | 'resuelto';
 export type TicketPriority = 'alta' | 'media' | 'baja';
@@ -26,144 +26,259 @@ export type TicketType =
   | 'calidad'
   | 'otro';
 
-export interface BookingEvent {
+export interface Page<T> {
+  items: T[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export interface StaffRef {
   id: string;
-  bookingId: string;
-  timestamp: string;
-  previousStatus: BookingStatus | null;
-  newStatus: BookingStatus;
-  note: string;
-  actor: string;
+  name: string;
 }
 
 export interface Booking {
   id: string;
-  customerName: string;
-  customerPhone: string;
-  address: string;
-  zone: string;
-  serviceId: string;
-  serviceName: string;
-  date: string; // YYYY-MM-DD
-  time: string; // e.g. "10:00 AM"
-  durationHours: number;
-  /** Montos entregados directamente por la API (convertidos de centavos a RD$). */
-  subtotalAmount: number;
-  itbisAmount: number;
-  totalAmount: number;
-  commissionAmount: number;
-  netAmount: number;
+  code: string;
   status: BookingStatus;
+  /** Instante ISO 8601 de la reserva. */
+  startsAt: string;
+  /** Fecha (YYYY-MM-DD) en Santo Domingo. */
+  date: string;
+  /** Hora (HH:mm) en Santo Domingo. */
+  time: string;
+  serviceName: string;
+  zone: string;
+  totalAmount: number;
   assignedStaffId: string | null;
   assignedStaffName: string | null;
-  paymentApproved: boolean;
-  events: BookingEvent[];
-  notes?: string;
-  createdAt: string;
+}
+
+export interface BookingAddress {
+  alias: string | null;
+  street: string | null;
+  sector: string;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface BookingDetail extends Booking {
+  serviceId: string;
+  slot: { id: string; start: string; end: string };
+  address: BookingAddress;
+  rooms: number | null;
+  notes: string | null;
+  breakdown: {
+    categoryPrice: number;
+    extras: Array<{ name: string; price: number }>;
+    subtotal: number;
+    itbis: number;
+    total: number;
+  };
+  /** `null` si la reserva aún no tiene pago. */
+  payment: {
+    status: string;
+    charged: number;
+    commission: number;
+    net: number;
+    refunded: number;
+  } | null;
+  assignedAt: string | null;
+  receptionConfirmedAt: string | null;
+  arrivedAt: string | null;
+  startedAt: string | null;
+  cancelReason: string | null;
+  suggestedStaff: StaffRef[];
+}
+
+export interface StaffSchedule {
+  day: number;
+  start: string;
+  end: string;
+}
+
+export interface StaffVerification {
+  id: string;
+  status: StaffVerificationStatus;
+  notes: string | null;
+  sentAt: string;
+  decidedAt: string | null;
+  documents: string[];
 }
 
 export interface Staff {
   id: string;
   name: string;
-  zone: string;
-  status: StaffVerificationStatus;
-  accountStatus?: 'activa' | 'suspendida' | 'invitada';
-  phone: string;
+  firstName: string;
+  lastName: string;
   email: string;
-  rating: number;
-  completedJobs: number;
-  activeAssignments: number;
+  photoUrl: string | null;
+  zoneId: string;
+  zone: string;
+  accountStatus: 'activa' | 'suspendida';
+  status: StaffVerificationStatus;
+  availability: StaffAvailability;
+  /** Verificado, activo y disponible (lo decide la API). */
+  assignable: boolean;
+  createdAt: string;
 }
 
-export interface ServiceItem {
+export interface StaffDetail extends Staff {
+  categoryIds: string[];
+  schedule: StaffSchedule[];
+  verifications: StaffVerification[];
+}
+
+export interface NewStaffInput {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+  zoneId: string;
+  categoryIds: string[];
+  schedule: StaffSchedule[];
+  policyVersion: string;
+  idCard: File | null;
+  criminalRecord: File | null;
+}
+
+/** Categoría del catálogo con su estado en la empresa. */
+export interface CatalogService {
   id: string;
   name: string;
-  description: string;
-  durationHours: number;
-  price: number; // En RD$ (convertido desde precioCentavos)
-  active: boolean;
-  category: ServiceCategory;
+  description: string | null;
+  offered: boolean;
+  /** RD$; `null` si la empresa no la ofrece. */
+  price: number | null;
+  durationMinutes: number | null;
+}
+
+export interface CompanyZone {
+  id: string;
+  zone: string;
+  province: string;
+  staffCount: number;
 }
 
 export interface CompanyProfile {
   id: string;
+  legalName: string;
   commercialName: string;
-  legalName?: string;
   rnc: string;
   email: string;
   phone: string;
-  coverageZone: string;
   address: string;
+  description: string | null;
+  logoUrl: string | null;
+  bank: string | null;
+  accountNumber: string | null;
   status: CompanyStatus;
-  isVerified: boolean;
+  certifiedAt: string | null;
+  /** Tasa propia de comisión (%); `null` = la general. */
+  commissionRate: number | null;
   rating: number;
   totalReviews: number;
-  completedServicesCount: number;
 }
 
 export interface ReviewItem {
   id: string;
   bookingId: string;
-  customerName: string;
-  rating: number; // 1 to 5
-  comment: string;
+  bookingCode: string;
+  rating: number; // 1 a 5
+  comment: string | null;
+  tags: string[];
   date: string;
-  verified: boolean;
-  serviceName: string;
-  staffName?: string;
-  status?: 'visible' | 'reportada' | 'oculta';
+  status: 'visible' | 'reportada' | 'oculta';
 }
 
 export interface FinanceTransaction {
   id: string;
   bookingId: string;
-  date: string;
-  serviceName: string;
-  subtotalAmount: number;
-  itbisAmount: number;
-  grossAmount: number;
-  commissionAmount: number;
-  netAmount: number;
-  paymentStatus?: string;
-}
-
-export interface FinanceSummary {
-  subtotalIncome: number;
-  itbisTotal: number;
-  grossIncome: number;
+  bookingCode: string;
+  bookingDate: string;
+  paymentStatus: string;
+  charged: number;
   commission: number;
-  netIncome: number;
-  weeklyChart: { day: string; amount: number }[];
-  transactions: FinanceTransaction[];
+  net: number;
+  refunded: number;
+  settlement: 'por_liquidar' | 'liquidada';
+  settledAt: string | null;
+  paidAt: string | null;
 }
 
-export interface ScheduleSlot {
+export interface CompanyMetrics {
+  from: string;
+  to: string;
+  punctualityToleranceMinutes: number;
+  servicesByCategory: Array<{ id: string; name: string; completed: number }>;
+  grossIncome: number;
+  netIncome: number;
+  commission: number;
+  refunded: number;
+  paidBookings: number;
+  averageTicket: number;
+  ratingTrend: Array<{ week: string; average: number; reviews: number }>;
+  punctuality: { measured: number; onTime: number; rate: number | null };
+  repurchase: { households: number; repeating: number; rate: number | null };
+}
+
+/** Reserva dentro de un cupo o sin asignar en la agenda. */
+export interface AgendaBooking {
   id: string;
-  dayOfWeek: 'LUN' | 'MAR' | 'MIÉ' | 'JUE' | 'VIE' | 'SÁB' | 'DOM';
+  code: string;
+  status: BookingStatus;
+  startsAt: string;
   date: string;
   time: string;
-  serviceName: string;
-  team: string;
-  bookingId: string;
-  status: BookingStatus;
+  category: string;
+  sector: string;
+  staffId: string | null;
+  staffName: string | null;
 }
 
-export interface CompanyTicketMessage {
+export interface AgendaSlot {
   id: string;
-  senderRole: string;
-  senderName: string;
+  start: string;
+  end: string;
+  /** Fecha (YYYY-MM-DD) de inicio en Santo Domingo. */
+  date: string;
+  startTime: string;
+  endTime: string;
+  capacity: number;
+  occupied: number;
+  free: number;
+  bookings: AgendaBooking[];
+}
+
+export interface Agenda {
+  from: string;
+  to: string;
+  view: 'dia' | 'semana' | 'mes';
+  slots: AgendaSlot[];
+  unassigned: AgendaBooking[];
+}
+
+export interface TicketMessage {
+  id: string;
+  author: 'hogar' | 'empresa' | 'soporte';
   body: string;
   timestamp: string;
 }
 
 export interface CompanyTicket {
   id: string;
-  bookingId?: string | null;
+  code: string;
+  bookingId: string | null;
   type: TicketType;
-  description: string;
-  status: TicketStatus;
   priority: TicketPriority;
+  status: TicketStatus;
+  slaDueAt: string | null;
   createdAt: string;
-  updatedAt?: string;
-  messages: CompanyTicketMessage[];
+  updatedAt: string;
+  /** Solo en el detalle. */
+  resolution?: string | null;
+  resolvedAt?: string | null;
+  messages: TicketMessage[];
 }

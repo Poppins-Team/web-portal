@@ -1,0 +1,385 @@
+/**
+ * PW-23 / PW-24 (ORDEN-ALAN-WEB-3, W2): cada operación que usa el portal (`RUTAS`) se ejecuta contra
+ * una API falsa que valida petición y respuesta con el contrato. Al final se comprueba que ninguna
+ * operación quedó sin probar. Los datos de respuesta se generan desde el propio contrato.
+ */
+import { describe, it, expect, afterEach } from 'vitest';
+import {
+  availabilityRepository,
+  bookingRepository,
+  catalogRepository,
+  companyRepository,
+  companyTicketRepository,
+  financeRepository,
+  reviewRepository,
+  staffRepository,
+} from '@/repositories';
+import {
+  adminAuditRepo,
+  adminBookingRepo,
+  adminCatalogRepo,
+  adminCompanyRepo,
+  adminConfigRepo,
+  adminFinanceRepo,
+  adminReportRepo,
+  adminReviewRepo,
+  adminTicketRepo,
+  adminUserRepo,
+  adminVerificationRepo,
+} from '@/features/admin/services';
+import { apiClient, construirRuta, RUTAS } from '@/lib/api';
+import { instalarApiFalsa, operacionesProbadas, TextoFalso, type PeticionRegistrada } from './apiFalsa';
+import { ejemplo, ejemploPagina, uuid } from './contrato';
+
+const ID = uuid(1);
+const ID2 = uuid(2);
+
+let api: ReturnType<typeof instalarApiFalsa> | null = null;
+afterEach(() => api?.restaurar());
+
+describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () => {
+  it('perfil: lee y actualiza solo los campos editables; zonas', async () => {
+    api = instalarApiFalsa({
+      'GET /empresa/perfil': ejemplo('GET', '/empresa/perfil', { estado: 'certificada', tasaComision: null }),
+      'PATCH /empresa/perfil': ejemplo('PATCH', '/empresa/perfil', { nombreComercial: 'Limpieza Brillante' }),
+      'GET /empresa/zonas': ejemplo('GET', '/empresa/zonas'),
+    });
+    const perfil = await companyRepository.getProfile();
+    expect(perfil.commissionRate).toBeNull();
+    const actualizado = await companyRepository.updateProfile({
+      commercialName: 'Limpieza Brillante',
+      description: null,
+      phone: '809-555-0100',
+      bank: 'Banco Popular',
+      accountNumber: '123456',
+    });
+    expect(actualizado.commercialName).toBe('Limpieza Brillante');
+    expect(api.peticiones.find((p) => p.metodo === 'PATCH')?.cuerpo).toEqual({
+      nombreComercial: 'Limpieza Brillante',
+      descripcion: null,
+      telefonoContacto: '809-555-0100',
+      banco: 'Banco Popular',
+      numeroCuenta: '123456',
+    });
+    expect((await companyRepository.listZones()).length).toBeGreaterThan(0);
+  });
+
+  it('reservas: lista con filtro de estado, detalle, asignar, reasignar y cancelar sin personal', async () => {
+    const detalle = ejemplo('GET', '/empresa/reservas/{id}', { idReserva: ID });
+    api = instalarApiFalsa({
+      'GET /empresa/reservas': ejemploPagina('GET', '/empresa/reservas', { estado: 'confirmada' }, 40),
+      [`GET /empresa/reservas/${ID}`]: detalle,
+      [`POST /empresa/reservas/${ID}/asignar`]: detalle,
+      [`POST /empresa/reservas/${ID}/reasignar`]: detalle,
+      [`POST /empresa/reservas/${ID}/cancelar`]: detalle,
+    });
+    const lista = await bookingRepository.list({ status: 'confirmada', pagina: 2, limite: 25 });
+    expect(lista.total).toBe(40);
+    expect(api.peticiones[0].consulta).toEqual({ estado: 'confirmada', pagina: '2', limite: '25' });
+    const d = await bookingRepository.getById(ID);
+    expect(d.id).toBe(ID);
+    await bookingRepository.assignStaff(ID, ID2);
+    await bookingRepository.reassignStaff(ID, ID2, 'El personal asignado tuvo un imprevisto');
+    await bookingRepository.cancelNoStaff(ID, 'No hay personal disponible para esa hora');
+    expect(api.peticiones.find((p) => p.ruta.endsWith('/asignar'))?.cuerpo).toEqual({ idPersonal: ID2 });
+    expect(api.peticiones.find((p) => p.ruta.endsWith('/reasignar'))?.cuerpo).toMatchObject({ idPersonal: ID2 });
+  });
+
+  it('agenda y cupos: consulta con zona horaria, crear, editar y eliminar', async () => {
+    api = instalarApiFalsa({
+      'GET /empresa/agenda': ejemplo('GET', '/empresa/agenda'),
+      'GET /empresa/cupos': ejemplo('GET', '/empresa/cupos'),
+      'POST /empresa/cupos': ejemplo('POST', '/empresa/cupos'),
+      [`PATCH /empresa/cupos/${ID}`]: ejemplo('PATCH', '/empresa/cupos/{id}'),
+      [`DELETE /empresa/cupos/${ID}`]: undefined,
+    });
+    const agenda = await availabilityRepository.getAgenda({ from: '2026-03-09', to: '2026-03-15', view: 'semana' });
+    expect(agenda.slots[0].capacity).toBeGreaterThan(0);
+    expect(api.peticiones[0].consulta.desde).toBe('2026-03-09T00:00:00-04:00');
+    await availabilityRepository.createSlot({ date: '2026-03-10', startTime: '09:00', endTime: '12:00', capacity: 2 });
+    await availabilityRepository.updateSlot(ID, { date: '2026-03-10', startTime: '10:00', endTime: '13:00', capacity: 3 });
+    await availabilityRepository.deleteSlot(ID);
+    expect(api.peticiones.find((p) => p.metodo === 'POST')?.cuerpo).toEqual({
+      inicio: '2026-03-10T09:00:00-04:00',
+      fin: '2026-03-10T12:00:00-04:00',
+      capacidad: 2,
+    });
+    // GET /empresa/cupos (listado de cupos) también cumple el contrato.
+    await apiClient.get(construirRuta(RUTAS.empresaCupos), {
+      query: { desde: '2026-03-09T00:00:00-04:00', hasta: '2026-03-15T23:59:00-04:00' },
+    });
+  });
+
+  it('catálogo y servicios: categorías, ofrecer, editar y dejar de ofrecer', async () => {
+    api = instalarApiFalsa({
+      'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
+      'GET /catalogo/servicios-adicionales': ejemplo('GET', '/catalogo/servicios-adicionales'),
+      'GET /empresa/servicios': ejemplo('GET', '/empresa/servicios'),
+      [`PUT /empresa/servicios/${ID}`]: ejemplo('PUT', '/empresa/servicios/{id}'),
+      [`DELETE /empresa/servicios/${ID}`]: undefined,
+    });
+    const servicios = await catalogRepository.list();
+    expect(servicios.length).toBeGreaterThan(0);
+    await catalogRepository.save(ID, { price: 1850, durationMinutes: 180 });
+    expect(api.peticiones.find((p) => p.metodo === 'PUT')?.cuerpo).toEqual({ precioCentavos: 185000, duracionMinutos: 180 });
+    await catalogRepository.stopOffering(ID);
+    await apiClient.get(construirRuta(RUTAS.catalogoAdicionales));
+  });
+
+  it('personal: lista, detalle, alta multipart, suspender y reactivar', async () => {
+    const detalle = ejemplo('GET', '/empresa/personal/{id}', { idPersonal: ID });
+    api = instalarApiFalsa(
+      {
+        'GET /empresa/personal': ejemplo('GET', '/empresa/personal'),
+        [`GET /empresa/personal/${ID}`]: detalle,
+        'POST /empresa/personal': detalle,
+        [`POST /empresa/personal/${ID}/suspender`]: undefined,
+        [`POST /empresa/personal/${ID}/reactivar`]: undefined,
+      },
+      { datos: { 'POST /empresa/personal': 'NuevoPersonal' } }
+    );
+    expect((await staffRepository.list()).length).toBeGreaterThan(0);
+    expect((await staffRepository.getById(ID)).id).toBe(ID);
+    await staffRepository.create({
+      firstName: 'Ana',
+      lastName: 'Pérez',
+      email: 'ana@correo.do',
+      password: 'Contrasena123',
+      zoneId: ID2,
+      categoryIds: [ID],
+      schedule: [{ day: 1, start: '08:00', end: '17:00' }],
+      policyVersion: '1.0',
+      idCard: new File(['x'], 'cedula.pdf', { type: 'application/pdf' }),
+      criminalRecord: new File(['x'], 'antecedentes.pdf', { type: 'application/pdf' }),
+    });
+    await staffRepository.suspend(ID);
+    await staffRepository.reactivate(ID);
+  });
+
+  it('finanzas, métricas, reseñas y tickets', async () => {
+    const ticket = ejemplo('GET', '/empresa/tickets/{id}', { idTicket: ID });
+    api = instalarApiFalsa({
+      'GET /empresa/pagos': ejemploPagina('GET', '/empresa/pagos'),
+      'GET /empresa/metricas': ejemplo('GET', '/empresa/metricas'),
+      'GET /empresa/resenas': ejemploPagina('GET', '/empresa/resenas'),
+      [`POST /empresa/resenas/${ID}/reportar`]: undefined,
+      'GET /empresa/tickets': ejemploPagina('GET', '/empresa/tickets'),
+      'POST /empresa/tickets': ticket,
+      [`GET /empresa/tickets/${ID}`]: ticket,
+      [`POST /empresa/tickets/${ID}/mensajes`]: ejemplo('POST', '/empresa/tickets/{id}/mensajes'),
+    });
+    expect((await financeRepository.listPayments({ settlement: 'por_liquidar' })).items.length).toBeGreaterThan(0);
+    expect((await financeRepository.getMetrics({ from: '2026-03-01', to: '2026-03-31' })).paidBookings).toBeGreaterThan(0);
+    expect((await reviewRepository.list()).items.length).toBeGreaterThan(0);
+    await reviewRepository.report(ID);
+    expect((await companyTicketRepository.list()).items.length).toBeGreaterThan(0);
+    await companyTicketRepository.create({ tipo: 'otro', descripcion: 'Necesito ayuda con un cobro', idReserva: ID2 });
+    await companyTicketRepository.getById(ID);
+    await companyTicketRepository.reply(ID, 'Gracias por la respuesta');
+  });
+
+  it('métricas en CSV, registro de empresa multipart y /yo', async () => {
+    api = instalarApiFalsa(
+      {
+        'GET /empresa/metricas': new TextoFalso('categoria,completados\nLimpieza,3\n'),
+        'POST /registro/empresa': ejemplo('POST', '/registro/empresa'),
+        'GET /yo': ejemplo('GET', '/yo'),
+      },
+      { datos: { 'POST /registro/empresa': 'RegistroEmpresa' } }
+    );
+    expect(await financeRepository.exportMetricsCsv({ from: '2026-03-01', to: '2026-03-31' })).toContain('Limpieza');
+    expect(api.peticiones[0].consulta.formato).toBe('csv');
+    const registro = await companyRepository.registerCompany({
+      empresa: {
+        razonSocial: 'Limpieza Brillante SRL',
+        nombreComercial: 'Limpieza Brillante',
+        rnc: '131234567',
+        correoEmpresarial: 'info@brillante.do',
+        telefono: '809-555-0100',
+        direccionFiscal: 'Calle Principal 10, Santo Domingo',
+      },
+      zonas: [
+        { zona: 'Naco', provincia: 'Distrito Nacional' },
+        { zona: 'Piantini', provincia: 'Distrito Nacional' },
+      ],
+      responsable: {
+        nombres: 'Laura',
+        apellidos: 'Martínez',
+        correo: 'laura@brillante.do',
+        contrasena: 'Contrasena123',
+      },
+      versionPolitica: '1.0',
+      documentos: {
+        rnc: new File(['x'], 'rnc.pdf', { type: 'application/pdf' }),
+        poliza: new File(['x'], 'poliza.pdf', { type: 'application/pdf' }),
+        representanteLegal: new File(['x'], 'rep.pdf', { type: 'application/pdf' }),
+      },
+    });
+    expect(registro.id).toBeTruthy();
+    await apiClient.get(construirRuta(RUTAS.yo));
+  });
+});
+
+describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
+  it('cuentas y administradores', async () => {
+    const cuenta = ejemplo('GET', '/admin/cuentas/{rol}/{id}', { id: ID });
+    api = instalarApiFalsa({
+      'GET /admin/cuentas': ejemploPagina('GET', '/admin/cuentas', { rol: 'personal', estado: 'activa', nivel: null }),
+      [`GET /admin/cuentas/personal/${ID}`]: cuenta,
+      [`POST /admin/cuentas/personal/${ID}/suspender`]: cuenta,
+      [`POST /admin/cuentas/personal/${ID}/reactivar`]: cuenta,
+      [`PATCH /admin/cuentas/personal/${ID}/credenciales`]: undefined,
+      [`DELETE /admin/cuentas/personal/${ID}`]: { resultado: 'anonimizado' },
+      'POST /admin/administradores': cuenta,
+      [`PATCH /admin/administradores/${ID}/nivel`]: cuenta,
+    });
+    const lista = await adminUserRepo.list({ rol: 'personal', estado: 'activa', q: 'ana', pagina: 2 });
+    expect(api.peticiones[0].consulta).toEqual({ rol: 'personal', estado: 'activa', q: 'ana', pagina: '2', limite: '25' });
+    expect(lista.items[0].role).toBe('personal');
+    await adminUserRepo.getById('personal', ID);
+    await adminUserRepo.suspend('personal', ID);
+    await adminUserRepo.reactivate('personal', ID);
+    await adminUserRepo.updateCredentials('personal', ID, { correo: 'nuevo@correo.do' });
+    expect(await adminUserRepo.remove('personal', ID)).toBe('anonimizado');
+    await adminUserRepo.createAdmin({
+      nombres: 'Rosa',
+      apellidos: 'Díaz',
+      correo: 'rosa@poppins.do',
+      contrasena: 'Contrasena123',
+      nivel: 'soporte',
+      versionPolitica: '1.0',
+    });
+    await adminUserRepo.changeAdminLevel(ID, 'finanzas');
+  });
+
+  it('empresas y verificaciones', async () => {
+    const empresa = ejemplo('GET', '/admin/empresas/{id}', { idEmpresa: ID });
+    const verificacion = ejemplo('GET', '/admin/verificaciones/personal/{id}', { idVerificacion: ID });
+    api = instalarApiFalsa({
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', { estado: 'pendiente' }),
+      [`GET /admin/empresas/${ID}`]: empresa,
+      [`POST /admin/empresas/${ID}/certificar`]: empresa,
+      [`POST /admin/empresas/${ID}/rechazar`]: empresa,
+      [`POST /admin/empresas/${ID}/suspender`]: empresa,
+      [`POST /admin/empresas/${ID}/reactivar`]: empresa,
+      [`PATCH /admin/empresas/${ID}/comision`]: ejemplo('PATCH', '/admin/empresas/{id}/comision', { tasaComision: null }),
+      'GET /admin/verificaciones': ejemploPagina('GET', '/admin/verificaciones'),
+      [`GET /admin/verificaciones/personal/${ID}`]: verificacion,
+      [`POST /admin/verificaciones/personal/${ID}/aprobar`]: verificacion,
+      [`POST /admin/verificaciones/personal/${ID}/rechazar`]: verificacion,
+      [`GET /admin/documentos/personal/${ID2}/url`]: ejemplo('GET', '/admin/documentos/{tipo}/{id}/url', { url: 'https://archivos.poppins.do/doc-firmado' }),
+    });
+    await adminCompanyRepo.list({ estado: 'pendiente' });
+    await adminCompanyRepo.getById(ID);
+    await adminCompanyRepo.certify(ID);
+    await adminCompanyRepo.reject(ID, 'Falta el certificado de la póliza');
+    await adminCompanyRepo.suspend(ID, 'Incumplimiento reiterado');
+    await adminCompanyRepo.reactivate(ID);
+    expect(await adminCompanyRepo.updateCommission(ID, null)).toBeNull();
+    expect(api.peticiones.find((p) => p.ruta.endsWith('/comision'))?.cuerpo).toEqual({ tasaComision: null });
+    await adminVerificationRepo.list({ tipo: 'personal', estado: 'pendiente' });
+    await adminVerificationRepo.getStaff(ID);
+    await adminVerificationRepo.approve(ID);
+    await adminVerificationRepo.reject(ID, 'La cédula no se lee');
+    expect(api.peticiones.find((p) => p.ruta.endsWith('/rechazar') && p.ruta.includes('verificaciones'))?.cuerpo).toEqual({
+      observaciones: 'La cédula no se lee',
+    });
+    expect(await adminVerificationRepo.getDocumentUrl('personal', ID2)).toMatch(/^https:/);
+  });
+
+  it('reservas, catálogo general, soporte y reseñas', async () => {
+    const reserva = ejemplo('GET', '/admin/reservas/{id}', { idReserva: ID });
+    const categoria = ejemplo('GET', '/admin/categorias/{id}');
+    const ticket = ejemplo('GET', '/admin/tickets/{id}', { idTicket: ID });
+    api = instalarApiFalsa({
+      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas'),
+      [`GET /admin/reservas/${ID}`]: reserva,
+      [`POST /admin/reservas/${ID}/cancelar`]: ejemplo('POST', '/admin/reservas/{id}/cancelar', { reembolsoCentavos: 218300 }),
+      'GET /admin/categorias': ejemplo('GET', '/admin/categorias'),
+      'POST /admin/categorias': categoria,
+      [`PATCH /admin/categorias/${ID}`]: categoria,
+      [`DELETE /admin/categorias/${ID}`]: undefined,
+      'GET /admin/servicios-adicionales': ejemplo('GET', '/admin/servicios-adicionales'),
+      'POST /admin/servicios-adicionales': ejemplo('POST', '/admin/servicios-adicionales'),
+      [`PATCH /admin/servicios-adicionales/${ID}`]: ejemplo('PATCH', '/admin/servicios-adicionales/{id}'),
+      [`DELETE /admin/servicios-adicionales/${ID}`]: undefined,
+      'GET /admin/tickets': ejemploPagina('GET', '/admin/tickets'),
+      [`GET /admin/tickets/${ID}`]: ticket,
+      [`POST /admin/tickets/${ID}/asignar`]: ticket,
+      [`POST /admin/tickets/${ID}/mensajes`]: ejemplo('POST', '/admin/tickets/{id}/mensajes'),
+      [`POST /admin/tickets/${ID}/resolver`]: ticket,
+      'GET /admin/resenas': ejemploPagina('GET', '/admin/resenas'),
+      [`POST /admin/resenas/${ID}/moderar`]: ejemplo('POST', '/admin/resenas/{id}/moderar'),
+    });
+    await adminBookingRepo.list({ estado: 'confirmada', codigo: 'POP-1', desde: '2026-03-01', hasta: '2026-03-31' });
+    await adminBookingRepo.getById(ID);
+    const cancelada = await adminBookingRepo.cancelByIntervention(ID, 'Incidente en el domicilio');
+    expect(cancelada.refundRD).toBe(2183);
+
+    await adminCatalogRepo.listCategories();
+    await adminCatalogRepo.createCategory({ name: 'Limpieza express', description: null, referencePriceRD: 1500, referenceMinutes: 120 });
+    await adminCatalogRepo.updateCategory(ID, { referencePriceRD: null });
+    await adminCatalogRepo.deleteCategory(ID);
+    await adminCatalogRepo.listAddons();
+    await adminCatalogRepo.createAddon('Limpieza de horno');
+    await adminCatalogRepo.updateAddon(ID, 'Limpieza de nevera');
+    await adminCatalogRepo.deleteAddon(ID);
+
+    await adminTicketRepo.list({ estado: 'abierto', prioridad: 'alta', sla: 'vencido' });
+    await adminTicketRepo.getById(ID);
+    await adminTicketRepo.assign(ID);
+    await adminTicketRepo.reply(ID, 'Estamos revisando tu caso');
+    await adminTicketRepo.resolve(ID, 'Se reembolsó el cobro duplicado');
+    expect(api.peticiones.find((p) => p.ruta.endsWith('/mensajes'))?.cuerpo).toEqual({ contenido: 'Estamos revisando tu caso' });
+
+    await adminReviewRepo.list({ estadoModeracion: 'reportada' });
+    await adminReviewRepo.moderate(ID, 'oculta');
+  });
+
+  it('pagos, liquidaciones, conciliación, bitácora, reportes y configuración', async () => {
+    const pago = ejemplo('GET', '/admin/pagos/{id}', { idPago: ID });
+    const config = ejemplo('GET', '/admin/configuracion');
+    api = instalarApiFalsa({
+      'GET /admin/pagos': ejemploPagina('GET', '/admin/pagos'),
+      [`GET /admin/pagos/${ID}`]: pago,
+      [`POST /admin/pagos/${ID}/reembolsar`]: pago,
+      'POST /admin/liquidaciones': { liquidados: 2 },
+      'GET /admin/pagos/conciliacion': ejemplo('GET', '/admin/pagos/conciliacion'),
+      'GET /admin/reembolsos/pendientes': ejemploPagina('GET', '/admin/reembolsos/pendientes'),
+      'GET /admin/bitacora': ejemploPagina('GET', '/admin/bitacora'),
+      'GET /admin/reportes/ingresos': (p: PeticionRegistrada) =>
+        p.consulta.formato === 'csv' ? new TextoFalso('clave,pagos\nexpress,3\n') : ejemplo('GET', '/admin/reportes/{tipo}'),
+      'GET /admin/configuracion': config,
+      'PATCH /admin/configuracion': config,
+    });
+    await adminFinanceRepo.listPayments({ estado: 'aprobado', desde: '2026-03-01', hasta: '2026-03-31' });
+    await adminFinanceRepo.getPayment(ID);
+    await adminFinanceRepo.refundPayment(ID, { montoRD: 500.5, motivo: 'Servicio incompleto' });
+    expect(api.peticiones.find((p) => p.ruta.endsWith('/reembolsar'))?.cuerpo).toEqual({
+      montoCentavos: 50050,
+      motivo: 'Servicio incompleto',
+    });
+    expect(await adminFinanceRepo.settle([ID, ID2])).toBe(2);
+    const conciliacion = await adminFinanceRepo.getReconciliation('2026-03-10');
+    expect(conciliacion.differences.length).toBeGreaterThan(0);
+    await adminFinanceRepo.listPendingRefunds();
+    await adminAuditRepo.list({ desde: '2026-03-01', accion: 'certificar_empresa' });
+    expect((await adminReportRepo.get('ingresos', { desde: '2026-03-01', hasta: '2026-03-31' })).totals).not.toBeNull();
+    expect(await adminReportRepo.downloadCsv('ingresos')).toContain('express');
+    const cfg = await adminConfigRepo.get();
+    await adminConfigRepo.update({
+      comisionPorDefecto: cfg.comisionPorDefecto,
+      itbis: cfg.itbis,
+      penalidadConfirmada: cfg.penalidadConfirmada,
+      penalidadEnCamino: cfg.penalidadEnCamino,
+      toleranciaPuntualidadMinutos: cfg.toleranciaPuntualidadMinutos,
+      slaHoras: cfg.slaHoras,
+    });
+  });
+
+  it('cobertura: todas las rutas de RUTAS pasaron por validarContrato', () => {
+    const esperadas = Object.values(RUTAS).map((r) => `${r.metodo} ${r.plantilla}`);
+    const faltan = esperadas.filter((op) => !operacionesProbadas.has(op));
+    expect(faltan).toEqual([]);
+  });
+});

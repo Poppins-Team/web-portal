@@ -26,5 +26,4 @@ export type {
   ReviewStatus,
   YoEmpresaSummary,
   YoResponse,
-  ApiDesglosePrecio,
 } from './types';
