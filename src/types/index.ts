@@ -24,7 +24,8 @@ export type TicketType =
   | 'cobro_incorrecto'
   | 'cancelacion'
   | 'calidad'
-  | 'otro';
+  | 'otro'
+  | 'solicitud_categoria';
 
 export interface Page<T> {
   items: T[];
@@ -173,7 +174,8 @@ export interface CompanyProfile {
   description: string | null;
   logoUrl: string | null;
   bank: string | null;
-  accountNumber: string | null;
+  /** Cuenta bancaria enmascarada por la API (p. ej. «•••• 1234»); el número completo no se devuelve. */
+  maskedAccountNumber: string | null;
   status: CompanyStatus;
   certifiedAt: string | null;
   /** Tasa propia de comisión (%); `null` = la general. */

@@ -18,7 +18,7 @@ export function mapPerfil(p: ApiPerfil): CompanyProfile {
     description: p.descripcion,
     logoUrl: p.logoUrl,
     bank: p.banco,
-    accountNumber: p.numeroCuenta,
+    maskedAccountNumber: p.numeroCuentaEnmascarado,
     status: p.estado,
     certifiedAt: p.fechaCertificacion ?? null,
     commissionRate: p.tasaComision,
@@ -38,14 +38,15 @@ export class CompanyRepository implements ICompanyRepository {
     description?: string | null;
     phone?: string;
     bank?: string | null;
-    accountNumber?: string | null;
+    /** Solo se envía cuando hay una cuenta nueva; nunca se manda `null` ni vacío. */
+    accountNumber?: string;
   }): Promise<CompanyProfile> {
     const body: Peticion<'/empresa/perfil', 'patch'> = {};
     if (data.commercialName !== undefined) body.nombreComercial = data.commercialName;
     if (data.description !== undefined) body.descripcion = data.description;
     if (data.phone !== undefined) body.telefonoContacto = data.phone;
     if (data.bank !== undefined) body.banco = data.bank;
-    if (data.accountNumber !== undefined) body.numeroCuenta = data.accountNumber;
+    if (data.accountNumber) body.numeroCuenta = data.accountNumber;
     const res = await apiClient.patch<ApiPerfil>(construirRuta(RUTAS.empresaPerfilActualizar), body);
     return mapPerfil(res);
   }

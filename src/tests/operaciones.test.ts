@@ -317,7 +317,7 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect(cancelada.refundRD).toBe(2183);
 
     await adminCatalogRepo.listCategories();
-    await adminCatalogRepo.createCategory({ name: 'Limpieza express', description: null, referencePriceRD: 1500, referenceMinutes: 120 });
+    await adminCatalogRepo.createCategory({ name: 'Limpieza express', code: 'limpieza_express', description: null, referencePriceRD: 1500, referenceMinutes: 120 });
     await adminCatalogRepo.updateCategory(ID, { referencePriceRD: null });
     await adminCatalogRepo.deleteCategory(ID);
     await adminCatalogRepo.listAddons();

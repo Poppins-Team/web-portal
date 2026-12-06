@@ -27,6 +27,7 @@ export const AdminCatalogPage: React.FC = () => {
 
   const [editingCat, setEditingCat] = useState<CatalogCategory | null>(null);
   const [catNombre, setCatNombre] = useState('');
+  const [catCodigo, setCatCodigo] = useState('');
   const [catDesc, setCatDesc] = useState('');
   const [catPrecio, setCatPrecio] = useState('');
   const [catMinutos, setCatMinutos] = useState('');
@@ -58,6 +59,7 @@ export const AdminCatalogPage: React.FC = () => {
   const resetCat = () => {
     setEditingCat(null);
     setCatNombre('');
+    setCatCodigo('');
     setCatDesc('');
     setCatPrecio('');
     setCatMinutos('');
@@ -76,6 +78,7 @@ export const AdminCatalogPage: React.FC = () => {
     if (!catNombre.trim()) return;
     const input = {
       name: catNombre,
+      code: catCodigo,
       description: catDesc.trim() || null,
       referencePriceRD: catPrecio.trim() === '' ? null : Number(catPrecio),
       referenceMinutes: catMinutos.trim() === '' ? null : Number(catMinutos),
@@ -210,6 +213,18 @@ export const AdminCatalogPage: React.FC = () => {
               </div>
               <form onSubmit={handleSaveCategory} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <input type="text" placeholder="Nombre visible" value={catNombre} onChange={(e) => setCatNombre(e.target.value)} required style={estiloCampo} />
+                {!editingCat && (
+                  <input
+                    type="text"
+                    placeholder="Código (ej. limpieza_profunda); no se puede cambiar después"
+                    value={catCodigo}
+                    onChange={(e) => setCatCodigo(e.target.value)}
+                    required
+                    pattern="[a-z0-9_]{2,40}"
+                    title="De 2 a 40 caracteres: minúsculas, números o guion bajo"
+                    style={estiloCampo}
+                  />
+                )}
                 <textarea rows={2} placeholder="Descripción" value={catDesc} onChange={(e) => setCatDesc(e.target.value)} style={estiloCampo} />
                 <input
                   type="number"
