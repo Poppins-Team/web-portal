@@ -50,7 +50,7 @@ export interface ICompanyRepository {
     description?: string | null;
     phone?: string;
     bank?: string | null;
-    accountNumber?: string | null;
+    accountNumber?: string;
   }): Promise<CompanyProfile>;
   listZones(): Promise<CompanyZone[]>;
   registerCompany(input: CompanyRegistrationInput): Promise<{ id: string; responsibleId: string }>;

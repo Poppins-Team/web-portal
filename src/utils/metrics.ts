@@ -66,4 +66,5 @@ export const TICKET_TYPE_LABELS: Record<TicketType, string> = {
   cancelacion: 'Cancelación',
   calidad: 'Calidad',
   otro: 'Otro',
+  solicitud_categoria: 'Solicitud de categoría',
 };
