@@ -1,87 +1,87 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { bookingRepository, reviewRepository } from '@/repositories';
-import { Booking, ReviewItem } from '@/types';
+import { reviewRepository } from '@/repositories';
+import type { Page, ReviewItem } from '@/types';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { Paginador, TAMANO_PAGINA } from '@/components/ui/Paginador';
 import { formatDateShort } from '@/utils/format';
+import { showToast } from '@/utils/toast';
+import { getErrorMessage } from '@/lib/api';
+import { useSoloLectura } from '@/store/authStore';
 
 type RatingFilter = 'todas' | 5 | 4 | 3 | 'bajas';
 
-const BAR_COLORS: Record<number, string> = {
-  5: 'var(--tang)',
-  4: 'var(--coral)',
-  3: 'var(--red)',
-  2: 'var(--wine)',
-  1: 'var(--wine)',
+const ESTADO_RESENA: Record<ReviewItem['status'], string> = {
+  visible: 'Visible',
+  reportada: 'Reportada',
+  oculta: 'Oculta',
 };
 
 /**
- * W09 · Reputación y reseñas
- * Solo reseñas de reservas COMPLETADAS. Promedio y distribución recalculados localmente.
+ * W09 · Reseñas de la empresa. La lista viene paginada de `GET /empresa/resenas`; el contrato no
+ * trae autor ni servicio, solo código de reserva, fecha, calificación, comentario y etiquetas.
+ * El filtro por estrellas se aplica sobre la página cargada; no se calculan promedios en el navegador.
  */
 export const ReviewsView: React.FC = () => {
   const navigate = useNavigate();
+  const soloLectura = useSoloLectura();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [reviews, setReviews] = useState<ReviewItem[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [pagina, setPagina] = useState(1);
+  const [data, setData] = useState<Page<ReviewItem> | null>(null);
   const [filter, setFilter] = useState<RatingFilter>('todas');
   const [sort, setSort] = useState<'recientes' | 'mejor' | 'peor'>('recientes');
+  const [reporting, setReporting] = useState<string | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const [r, b] = await Promise.all([reviewRepository.list(), bookingRepository.list()]);
-      setReviews(r);
-      setBookings(b);
-    } catch {
-      setError('No fue posible cargar las reseñas locales.');
+      setData(await reviewRepository.list({ pagina, limite: TAMANO_PAGINA }));
+    } catch (err) {
+      setError(getErrorMessage(err, 'No fue posible cargar las reseñas.'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [pagina]);
 
   useEffect(() => {
-    load();
-  }, []);
-
-  // Regla: reseñas verificadas de servicios completados (o históricos fuera del escenario local)
-  const valid = useMemo(
-    () =>
-      reviews.filter((r) => {
-        if (!r.verified) return false;
-        const booking = bookings.find((b) => b.id === r.bookingId);
-        return !booking || booking.status === 'completada';
-      }),
-    [reviews, bookings]
-  );
-
-  const stats = useMemo(() => {
-    const dist = [5, 4, 3, 2, 1].map((star) => ({ star, count: valid.filter((r) => r.rating === star).length }));
-    const avg = valid.length ? valid.reduce((s, r) => s + r.rating, 0) / valid.length : 0;
-    return { dist, avg };
-  }, [valid]);
+    void load();
+  }, [load]);
 
   const visible = useMemo(() => {
-    const list = valid.filter((r) => {
+    const list = (data?.items ?? []).filter((r) => {
       if (filter === 'todas') return true;
       if (filter === 'bajas') return r.rating <= 2;
       return r.rating === filter;
     });
-    return list.sort((a, b) => {
+    return [...list].sort((a, b) => {
       if (sort === 'mejor') return b.rating - a.rating || b.date.localeCompare(a.date);
       if (sort === 'peor') return a.rating - b.rating || b.date.localeCompare(a.date);
       return b.date.localeCompare(a.date);
     });
-  }, [valid, filter, sort]);
+  }, [data, filter, sort]);
 
-  if (loading) return <LoadingSkeleton rows={5} />;
-  if (error) return <ErrorState message={error} onRetry={load} />;
+  const handleReport = async (id: string) => {
+    if (!window.confirm('¿Reportar esta reseña para que Poppins la revise?')) return;
+    try {
+      setReporting(id);
+      await reviewRepository.report(id);
+      showToast('Reseña reportada. El equipo de Poppins la revisará.', 'success');
+      await load();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'No se pudo reportar la reseña.'), 'error');
+    } finally {
+      setReporting(null);
+    }
+  };
+
+  if (loading && !data) return <LoadingSkeleton rows={5} />;
+  if (error || !data) return <ErrorState message={error ?? 'No fue posible cargar las reseñas.'} onRetry={load} />;
 
   const chips: { value: RatingFilter; label: string }[] = [
-    { value: 'todas', label: `Todas · ${valid.length}` },
+    { value: 'todas', label: 'Todas' },
     { value: 5, label: '5 ★' },
     { value: 4, label: '4 ★' },
     { value: 3, label: '3 ★' },
@@ -115,84 +115,49 @@ export const ReviewsView: React.FC = () => {
         </select>
       </div>
 
-      <div className="proto-grid2">
-        <div className="proto-card">
-          <div className="cardhead">
-            <div className="t">Reseñas verificadas</div>
-            <div className="proto-muted">{visible.length} resultado(s)</div>
-          </div>
-          {visible.length === 0 ? (
-            <div className="proto-muted" style={{ textAlign: 'center', padding: 24 }}>
-              No hay reseñas con esta calificación.
-            </div>
-          ) : (
-            visible.map((r) => (
-              <div key={r.id} className="rev">
-                <div className="h">
-                  <span className="nm">{r.customerName}</span>
-                  <span className="proto-rating" aria-label={`${r.rating} de 5 estrellas`}>
-                    {'★'.repeat(r.rating)}
-                    <span style={{ color: '#e6d6cf' }}>{'★'.repeat(5 - r.rating)}</span>
-                  </span>
-                </div>
-                <p>{r.comment}</p>
-                <div className="dt" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4 }}>
-                  <span>
-                    {formatDateShort(r.date)} · {r.serviceName}
-                    {r.staffName ? ` · ${r.staffName}` : ''}
-                  </span>
-                  <span
-                    style={{ color: 'var(--tang)', cursor: 'pointer', fontWeight: 600 }}
-                    onClick={() => navigate(`/empresa/reservas/${r.bookingId}`)}
-                  >
-                    {r.bookingId}
-                  </span>
-                  <span className="proto-badge b-ok" style={{ marginLeft: 'auto' }}>✔ Servicio completado</span>
-                </div>
-              </div>
-            ))
-          )}
+      <div className="proto-card">
+        <div className="cardhead">
+          <div className="t">Reseñas de tus servicios</div>
+          <div className="proto-muted">{data.total} en total</div>
         </div>
-
-        <div className="proto-card">
-          <div className="cardhead">
-            <div className="t">Valoración general</div>
+        {visible.length === 0 ? (
+          <div className="proto-muted" style={{ textAlign: 'center', padding: 24 }}>
+            {data.total === 0 ? 'Aún no tienes reseñas.' : 'No hay reseñas con esta calificación en esta página.'}
           </div>
-          <div style={{ textAlign: 'center', marginBottom: 12 }}>
-            <div style={{ fontSize: '40px', fontWeight: 700, color: 'var(--wine)', lineHeight: 1 }}>
-              {stats.avg.toFixed(1)}
-            </div>
-            <div className="proto-rating" style={{ fontSize: 16, marginTop: 4 }}>
-              {'★'.repeat(Math.round(stats.avg))}
-              <span style={{ color: '#e6d6cf' }}>{'★'.repeat(5 - Math.round(stats.avg))}</span>
-            </div>
-            <div className="proto-muted" style={{ marginTop: '4px' }}>
-              promedio recalculado · {valid.length} opiniones
-            </div>
-          </div>
-          {stats.dist.map((d) => (
-            <div
-              key={d.star}
-              className="proto-progress"
-              style={{ cursor: 'pointer' }}
-              onClick={() => setFilter(d.star >= 3 ? (d.star as 5 | 4 | 3) : 'bajas')}
-            >
-              <div className="pl">
-                <span>{d.star} ★</span>
-                <b>{d.count}</b>
+        ) : (
+          visible.map((r) => (
+            <div key={r.id} className="rev">
+              <div className="h">
+                <span
+                  style={{ color: 'var(--tang)', cursor: 'pointer', fontWeight: 600 }}
+                  onClick={() => navigate(`/empresa/reservas/${r.bookingId}`)}
+                  role="button"
+                  tabIndex={0}
+                >
+                  {r.bookingCode}
+                </span>
+                <span className="proto-rating" aria-label={`${r.rating} de 5 estrellas`}>
+                  {'★'.repeat(r.rating)}
+                  <span style={{ color: '#e6d6cf' }}>{'★'.repeat(5 - r.rating)}</span>
+                </span>
               </div>
-              <div className="track">
-                <div
-                  className="fill"
-                  style={{ width: `${valid.length ? (d.count / valid.length) * 100 : 0}%`, background: BAR_COLORS[d.star] }}
-                ></div>
+              {r.comment ? <p>{r.comment}</p> : <p className="proto-muted">Sin comentario.</p>}
+              <div className="dt" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
+                <span>{formatDateShort(r.date)}</span>
+                {r.tags.map((t) => (
+                  <span key={t} className="proto-badge b-info">{t}</span>
+                ))}
+                <span className="proto-badge b-ok" style={{ marginLeft: 'auto' }}>{ESTADO_RESENA[r.status]}</span>
+                {r.status === 'visible' && !soloLectura && (
+                  <button className="tbtn" disabled={reporting === r.id} onClick={() => handleReport(r.id)}>
+                    Reportar
+                  </button>
+                )}
               </div>
             </div>
-          ))}
-          <div className="proto-muted" style={{ marginTop: 12 }}>
-            Solo se aceptan reseñas de reservas completadas, máximo una por reserva.
-          </div>
-        </div>
+          ))
+        )}
+        <Paginador pagina={data.page} limite={data.limit} total={data.total} onCambiar={setPagina} disabled={loading} />
       </div>
     </div>
   );

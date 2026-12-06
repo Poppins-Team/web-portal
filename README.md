@@ -1,6 +1,6 @@
 # Poppins · Portal Web para Empresas (Frontend MVP)
 
-Portal web corporativo de **Poppins**, marketplace de servicios de limpieza residencial y organización en Santo Domingo, República Dominicana. En esta interfaz, las empresas certificadas gestionan sus reservas confirmadas con pago aprobado, asignan personal verificado, coordinan su agenda semanal, administran su catálogo de tarifas y consultan sus métricas financieras locales.
+Portal web corporativo de **Poppins**, marketplace de servicios de limpieza residencial y organización en Santo Domingo, República Dominicana. En esta interfaz, las empresas certificadas gestionan sus reservas confirmadas con pago aprobado, asignan personal verificado, coordinan su agenda semanal, administran su catálogo de tarifas y consultan sus métricas y finanzas.
 
 ---
 
@@ -20,7 +20,7 @@ El sistema visual se basa en la guía oficial de marca de Poppins (2026):
 
 * **Core**: React 18 + TypeScript + Vite 5
 * **Enrutamiento**: React Router 6 con layouts jerárquicos y ErrorBoundary
-* **Estado Global y UI**: Zustand 5 (control de sesión demo, apertura/colapso de sidebar y notificaciones Toast)
+* **Estado Global y UI**: Zustand 5 (sesión, apertura/colapso de sidebar y notificaciones Toast)
 * **Estilos**: Tailwind CSS 3 con tokens CSS dedicados y tipografía oficial Poppins
 * **Iconografía**: Lucide React
 * **Testing & QA**: Vitest + React Testing Library + jsdom
@@ -31,16 +31,16 @@ El sistema visual se basa en la guía oficial de marca de Poppins (2026):
 
 | Código | Ruta | Descripción |
 | :--- | :--- | :--- |
-| **W01** | `/empresa/login` | Pantalla de acceso con credenciales demo preconfiguradas. |
+| **W01** | `/empresa/login` | Acceso de la persona responsable de la empresa (Supabase Auth). |
 | **W02** | `/empresa/dashboard` | Resumen del negocio, KPIs principales y agenda breve del día. |
-| **W03** | `/empresa/reservas` | Bandeja de reservas con filtros por estado, búsqueda en vivo y paginación. |
-| **W04** | `/empresa/reservas/:id` | Detalle de orden, auditoría de eventos y asignación exclusiva de personal verificado. |
-| **W05** | `/empresa/agenda` | Calendario operativo (vistas Día/Semana/Mes) y disponibilidad de cupos. |
-| **W06** | `/empresa/servicios` | Catálogo de servicios con edición de tarifas y alternancia activo/inactivo. |
+| **W03** | `/empresa/reservas` | Bandeja de reservas con filtro por estado y paginación del servidor (25 por página). |
+| **W04** | `/empresa/reservas/:id` | Detalle de la reserva, cronología y asignación solo entre el personal sugerido por la API. |
+| **W05** | `/empresa/agenda` | Agenda operativa (Día/Semana/Mes) con los cupos reales: alta, edición y baja. |
+| **W06** | `/empresa/servicios` | Catálogo de servicios que la empresa ofrece, con su tarifa y duración. |
 | **W07** | `/empresa/personal` | Directorio del equipo de limpieza con estado de verificación (VERIFICADO/PENDIENTE). |
-| **W08** | `/empresa/ingresos` | Desglose financiero (Bruto, Comisión 15%, Neto) y gráfico semanal. |
+| **W08** | `/empresa/ingresos` | Pagos y liquidaciones tal como los calcula la API (centavos → RD$ solo para mostrar). |
 | **W09** | `/empresa/resenas` | Reputación corporativa, promedio auditado y testimonios de servicios completados. |
-| **W10** | `/empresa/perfil` | Información comercial de la empresa, RNC simulado y zonas de cobertura en Santo Domingo. |
+| **W10** | `/empresa/perfil` | Datos legales (solo lectura), datos comerciales editables y zonas de cobertura. |
 
 ---
 
@@ -58,7 +58,7 @@ web-portal/
 │   │   ├── layout/             # PortalLayout, AuthLayout, Sidebar, Header, ErrorBoundary, NotFound
 │   │   └── ui/                 # Button, Input, Select, DatePicker, DataTable, StatusBadge, etc.
 │   ├── features/               # Vistas modulares W01 a W10
-│   │   ├── auth/               # W01 Acceso demo
+│   │   ├── auth/               # W01 Acceso, registro de empresa y recuperación
 │   │   ├── dashboard/          # W02 Indicadores y agenda breve
 │   │   ├── bookings/           # W03 Bandeja y W04 Detalle/Asignación
 │   │   ├── calendar/           # W05 Agenda semanal
@@ -67,8 +67,9 @@ web-portal/
 │   │   ├── finances/           # W08 Pagos e ingresos
 │   │   ├── reviews/            # W09 Reputación y reseñas
 │   │   └── company-profile/    # W10 Perfil comercial
-│   ├── mocks/                  # Datos semilla (fixtures iniciales)
-│   ├── repositories/           # Contratos TypeScript y adaptadores async con localStorage
+│   ├── hooks/                  # useRefresco (actualización al volver a la pestaña y cada 60 s)
+│   ├── lib/api/                # Cliente HTTP, rutas, mapeos y tipos generados del contrato
+│   ├── repositories/           # Contratos TypeScript y repositorios HTTP contra la API
 │   ├── store/                  # Stores Zustand (Auth y UI)
 │   ├── styles/                 # Tokens oficiales de marca y estilos globales
 │   ├── tests/                  # Suite de pruebas unitarias y de integración Vitest
@@ -82,14 +83,16 @@ web-portal/
 
 ---
 
-## Reglas de Negocio Implementadas
+## Reglas de Negocio
 
-1. **RN-01 & RN-05 (Confirmada = Pago Aprobado)**: Las reservas que entran a la bandeja de la empresa ya cuentan con pago aprobado por la plataforma. La empresa no procesa cobros ni reconfirma transacciones.
-2. **RN-04 (Asignación Verificada)**: Solo el personal con estado `VERIFICADO` puede ser seleccionado para atender reservas. Personal en estado `PENDIENTE` o `SUSPENDIDO` permanece deshabilitado.
-3. **Flujo Operativo**: Las reservas transicionan secuencialmente: `CONFIRMADA` → `EN CAMINO` (requiere personal verificado) → `EN EJECUCIÓN` → `COMPLETADA`.
-4. **RN-07 (Inmutabilidad de Reservas)**: La edición de una tarifa en el catálogo de servicios aplica estrictamente a futuras órdenes; las reservas históricas o activas conservan su precio congelado.
-5. **Cálculo Financiero**: Deducción exacta del 15% de comisión de intermediación de la plataforma (`Neto = Bruto - 15%`).
-6. **RN-02 (Reseñas Verificadas)**: Las opiniones y calificaciones corresponden únicamente a servicios en estado `COMPLETADA`.
+El portal **no calcula** montos, comisiones, reembolsos ni métricas: los entrega la API y el navegador solo les da formato.
+
+1. **Confirmada = pago aprobado**: las reservas de la bandeja ya tienen el pago aprobado por la plataforma.
+2. **Asignación verificada**: solo se ofrece el personal que la API devuelve en `personalSugerido` (verificado, activo, disponible y libre).
+3. **Flujo operativo**: en camino, en ejecución y completada se registran desde la app del personal; el portal asigna, reasigna o cancela por falta de personal.
+4. **Estados de la empresa**: `pendiente` solo ve Perfil; `suspendida` consulta sin poder modificar.
+5. **Fechas**: todo se interpreta en la hora de Santo Domingo (America/Santo_Domingo); no hay fechas fijas.
+6. **Reseñas**: solo corresponden a servicios completados; la empresa puede reportarlas.
 
 ---
 
@@ -117,18 +120,11 @@ npm run build
 
 ---
 
-## Credenciales Demo de Prueba
+## Contrato de la API
 
-* **Correo**: `empresa@demo.test`
-* **Contraseña**: `demo123`
-* *(Cualquier ingreso no vacío es aceptado en el modo demostración local)*.
+Los tipos se generan desde `contrato/openapi.yaml` con `npm run contrato:tipos` (ver `contrato/ORIGEN.md`). Las pruebas validan cada petición y respuesta contra ese contrato; el registro está en `docs/pruebas-conexion-api.md` y la lista de verificación manual en `docs/prueba-de-humo.md`.
 
 ---
-
-## Restablecimiento del Escenario
-
-En cualquier momento es posible restaurar el estado original del escenario de prueba (eliminando alteraciones temporales y resembrando los datos iniciales) haciendo clic en el botón **"Restablecer demo"** en la barra lateral o en el encabezado.
-
 
 ## Publicar en Vercel
 

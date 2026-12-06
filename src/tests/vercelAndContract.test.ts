@@ -151,7 +151,12 @@ describe('ORDEN-ALAN-WEB-2 · Suite de cumplimiento (PW-01..PW-21)', () => {
 
   it('PW-17 · Sin datos de prueba ni restos demo en código publicado de src/', () => {
     const srcFiles = walkFiles(path.join(ROOT, 'src')).filter(
-      (f) => !f.includes(`${path.sep}tests${path.sep}`) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx')
+      (f) =>
+        !f.includes(`${path.sep}tests${path.sep}`) &&
+        !f.endsWith('.test.ts') &&
+        !f.endsWith('.test.tsx') &&
+        // Tipos generados del contrato: describen la pasarela simulada del backend, no el portal.
+        !f.endsWith('esquema.d.ts')
     );
 
     const forbiddenPatterns = [

@@ -1,84 +1,61 @@
-import { ServiceCategory, ServiceItem } from '@/types';
+import type { CatalogService } from '@/types';
 import { ICatalogRepository } from './contracts';
 import { apiClient, centavosToRD, construirRuta, rdToCentavos, RUTAS } from '@/lib/api';
+import type { Peticion, Respuesta } from '@/lib/api/tipos';
 
-interface ApiServicioEmpresa {
-  id?: string;
-  idCategoria?: string;
-  categoria?: { id?: string; codigo?: string; nombre?: string; descripcion?: string } | null;
-  nombre?: string;
-  descripcion?: string;
-  duracionMinutos?: number;
-  precioCentavos?: number;
-  activo?: boolean;
-}
+type ApiCategorias = Respuesta<'/catalogo/categorias', 'get'>;
+type ApiServicio = Respuesta<'/empresa/servicios', 'get'>[number];
 
-function normalizeCategory(raw?: string): ServiceCategory {
-  const lower = (raw || '').toLowerCase();
-  if (lower.includes('express')) return 'express';
-  if (lower.includes('mudanza')) return 'mudanza';
-  return 'profunda';
-}
-
-function mapApiService(s: ApiServicioEmpresa): ServiceItem {
-  const id = s.idCategoria || s.categoria?.id || s.id || '';
-  const name = s.categoria?.nombre || s.nombre || 'Servicio';
+function mapOfrecido(categoria: ApiCategorias['elementos'][number], s?: ApiServicio): CatalogService {
   return {
-    id,
-    name,
-    description: s.descripcion || s.categoria?.descripcion || '',
-    durationHours: s.duracionMinutos ? Math.round((s.duracionMinutos / 60) * 10) / 10 : 2,
-    price: centavosToRD(s.precioCentavos ?? 0),
-    active: s.activo ?? true,
-    category: normalizeCategory(s.categoria?.codigo || name),
+    id: categoria.idCategoria,
+    name: categoria.nombre,
+    description: categoria.descripcion,
+    offered: Boolean(s),
+    price: s ? centavosToRD(s.precioCentavos) : null,
+    durationMinutes: s ? s.duracionMinutos : null,
   };
 }
 
+/**
+ * Servicios de la empresa: todas las categorías del catálogo (`/catalogo/categorias`) con su estado
+ * en la empresa (`/empresa/servicios`). El precio y la duración los fija la empresa; no se muestra
+ * ningún valor de referencia (DEC-17).
+ */
 export class CatalogRepository implements ICatalogRepository {
-  async list(): Promise<ServiceItem[]> {
-    const res = await apiClient.get<{ elementos?: ApiServicioEmpresa[] } | ApiServicioEmpresa[]>(
-      construirRuta(RUTAS.empresaServicios)
+  async list(): Promise<CatalogService[]> {
+    const [categorias, propios] = await Promise.all([
+      apiClient.get<ApiCategorias>(construirRuta(RUTAS.catalogoCategorias)),
+      apiClient.get<Respuesta<'/empresa/servicios', 'get'>>(construirRuta(RUTAS.empresaServicios)),
+    ]);
+    const porId = new Map(propios.map((s) => [s.idCategoria, s]));
+    return categorias.elementos.map((c) => mapOfrecido(c, porId.get(c.idCategoria)));
+  }
+
+  async save(
+    categoryId: string,
+    data: { price: number; durationMinutes: number }
+  ): Promise<CatalogService> {
+    const body: Peticion<'/empresa/servicios/{id}', 'put'> = {
+      precioCentavos: rdToCentavos(data.price),
+      duracionMinutos: Math.round(data.durationMinutes),
+    };
+    const res = await apiClient.put<Respuesta<'/empresa/servicios/{id}', 'put'>>(
+      construirRuta(RUTAS.empresaServicioGuardar, { id: categoryId }),
+      body
     );
-    const items = Array.isArray(res) ? res : res.elementos ?? [];
-    return items.map(mapApiService);
+    return {
+      id: res.idCategoria,
+      name: res.nombre,
+      description: null,
+      offered: true,
+      price: centavosToRD(res.precioCentavos),
+      durationMinutes: res.duracionMinutos,
+    };
   }
 
-  async getById(id: string): Promise<ServiceItem | null> {
-    const list = await this.list();
-    return list.find((s) => s.id === id) || null;
-  }
-
-  async create(data: Omit<ServiceItem, 'id'>): Promise<ServiceItem> {
-    const res = await apiClient.put<ApiServicioEmpresa>(
-      construirRuta(RUTAS.empresaServicioGuardar, { id: data.category }),
-      {
-        precioCentavos: rdToCentavos(data.price),
-        duracionMinutos: Math.round(data.durationHours * 60),
-        descripcion: data.description,
-        activo: data.active,
-      }
-    );
-    return mapApiService(res);
-  }
-
-  async update(id: string, data: Partial<ServiceItem>): Promise<ServiceItem> {
-    const current = await this.getById(id);
-    const res = await apiClient.put<ApiServicioEmpresa>(
-      construirRuta(RUTAS.empresaServicioGuardar, { id }),
-      {
-        precioCentavos: rdToCentavos(data.price ?? current?.price ?? 0),
-        duracionMinutos: Math.round((data.durationHours ?? current?.durationHours ?? 2) * 60),
-        descripcion: data.description ?? current?.description ?? '',
-        activo: data.active ?? current?.active ?? true,
-      }
-    );
-    return mapApiService(res);
-  }
-
-  async toggleActive(id: string): Promise<ServiceItem> {
-    const current = await this.getById(id);
-    if (!current) throw new Error(`Servicio "${id}" no encontrado.`);
-    return this.update(id, { active: !current.active });
+  async stopOffering(categoryId: string): Promise<void> {
+    await apiClient.delete(construirRuta(RUTAS.empresaServicioEliminar, { id: categoryId }));
   }
 }
 

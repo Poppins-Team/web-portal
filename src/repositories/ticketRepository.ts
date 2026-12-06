@@ -1,83 +1,57 @@
-import { CompanyTicket, CompanyTicketMessage, TicketPriority, TicketStatus, TicketType } from '@/types';
+import type { CompanyTicket, Page, TicketType } from '@/types';
 import { ICompanyTicketRepository } from './contracts';
-import {
-  apiClient,
-  clampPageLimit,
-  construirRuta,
-  RUTAS,
-  type PaginatedResponse,
-} from '@/lib/api';
+import { apiClient, clampPageLimit, construirRuta, RUTAS } from '@/lib/api';
+import type { Peticion, Respuesta } from '@/lib/api/tipos';
 
-interface ApiTicketMensaje {
-  id: string;
-  rolAutor?: string;
-  autor?: string;
-  mensaje: string;
-  creadoEn: string;
-}
+type ApiLista = Respuesta<'/empresa/tickets', 'get'>;
+type ApiResumen = ApiLista['elementos'][number];
+type ApiTicket = Respuesta<'/empresa/tickets/{id}', 'get'>;
 
-interface ApiEmpresaTicket {
-  id: string;
-  idReserva?: string | null;
-  tipo: TicketType;
-  descripcion: string;
-  estado: TicketStatus;
-  prioridad: TicketPriority;
-  creadoEn: string;
-  actualizadoEn?: string;
-  mensajes?: ApiTicketMensaje[];
-}
-
-function mapApiTicket(t: ApiEmpresaTicket): CompanyTicket {
-  const messages: CompanyTicketMessage[] = (t.mensajes ?? []).map((m) => ({
-    id: m.id,
-    senderRole: m.rolAutor || 'sistema',
-    senderName: m.autor || m.rolAutor || 'Poppins',
-    body: m.mensaje,
-    timestamp: m.creadoEn,
-  }));
-
+function mapResumen(t: ApiResumen): CompanyTicket {
   return {
-    id: t.id,
-    bookingId: t.idReserva ?? null,
+    id: t.idTicket,
+    code: t.codigo,
+    bookingId: t.idReserva,
     type: t.tipo,
-    description: t.descripcion,
-    status: t.estado,
     priority: t.prioridad,
-    createdAt: t.creadoEn,
-    updatedAt: t.actualizadoEn,
-    messages,
+    status: t.estado,
+    slaDueAt: t.slaVencimiento,
+    createdAt: t.fechaCreacion,
+    updatedAt: t.fechaActualizacion,
+    messages: [],
+  };
+}
+
+function mapTicket(t: ApiTicket): CompanyTicket {
+  return {
+    ...mapResumen({ ...t, idReserva: t.idReserva ?? null }),
+    resolution: t.resolucion,
+    resolvedAt: t.fechaResolucion ?? null,
+    messages: t.mensajes.map((m) => ({
+      id: m.idMensaje,
+      author: m.autor,
+      body: m.contenido,
+      timestamp: m.fecha,
+    })),
   };
 }
 
 export class CompanyTicketRepository implements ICompanyTicketRepository {
-  async list(params?: {
-    estado?: string;
-    pagina?: number;
-    limite?: number;
-  }): Promise<CompanyTicket[]> {
-    const res = await apiClient.get<PaginatedResponse<ApiEmpresaTicket>>(
-      construirRuta(RUTAS.empresaTickets),
-      {
-        query: {
-          estado: params?.estado && params.estado !== 'todos' ? params.estado : undefined,
-          pagina: params?.pagina ?? 1,
-          limite: clampPageLimit(params?.limite),
-        },
-      }
-    );
-    return (res.elementos ?? []).map(mapApiTicket);
+  async list(params?: { pagina?: number; limite?: number }): Promise<Page<CompanyTicket>> {
+    const res = await apiClient.get<ApiLista>(construirRuta(RUTAS.empresaTickets), {
+      query: { pagina: params?.pagina ?? 1, limite: clampPageLimit(params?.limite) },
+    });
+    return {
+      items: res.elementos.map(mapResumen),
+      page: res.pagina,
+      limit: res.limite,
+      total: res.total,
+    };
   }
 
-  async getById(id: string): Promise<CompanyTicket | null> {
-    try {
-      const res = await apiClient.get<ApiEmpresaTicket>(
-        construirRuta(RUTAS.empresaTicketDetalle, { id })
-      );
-      return mapApiTicket(res);
-    } catch {
-      return null;
-    }
+  async getById(id: string): Promise<CompanyTicket> {
+    const res = await apiClient.get<ApiTicket>(construirRuta(RUTAS.empresaTicketDetalle, { id }));
+    return mapTicket(res);
   }
 
   async create(payload: {
@@ -85,35 +59,31 @@ export class CompanyTicketRepository implements ICompanyTicketRepository {
     descripcion: string;
     idReserva?: string;
   }): Promise<CompanyTicket> {
-    const cleanDesc = payload.descripcion.trim();
-    if (!cleanDesc) {
+    const descripcion = payload.descripcion.trim();
+    if (!descripcion) {
       throw new Error('Describe el motivo o detalle del ticket.');
     }
-
-    const res = await apiClient.post<ApiEmpresaTicket>(
-      construirRuta(RUTAS.empresaTicketCrear),
-      {
-        tipo: payload.tipo,
-        descripcion: cleanDesc,
-        ...(payload.idReserva?.trim() ? { idReserva: payload.idReserva.trim() } : {}),
-      },
-      { idempotencyKey: true }
-    );
-    return mapApiTicket(res);
+    const body: Peticion<'/empresa/tickets', 'post'> = {
+      tipo: payload.tipo,
+      descripcion,
+      ...(payload.idReserva?.trim() ? { idReserva: payload.idReserva.trim() } : {}),
+    };
+    const res = await apiClient.post<ApiTicket>(construirRuta(RUTAS.empresaTicketCrear), body, {
+      idempotencyKey: true,
+    });
+    return mapTicket(res);
   }
 
-  async reply(id: string, mensaje: string): Promise<CompanyTicket> {
-    const cleanMsg = mensaje.trim();
-    if (!cleanMsg) {
+  async reply(id: string, contenido: string): Promise<CompanyTicket> {
+    const texto = contenido.trim();
+    if (!texto) {
       throw new Error('Escribe un mensaje antes de enviar.');
     }
-
-    await apiClient.post(construirRuta(RUTAS.empresaTicketMensaje, { id }), {
-      mensaje: cleanMsg,
+    const body: Peticion<'/empresa/tickets/{id}/mensajes', 'post'> = { contenido: texto };
+    await apiClient.post(construirRuta(RUTAS.empresaTicketMensaje, { id }), body, {
+      idempotencyKey: true,
     });
-    const refreshed = await this.getById(id);
-    if (!refreshed) throw new Error('No se pudo recargar el ticket.');
-    return refreshed;
+    return this.getById(id);
   }
 }
 

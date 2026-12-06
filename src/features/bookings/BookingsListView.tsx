@@ -1,20 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { bookingRepository, catalogRepository } from '@/repositories';
-import { Booking, BookingStatus, ServiceItem } from '@/types';
+import { bookingRepository } from '@/repositories';
+import type { Booking, BookingStatus, Page } from '@/types';
 import { formatCurrencyRD, formatDateShort } from '@/utils/format';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { countByStatus, STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
-import { parseHour } from '@/utils/dates';
-
-const AVATAR_GRADIENTS = [
-  'linear-gradient(135deg,var(--wine),var(--red))',
-  'linear-gradient(135deg,var(--coral),var(--tang))',
-  'linear-gradient(135deg,var(--red),var(--coral))',
-  'linear-gradient(135deg,#7c1220,var(--wine))',
-  'linear-gradient(135deg,var(--tang),var(--tang2))',
-];
+import { Paginador, TAMANO_PAGINA } from '@/components/ui/Paginador';
+import { STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
+import { getErrorMessage } from '@/lib/api';
+import { useRefresco } from '@/hooks/useRefresco';
 
 const STATUS_CHIPS: { value: BookingStatus | 'todas'; label: string }[] = [
   { value: 'todas', label: 'Todas' },
@@ -25,222 +19,101 @@ const STATUS_CHIPS: { value: BookingStatus | 'todas'; label: string }[] = [
   { value: 'cancelada', label: 'Canceladas' },
 ];
 
-type SortKey = 'id' | 'customerName' | 'date' | 'totalAmount';
-type SortDir = 'asc' | 'desc';
-
 /**
- * W03 · Reservas recibidas
- * Solo reservas con pago aprobado (CONFIRMADA en adelante). Búsqueda, filtros y orden local.
+ * Reservas recibidas. El estado y la página se piden a la API (`estado`, `pagina`, `limite`); la
+ * búsqueda y los filtros por servicio y personal llegan con la ORDEN-ALAN-WEB-4 (D-6).
  */
 export const BookingsListView: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [services, setServices] = useState<ServiceItem[]>([]);
+  const [result, setResult] = useState<Page<Booking> | null>(null);
 
-  const statusFilter = (searchParams.get('status') as BookingStatus | null) ?? 'todas';
-  const [searchTerm, setSearchTerm] = useState(searchParams.get('q') ?? '');
-  const [serviceFilter, setServiceFilter] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [assignFilter, setAssignFilter] = useState<'todas' | 'asignadas' | 'sin_asignar'>('todas');
-  const [sortKey, setSortKey] = useState<SortKey>('date');
-  const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const statusParam = searchParams.get('status');
+  const statusFilter: BookingStatus | 'todas' = STATUS_CHIPS.some((c) => c.value === statusParam)
+    ? (statusParam as BookingStatus)
+    : 'todas';
+  const pagina = Math.max(1, Number(searchParams.get('pagina')) || 1);
 
-  const load = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const [bookingsData, servicesData] = await Promise.all([
-        bookingRepository.list(),
-        catalogRepository.list(),
-      ]);
-      setBookings(bookingsData);
-      setServices(servicesData);
-    } catch {
-      setError('No fue posible cargar las reservas locales.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const load = useCallback(
+    async (silencioso = false) => {
+      try {
+        if (!silencioso) setLoading(true);
+        setError(null);
+        setResult(await bookingRepository.list({ status: statusFilter, pagina, limite: TAMANO_PAGINA }));
+      } catch (err) {
+        if (!silencioso) setError(getErrorMessage(err, 'No fue posible cargar las reservas.'));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [statusFilter, pagina]
+  );
 
   useEffect(() => {
-    load();
-  }, []);
+    void load();
+  }, [load]);
 
-  // Sincroniza búsqueda proveniente del buscador global del header
-  useEffect(() => {
-    const q = searchParams.get('q');
-    if (q !== null) setSearchTerm(q);
-  }, [searchParams]);
+  useRefresco(() => void load(true));
 
-  const updateParam = (key: string, value: string | null) => {
+  const updateParams = (cambios: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams);
-    if (value) next.set(key, value);
-    else next.delete(key);
+    Object.entries(cambios).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)));
     setSearchParams(next, { replace: true });
   };
 
-  const counts = useMemo(() => countByStatus(bookings), [bookings]);
-
-  const filtered = useMemo(() => {
-    const q = searchTerm.toLowerCase().trim();
-    const list = bookings.filter((b) => {
-      if (statusFilter !== 'todas' && b.status !== statusFilter) return false;
-      if (serviceFilter && b.serviceId !== serviceFilter) return false;
-      if (dateFrom && b.date < dateFrom) return false;
-      if (dateTo && b.date > dateTo) return false;
-      if (assignFilter === 'asignadas' && !b.assignedStaffId) return false;
-      if (assignFilter === 'sin_asignar' && b.assignedStaffId) return false;
-      if (q) {
-        const haystack = `${b.id} ${b.customerName} ${b.zone} ${b.serviceName} ${b.assignedStaffName ?? ''}`.toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      return true;
-    });
-
-    return list.sort((a, b) => {
-      let cmp = 0;
-      if (sortKey === 'totalAmount') cmp = a.totalAmount - b.totalAmount;
-      else if (sortKey === 'date') cmp = a.date.localeCompare(b.date) || parseHour(a.time) - parseHour(b.time);
-      else cmp = String(a[sortKey]).localeCompare(String(b[sortKey]));
-      return sortDir === 'asc' ? cmp : -cmp;
-    });
-  }, [bookings, statusFilter, serviceFilter, dateFrom, dateTo, assignFilter, searchTerm, sortKey, sortDir]);
-
-  const toggleSort = (key: SortKey) => {
-    if (sortKey === key) setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
-    else {
-      setSortKey(key);
-      setSortDir('asc');
-    }
-  };
-
-  const sortIndicator = (key: SortKey) => (sortKey === key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : '');
-
-  const hasExtraFilters = serviceFilter || dateFrom || dateTo || assignFilter !== 'todas' || searchTerm;
-  const clearFilters = () => {
-    setServiceFilter('');
-    setDateFrom('');
-    setDateTo('');
-    setAssignFilter('todas');
-    setSearchTerm('');
-    updateParam('q', null);
-  };
-
   if (loading) return <LoadingSkeleton rows={6} />;
-  if (error) return <ErrorState message={error} onRetry={load} />;
+  if (error || !result) return <ErrorState message={error ?? 'No fue posible cargar las reservas.'} onRetry={() => load()} />;
 
   return (
     <div className="proto-pane">
-      {/* Chips de estado con conteo */}
       <div className="filterbar">
         {STATUS_CHIPS.map((chip) => (
           <div
             key={chip.value}
             className={`fchip ${statusFilter === chip.value ? 'on' : ''}`}
-            onClick={() => updateParam('status', chip.value === 'todas' ? null : chip.value)}
+            onClick={() => updateParams({ status: chip.value === 'todas' ? null : chip.value, pagina: null })}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && updateParam('status', chip.value === 'todas' ? null : chip.value)}
+            onKeyDown={(e) =>
+              e.key === 'Enter' && updateParams({ status: chip.value === 'todas' ? null : chip.value, pagina: null })
+            }
           >
-            {chip.label} · {chip.value === 'todas' ? bookings.length : counts[chip.value]}
+            {chip.label}
           </div>
         ))}
       </div>
 
-      {/* Filtros secundarios: categoría, fecha, asignación y búsqueda */}
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        <select
-          className="fselect"
-          value={serviceFilter}
-          onChange={(e) => setServiceFilter(e.target.value)}
-          aria-label="Filtrar por servicio"
-        >
-          <option value="">Servicio: todos</option>
-          {services.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        <select
-          className="fselect"
-          value={assignFilter}
-          onChange={(e) => setAssignFilter(e.target.value as typeof assignFilter)}
-          aria-label="Filtrar por asignación"
-        >
-          <option value="todas">Personal: todos</option>
-          <option value="asignadas">Con personal asignado</option>
-          <option value="sin_asignar">Sin asignar</option>
-        </select>
-        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          Desde
-          <input type="date" className="fselect" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
-        </label>
-        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          Hasta
-          <input type="date" className="fselect" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
-        </label>
-        {hasExtraFilters && (
-          <button className="tbtn" onClick={clearFilters}>
-            Limpiar filtros
-          </button>
-        )}
-        <div className="search" style={{ marginLeft: 'auto', width: '240px' }}>
-          <span>🔎</span>
-          <input
-            placeholder="Cliente, zona, ID o personal…"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            aria-label="Buscar reserva"
-          />
-        </div>
-      </div>
-
       <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
         <div className="proto-muted" style={{ padding: '6px 12px 10px' }}>
-          {filtered.length} de {bookings.length} reservas · Toda reserva listada tiene el pago aprobado por la plataforma.
+          {result.total} reservas · Toda reserva listada tiene el pago aprobado por la plataforma.
         </div>
         <table className="proto-table">
           <thead>
             <tr>
-              <th className="sortable" onClick={() => toggleSort('id')}>Reserva{sortIndicator('id')}</th>
-              <th className="sortable" onClick={() => toggleSort('customerName')}>Hogar / Cliente{sortIndicator('customerName')}</th>
+              <th>Reserva</th>
               <th>Servicio</th>
-              <th className="sortable" onClick={() => toggleSort('date')}>Fecha{sortIndicator('date')}</th>
+              <th>Fecha</th>
               <th>Zona</th>
-              <th className="sortable" onClick={() => toggleSort('totalAmount')}>Monto{sortIndicator('totalAmount')}</th>
+              <th>Monto</th>
               <th>Estado</th>
               <th>Personal asignado</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {filtered.length === 0 ? (
+            {result.items.length === 0 ? (
               <tr>
-                <td colSpan={9} style={{ textAlign: 'center', padding: '32px' }} className="proto-muted">
-                  No se encontraron reservas con los filtros seleccionados.
+                <td colSpan={8} style={{ textAlign: 'center', padding: '32px' }} className="proto-muted">
+                  No se encontraron reservas con el filtro seleccionado.
                 </td>
               </tr>
             ) : (
-              filtered.map((b, index) => (
+              result.items.map((b) => (
                 <tr key={b.id} className="clickable" onClick={() => navigate(`/empresa/reservas/${b.id}`)}>
                   <td>
-                    <b style={{ color: 'var(--red)', fontFamily: 'monospace' }}>{b.id}</b>
-                  </td>
-                  <td>
-                    <div className="proto-co">
-                      <div className="lg" style={{ background: AVATAR_GRADIENTS[index % AVATAR_GRADIENTS.length] }}>
-                        {b.customerName.charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <div className="nm">{b.customerName}</div>
-                        <div className="sub">{b.customerPhone}</div>
-                      </div>
-                    </div>
+                    <b style={{ color: 'var(--red)', fontFamily: 'monospace' }}>{b.code}</b>
                   </td>
                   <td>{b.serviceName}</td>
                   <td>
@@ -279,6 +152,12 @@ export const BookingsListView: React.FC = () => {
             )}
           </tbody>
         </table>
+        <Paginador
+          pagina={result.page}
+          limite={result.limit}
+          total={result.total}
+          onCambiar={(p) => updateParams({ pagina: p > 1 ? String(p) : null })}
+        />
       </div>
     </div>
   );

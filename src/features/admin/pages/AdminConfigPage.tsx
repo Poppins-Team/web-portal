@@ -1,46 +1,74 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { adminConfigRepo } from '../services';
-import { useAdminAuthStore } from '../store';
-import { AdminConfigParams } from '../types';
+import type { AdminConfigParams } from '../types';
 import { PERMISSION_MATRIX_ROWS } from '../permissions';
+import { estiloCampo, mensajeError } from '../components/Lista';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { formatDateTime } from '@/utils/format';
 import { getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
 
+interface CampoNumeroProps {
+  etiqueta: string;
+  valor: number | null;
+  min?: number;
+  max?: number;
+  step?: number;
+  opcional?: boolean;
+  onCambiar: (valor: number | null) => void;
+}
+
+const CampoNumero: React.FC<CampoNumeroProps> = ({ etiqueta, valor, min = 0, max, step = 1, opcional, onCambiar }) => (
+  <label style={{ fontSize: 12, fontWeight: 600 }}>
+    {etiqueta}
+    <input
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      value={valor ?? ''}
+      required={!opcional}
+      onChange={(e) => onCambiar(e.target.value === '' ? null : Number(e.target.value))}
+      style={{ ...estiloCampo, marginTop: 4 }}
+    />
+  </label>
+);
+
 /**
- * A12 · Configuración general (/admin/configuracion)
- * Parámetros reales editables exclusivamente por `superadmin` contra GET/PATCH /api/v1/admin/configuracion.
+ * A12 · Configuración global (/admin/configuracion). Solo `superadmin`. Los valores se leen de
+ * `GET /admin/configuracion`; si la consulta falla se muestra el error (no se rellenan valores).
  */
 export const AdminConfigPage: React.FC = () => {
-  const { user: actor } = useAdminAuthStore();
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState<AdminConfigParams>({
-    comisionPorDefecto: 15,
-    itbis: 18,
-    penalidadConfirmada: 15,
-    penalidadEnCamino: 30,
-    toleranciaPuntualidadMinutos: 15,
-    slaHoras: { alta: 4, media: 12, baja: 24 },
-  });
+  const [form, setForm] = useState<AdminConfigParams | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      setForm(await adminConfigRepo.get());
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (!actor) return;
-    setLoading(true);
-    adminConfigRepo
-      .get(actor)
-      .then(setForm)
-      .catch((err) => showToast(getErrorMessage(err, 'No se pudo cargar la configuración.'), 'error'))
-      .finally(() => setLoading(false));
-  }, [actor]);
+    void load();
+  }, [load]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!actor) return;
+    if (!form) return;
     setSaving(true);
     try {
-      const updated = await adminConfigRepo.update(actor, form);
-      setForm(updated);
+      const { updatedAt: _omitido, ...parametros } = form;
+      void _omitido;
+      setForm(await adminConfigRepo.update(parametros));
       showToast('Configuración global guardada correctamente.', 'success');
     } catch (err) {
       showToast(getErrorMessage(err, 'No se pudo guardar la configuración.'), 'error');
@@ -49,7 +77,10 @@ export const AdminConfigPage: React.FC = () => {
     }
   };
 
-  if (loading) return <LoadingSkeleton rows={5} />;
+  if (loading && !form) return <LoadingSkeleton rows={5} />;
+  if (error || !form) return <ErrorState message={mensajeError(error, 'No se pudo cargar la configuración.')} onRetry={load} />;
+
+  const num = (valor: number | null, porDefecto = 0) => valor ?? porDefecto;
 
   return (
     <div className="proto-pane" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -58,127 +89,57 @@ export const AdminConfigPage: React.FC = () => {
           <div className="t">Parámetros globales de la plataforma</div>
           <span className="proto-badge b-wine">Solo Superadmin</span>
         </div>
+        {form.updatedAt && (
+          <div className="proto-muted" style={{ marginBottom: 10 }}>
+            Última actualización: {formatDateTime(form.updatedAt)}
+          </div>
+        )}
 
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-            <label style={{ fontSize: 12, fontWeight: 600 }}>
-              Comisión por defecto (% sobre subtotal, provisional)
-              <input
-                type="number"
-                min={0}
-                max={100}
-                step={0.5}
-                value={form.comisionPorDefecto}
-                onChange={(e) => setForm({ ...form, comisionPorDefecto: Number(e.target.value) })}
-                style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
-              />
-            </label>
-
-            <label style={{ fontSize: 12, fontWeight: 600 }}>
-              ITBIS (%)
-              <input
-                type="number"
-                min={0}
-                max={100}
-                step={0.5}
-                value={form.itbis}
-                onChange={(e) => setForm({ ...form, itbis: Number(e.target.value) })}
-                style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
-              />
-            </label>
-
-            <label style={{ fontSize: 12, fontWeight: 600 }}>
-              Penalidad cancelación confirmada (%)
-              <input
-                type="number"
-                min={0}
-                max={100}
-                step={1}
-                value={form.penalidadConfirmada}
-                onChange={(e) => setForm({ ...form, penalidadConfirmada: Number(e.target.value) })}
-                style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
-              />
-            </label>
-
-            <label style={{ fontSize: 12, fontWeight: 600 }}>
-              Penalidad cancelación en camino (%)
-              <input
-                type="number"
-                min={0}
-                max={100}
-                step={1}
-                value={form.penalidadEnCamino}
-                onChange={(e) => setForm({ ...form, penalidadEnCamino: Number(e.target.value) })}
-                style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
-              />
-            </label>
-
-            <label style={{ fontSize: 12, fontWeight: 600 }}>
-              Tolerancia de puntualidad (minutos)
-              <input
-                type="number"
-                min={0}
-                max={120}
-                step={1}
-                value={form.toleranciaPuntualidadMinutos}
-                onChange={(e) =>
-                  setForm({ ...form, toleranciaPuntualidadMinutos: Number(e.target.value) })
-                }
-                style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
-              />
-            </label>
+            <CampoNumero
+              etiqueta="Comisión general (%)"
+              valor={form.comisionPorDefecto}
+              max={100}
+              step={0.5}
+              onCambiar={(v) => setForm({ ...form, comisionPorDefecto: num(v) })}
+            />
+            <CampoNumero etiqueta="ITBIS (%)" valor={form.itbis} max={100} step={0.5} onCambiar={(v) => setForm({ ...form, itbis: num(v) })} />
+            <CampoNumero
+              etiqueta="Penalidad por cancelar una reserva confirmada (%)"
+              valor={form.penalidadConfirmada}
+              max={100}
+              onCambiar={(v) => setForm({ ...form, penalidadConfirmada: num(v) })}
+            />
+            <CampoNumero
+              etiqueta="Penalidad por cancelar con el personal en camino (%)"
+              valor={form.penalidadEnCamino}
+              max={100}
+              onCambiar={(v) => setForm({ ...form, penalidadEnCamino: num(v) })}
+            />
+            <CampoNumero
+              etiqueta="Tolerancia de puntualidad (minutos)"
+              valor={form.toleranciaPuntualidadMinutos}
+              max={120}
+              onCambiar={(v) => setForm({ ...form, toleranciaPuntualidadMinutos: num(v) })}
+            />
           </div>
 
           <div style={{ paddingTop: 8, borderTop: '1px solid var(--line)' }}>
             <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--wine)', marginBottom: 8 }}>
-              SLA de soporte (horas por prioridad)
+              SLA de soporte (horas por prioridad; vacío = sin SLA)
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-              <label style={{ fontSize: 12, fontWeight: 600 }}>
-                Prioridad Alta (h)
-                <input
-                  type="number"
+              {(['alta', 'media', 'baja'] as const).map((prioridad) => (
+                <CampoNumero
+                  key={prioridad}
+                  etiqueta={`Prioridad ${prioridad} (h)`}
+                  valor={form.slaHoras[prioridad]}
                   min={1}
-                  value={form.slaHoras.alta ?? ''}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      slaHoras: { ...form.slaHoras, alta: e.target.value ? Number(e.target.value) : null },
-                    })
-                  }
-                  style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
+                  opcional
+                  onCambiar={(v) => setForm({ ...form, slaHoras: { ...form.slaHoras, [prioridad]: v } })}
                 />
-              </label>
-              <label style={{ fontSize: 12, fontWeight: 600 }}>
-                Prioridad Media (h)
-                <input
-                  type="number"
-                  min={1}
-                  value={form.slaHoras.media ?? ''}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      slaHoras: { ...form.slaHoras, media: e.target.value ? Number(e.target.value) : null },
-                    })
-                  }
-                  style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
-                />
-              </label>
-              <label style={{ fontSize: 12, fontWeight: 600 }}>
-                Prioridad Baja (h)
-                <input
-                  type="number"
-                  min={1}
-                  value={form.slaHoras.baja ?? ''}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      slaHoras: { ...form.slaHoras, baja: e.target.value ? Number(e.target.value) : null },
-                    })
-                  }
-                  style={{ width: '100%', marginTop: 4, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line)' }}
-                />
-              </label>
+              ))}
             </div>
           </div>
 
@@ -207,7 +168,9 @@ export const AdminConfigPage: React.FC = () => {
           <tbody>
             {PERMISSION_MATRIX_ROWS.map((row) => (
               <tr key={row.operation}>
-                <td><b>{row.operation}</b></td>
+                <td>
+                  <b>{row.operation}</b>
+                </td>
                 <td>{row.soporte}</td>
                 <td>{row.operaciones}</td>
                 <td>{row.finanzas}</td>

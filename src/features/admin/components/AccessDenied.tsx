@@ -7,26 +7,18 @@ import { ROLE_LABELS } from '../permissions';
 interface AccessDeniedProps {
   role: AdminRole;
   sectionLabel: string;
-  requiredRoles?: string;
+  /** Niveles que sí pueden entrar, escritos para la persona (p. ej. "Operaciones o Superadmin"). */
+  requiredRoles: string;
 }
 
-export const AccessDenied: React.FC<AccessDeniedProps> = ({
-  role,
-  sectionLabel,
-  requiredRoles = 'Supervisor o Superadmin',
-}) => {
+export const AccessDenied: React.FC<AccessDeniedProps> = ({ role, sectionLabel, requiredRoles }) => {
   const navigate = useNavigate();
 
   return (
     <div className="proto-pane">
       <div
         className="proto-card"
-        style={{
-          maxWidth: '580px',
-          margin: '32px auto',
-          textAlign: 'center',
-          padding: '36px 28px',
-        }}
+        style={{ maxWidth: '580px', margin: '32px auto', textAlign: 'center', padding: '36px 28px' }}
       >
         <div
           style={{
@@ -44,32 +36,21 @@ export const AccessDenied: React.FC<AccessDeniedProps> = ({
         </div>
 
         <span className="proto-badge b-wine" style={{ marginBottom: '10px' }}>
-          Sin permiso · Control RBAC demo
+          Sin permiso
         </span>
 
-        <h2
-          style={{
-            fontSize: '18px',
-            fontWeight: 700,
-            color: 'var(--wine)',
-            marginBottom: '8px',
-          }}
-        >
+        <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--wine)', marginBottom: '8px' }}>
           Acceso restringido a {sectionLabel}
         </h2>
 
         <p className="proto-muted" style={{ lineHeight: 1.6, marginBottom: '20px' }}>
-          Tu sesión actual tiene el rol <strong style={{ color: 'var(--ink)' }}>{ROLE_LABELS[role]}</strong>.
-          Esta vista requiere perfil <strong style={{ color: 'var(--ink)' }}>{requiredRoles}</strong>.
-          Las acciones también están bloqueadas en los servicios simulados.
+          Tu nivel de acceso es <strong style={{ color: 'var(--ink)' }}>{ROLE_LABELS[role]}</strong>. Esta sección
+          requiere el nivel <strong style={{ color: 'var(--ink)' }}>{requiredRoles}</strong>.
         </p>
 
         <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <button className="tbtn pri" onClick={() => navigate('/admin/dashboard')}>
-            Volver al Dashboard global
-          </button>
-          <button className="tbtn" onClick={() => navigate('/admin/login')}>
-            Cambiar rol de demostración
+            Volver al panel
           </button>
         </div>
       </div>
