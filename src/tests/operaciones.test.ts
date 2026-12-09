@@ -66,6 +66,35 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
     expect((await companyRepository.listZones()).length).toBeGreaterThan(0);
   });
 
+  it('X4 · logo, zonas (alta, edición y borrado) y verificación de la empresa', async () => {
+    api = instalarApiFalsa({
+      'PUT /empresa/perfil/logo': ejemplo('PUT', '/empresa/perfil/logo', { logoUrl: 'https://cdn.poppins.do/logo.png' }),
+      'POST /empresa/zonas': ejemplo('POST', '/empresa/zonas', { idZona: ID, zona: 'Naco', provincia: 'Distrito Nacional', personal: 0 }),
+      [`PATCH /empresa/zonas/${ID}`]: ejemplo('PATCH', '/empresa/zonas/{id}', { idZona: ID, zona: 'Naco Norte' }),
+      [`DELETE /empresa/zonas/${ID}`]: undefined,
+      'GET /empresa/verificacion': ejemplo('GET', '/empresa/verificacion'),
+      'POST /empresa/verificacion/documentos': ejemplo('POST', '/empresa/verificacion/documentos'),
+    });
+    const logo = new File(['png'], 'logo.png', { type: 'image/png' });
+    expect((await companyRepository.uploadLogo(logo)).logoUrl).toBe('https://cdn.poppins.do/logo.png');
+    expect(api.ultima().formData?.get('logo')).toBeInstanceOf(File);
+    await expect(companyRepository.uploadLogo(new File(['gif'], 'logo.gif', { type: 'image/gif' }))).rejects.toThrow('JPG o PNG');
+
+    expect((await companyRepository.createZone({ zone: ' Naco ', province: 'Distrito Nacional' })).zone).toBe('Naco');
+    expect(api.ultima().cuerpo).toEqual({ zona: 'Naco', provincia: 'Distrito Nacional' });
+    await companyRepository.updateZone(ID, { zone: 'Naco Norte' });
+    expect(api.ultima().cuerpo).toEqual({ zona: 'Naco Norte' });
+    await companyRepository.deleteZone(ID);
+    expect(api.ultima().metodo).toBe('DELETE');
+
+    expect((await companyRepository.getVerification()).history.length).toBeGreaterThan(0);
+    const pdf = (n: string) => new File(['%PDF'], n, { type: 'application/pdf' });
+    await companyRepository.resubmitDocuments({ rnc: pdf('rnc.pdf'), poliza: pdf('poliza.pdf'), representanteLegal: pdf('rep.pdf') });
+    const envio = api.ultima();
+    expect(['rnc', 'poliza', 'representante_legal'].every((c) => envio.formData?.get(c) instanceof File)).toBe(true);
+    expect(envio.cabeceras['Idempotency-Key']).toBeTruthy();
+  });
+
   it('reservas: lista con filtro de estado, detalle, asignar, reasignar y cancelar sin personal', async () => {
     const detalle = ejemplo('GET', '/empresa/reservas/{id}', { idReserva: ID });
     api = instalarApiFalsa({

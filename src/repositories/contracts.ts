@@ -8,6 +8,8 @@ import type {
   CompanyProfile,
   CompanyTicket,
   CompanyZone,
+  CompanyDocuments,
+  CompanyVerification,
   FinanceTransaction,
   NewStaffInput,
   Page,
@@ -53,6 +55,12 @@ export interface ICompanyRepository {
     accountNumber?: string;
   }): Promise<CompanyProfile>;
   listZones(): Promise<CompanyZone[]>;
+  uploadLogo(file: File): Promise<CompanyProfile>;
+  createZone(data: { zone: string; province: string }): Promise<CompanyZone>;
+  updateZone(id: string, data: { zone?: string; province?: string }): Promise<CompanyZone>;
+  deleteZone(id: string): Promise<void>;
+  getVerification(): Promise<CompanyVerification>;
+  resubmitDocuments(documents: CompanyDocuments): Promise<CompanyVerification>;
   registerCompany(input: CompanyRegistrationInput): Promise<{ id: string; responsibleId: string }>;
 }
 

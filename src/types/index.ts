@@ -163,6 +163,28 @@ export interface CompanyZone {
   staffCount: number;
 }
 
+/** Un envío de documentos de la empresa y su decisión (`GET /empresa/verificacion`). */
+export interface CompanyVerificationRecord {
+  id: string;
+  status: 'pendiente' | 'aprobada' | 'rechazada';
+  observations: string | null;
+  sentAt: string;
+  decidedAt: string | null;
+  /** Solo los tipos (rnc, poliza, representante_legal): la API no expone las rutas. */
+  documents: string[];
+}
+
+export interface CompanyVerification {
+  companyStatus: CompanyStatus;
+  history: CompanyVerificationRecord[];
+}
+
+export interface CompanyDocuments {
+  rnc: File;
+  poliza: File;
+  representanteLegal: File;
+}
+
 export interface CompanyProfile {
   id: string;
   legalName: string;

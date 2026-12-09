@@ -57,6 +57,8 @@ Resultado de la última corrida local (2026-12-06): `npm test` → 9 archivos, 7
 | PW-40 | integración | La campana muestra el `sinLeer` real y lleva a la bandeja; marcar uno y todos baja el contador; "Abrir" marca leído y va a la sección del tipo; en el backoffice solo se abre lo que el nivel puede ver | PASS (`cuenta.test.tsx`) | 2026-12-09 |
 | PW-41 | integración | "Mi cuenta": una contraseña sin letras y números no llega a la API; la válida va a `PATCH /yo/credenciales` y el portal pide volver a entrar; "Cerrar sesión en otros dispositivos" confirma y envía `alcance: 'otras'`; el nombre se guarda con `PATCH /yo` | PASS (`cuenta.test.tsx`) | 2026-12-09 |
 | PW-42 | integración | Con la política aceptada anterior a la vigente, el portal muestra la aceptación sin montar nada ni pedir datos; al aceptar envía `POST /yo/consentimiento` y entra; sin versión aceptada entra directo | PASS (`cuenta.test.tsx`) | 2026-12-09 |
+| PW-43 | integración | La empresa pendiente con el último envío rechazado ve las observaciones; "Reenviar documentos" exige los tres archivos y los envía como `rnc`, `poliza` y `representante_legal`; no se piden las zonas ni se ofrece editar | PASS (`perfilEmpresa.test.tsx`) | 2026-12-09 |
+| PW-44 | integración | Zonas: alta con `POST`, edición con `PATCH` (solo lo cambiado) y borrar una zona con personal muestra el 409 `zone_has_staff` sin quitarla | PASS (`perfilEmpresa.test.tsx`) | 2026-12-09 |
 
 ## Lo que NO se pudo comprobar
 

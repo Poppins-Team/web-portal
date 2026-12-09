@@ -105,3 +105,24 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
 - **Pruebas:**
   - PW-40, PW-41 y PW-42 en `cuenta.test.tsx`, más el caso de incidencias.
   - Las 7 operaciones nuevas de `/yo` y `/notificaciones` en `operaciones.test.ts` (cobertura de rutas completa).
+
+## X4 — Perfil y verificación de la empresa (WEB-009, TRANS-010)
+
+- **Perfil.**
+  - Datos legales de solo lectura: razón social, RNC, correo empresarial, dirección fiscal, estado y comisión.
+  - Datos editables: nombre comercial, descripción, teléfono, banco y cuenta. La cuenta se muestra enmascarada y se escribe completa para cambiarla (DEC-11).
+- **Logo.** `PUT /empresa/perfil/logo` con el campo `logo`. Solo acepta JPG o PNG de hasta 5 MB; el portal lo comprueba antes de enviarlo. El encabezado muestra el logo, o las iniciales si no hay.
+- **Zonas** (`ZonasEmpresa.tsx`):
+  - Lista con el personal asignado; alta (`POST`), edición en línea (`PATCH`, que envía solo lo que cambió) y borrado con confirmación (`DELETE`).
+  - El 409 `zone_has_staff` se muestra dentro del diálogo y la zona sigue en la lista.
+- **Verificación** (`VerificacionEmpresa.tsx`), visible con la empresa pendiente:
+  - Lee `GET /empresa/verificacion`: historial de envíos con estado, documentos, observaciones y fecha de la decisión.
+  - Si el último envío fue rechazado, muestra las observaciones y el formulario para reenviar los tres documentos (`POST /empresa/verificacion/documentos`, con los campos `rnc`, `poliza` y `representante_legal` y clave de idempotencia).
+  - Si el último envío está en revisión, deja reemplazar los documentos a propósito.
+- **Corrección.** Con la empresa pendiente, el backend solo deja leer el perfil y gestionar la verificación (D-30), pero la pantalla pedía también `GET /empresa/zonas` y caía en error. Ahora:
+  - con la empresa pendiente no se piden las zonas;
+  - el perfil queda en solo lectura;
+  - un aviso explica que la edición, el logo y las zonas se habilitan al certificarse.
+- **Pruebas:**
+  - PW-43 y PW-44 en `perfilEmpresa.test.tsx`.
+  - Las 6 operaciones nuevas en `operaciones.test.ts`: logo, zonas (crear, editar y borrar) y verificación (leer y reenviar).
