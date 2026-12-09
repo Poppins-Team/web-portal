@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminVerificationRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
-import type { StaffVerificationDetail, VerificationRow, VerificationStatus } from '../types';
+import type { StaffVerificationDetail, VerificationStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
+import { CampoBusqueda, FiltroActivo, RangoFechas, SelectorOrden } from '../components/Filtros';
+import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { STAFF_STATUS_BADGE, STAFF_STATUS_LABELS } from '@/utils/metrics';
@@ -25,10 +27,13 @@ const TIPOS: { valor: '' | 'personal' | 'empresa'; etiqueta: string }[] = [
   { valor: 'empresa', etiqueta: 'Empresas' },
 ];
 
+const ORDEN = [{ valor: 'fechaEnvio', etiqueta: 'Fecha de envío' }];
+
 /**
- * A05 · Verificaciones (/admin/verificaciones). Filtros por tipo y estado y paginación del servidor;
- * se actualiza solo al volver a la pestaña y cada 60 s. Las de personal se aprueban o rechazan aquí;
- * las de empresa se resuelven certificando o rechazando en la sección Empresas.
+ * A05 · Verificaciones (/admin/verificaciones). Tipo, estado, empresa, búsqueda (`q`: nombre),
+ * rango de envío, orden y página van al servidor y quedan en la URL; se actualiza al volver a la
+ * pestaña y cada 60 s. Las de personal se abren en el panel lateral (`?id=`) y se aprueban o rechazan
+ * ahí; las de empresa llevan al detalle de la empresa, donde se certifica o rechaza.
  */
 export const AdminVerificationsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -36,20 +41,32 @@ export const AdminVerificationsPage: React.FC = () => {
   const url = useParamsUrl();
   const estado = url.get('estado') as '' | VerificationStatus;
   const tipo = url.get('tipo') as '' | 'personal' | 'empresa';
+  const q = url.get('q');
+  const idEmpresa = url.get('idEmpresa');
+  const desde = url.get('desde');
+  const hasta = url.get('hasta');
+  const orden = url.get('orden');
+  const direccion = url.get('direccion');
 
   const lista = useListaServidor(
     () =>
       adminVerificationRepo.list({
         tipo: tipo || undefined,
         estado: estado || undefined,
+        q,
+        idEmpresa,
+        desde,
+        hasta,
+        orden: (orden || undefined) as 'fechaEnvio' | undefined,
+        direccion: (direccion || undefined) as 'asc' | undefined,
         pagina: url.pagina,
         limite: TAMANO_PAGINA_ADMIN,
       }),
-    `${estado}|${tipo}|${url.pagina}`,
+    [estado, tipo, q, idEmpresa, desde, hasta, orden, direccion, url.pagina].join('|'),
     true
   );
 
-  const [selected, setSelected] = useState<VerificationRow | null>(null);
+  const selectedId = url.abierto;
   const [detail, setDetail] = useState<StaffVerificationDetail | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
   const [observation, setObservation] = useState('');
@@ -57,24 +74,20 @@ export const AdminVerificationsPage: React.FC = () => {
 
   const canReview = puede('certify_companies');
 
-  const loadDetail = useCallback(async (fila: VerificationRow | null) => {
+  const loadDetail = useCallback(async (id: string) => {
     setDetail(null);
     setDetailError(null);
-    if (!fila || fila.kind !== 'personal') return;
+    if (!id) return;
     try {
-      setDetail(await adminVerificationRepo.getStaff(fila.id));
+      setDetail(await adminVerificationRepo.getStaff(id));
     } catch (err) {
       setDetailError(err);
     }
   }, []);
 
   useEffect(() => {
-    if (!selected && lista.data?.items[0]) setSelected(lista.data.items[0]);
-  }, [lista.data, selected]);
-
-  useEffect(() => {
-    void loadDetail(selected);
-  }, [selected, loadDetail]);
+    void loadDetail(selectedId);
+  }, [selectedId, loadDetail]);
 
   const handleDecision = async (decision: 'aprobada' | 'rechazada') => {
     if (!detail) return;
@@ -113,7 +126,6 @@ export const AdminVerificationsPage: React.FC = () => {
         <Chips opciones={ESTADOS} valor={estado} onCambiar={(v) => url.set({ estado: v || undefined })} />
         <select
           className="fselect"
-          style={{ marginLeft: 'auto' }}
           value={tipo}
           onChange={(e) => url.set({ tipo: e.target.value || undefined })}
           aria-label="Filtrar por tipo"
@@ -124,9 +136,15 @@ export const AdminVerificationsPage: React.FC = () => {
             </option>
           ))}
         </select>
+        <CampoBusqueda valor={q} onCambiar={(v) => url.set({ q: v })} placeholder="Nombre del personal o empresa…" etiqueta="Buscar verificaciones" />
+      </div>
+      <div className="filterbar" style={{ alignItems: 'center' }}>
+        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
+        <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
+        {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
       </div>
 
-      <div className="proto-grid2">
+      <div>
         <div className="proto-card">
           <div className="cardhead">
             <div className="t">Expedientes {lista.data ? `(${lista.data.total})` : ''}</div>
@@ -145,11 +163,12 @@ export const AdminVerificationsPage: React.FC = () => {
                 <div
                   key={`${v.kind}-${v.id}`}
                   className="vitem"
-                  onClick={() => setSelected(v)}
+                  onClick={() => (v.kind === 'empresa' ? navigate(`/admin/empresas?id=${v.companyId}`) : url.abrir(v.id))}
+                  title={v.kind === 'empresa' ? 'Se resuelve en el detalle de la empresa' : undefined}
                   style={{
                     cursor: 'pointer',
-                    borderColor: selected?.id === v.id ? 'var(--wine)' : undefined,
-                    background: selected?.id === v.id ? '#fdf6f2' : '#fff',
+                    borderColor: selectedId === v.id ? 'var(--wine)' : undefined,
+                    background: selectedId === v.id ? '#fdf6f2' : '#fff',
                   }}
                 >
                   <div className="info">
@@ -165,22 +184,10 @@ export const AdminVerificationsPage: React.FC = () => {
           </EstadoLista>
         </div>
 
-        <div className="proto-card" style={{ alignSelf: 'start' }}>
-          {!selected ? (
-            <p className="proto-muted">Selecciona un expediente.</p>
-          ) : selected.kind === 'empresa' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div className="t">{selected.name}</div>
-              <p className="proto-muted">
-                Los documentos de una empresa se revisan y se resuelven desde Empresas (certificar o rechazar).
-              </p>
-              <button className="tbtn pri" onClick={() => navigate('/admin/empresas')}>
-                Ir a Empresas
-              </button>
-            </div>
-          ) : detailError ? (
-            <ErrorState message={mensajeError(detailError, 'No se pudo cargar el expediente.')} onRetry={() => loadDetail(selected)} />
-          ) : !detail ? (
+        <PanelDetalle abierto={Boolean(selectedId)} onCerrar={url.cerrar} titulo={detail?.staff.name ?? 'Verificación'} descripcion="Verificación de personal">
+          {detailError ? (
+            <ErrorState message={mensajeError(detailError, 'No se pudo cargar el expediente.')} onRetry={() => loadDetail(selectedId)} />
+          ) : !detail || detail.id !== selectedId ? (
             <LoadingSkeleton rows={3} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -213,6 +220,7 @@ export const AdminVerificationsPage: React.FC = () => {
                 {detail.documents.length === 0 && <span className="proto-muted">Sin documentos adjuntos.</span>}
               </div>
 
+              <EspacioAcciones>
               {canReview && detail.status === 'pendiente' && detail.current && (
                 <>
                   <textarea
@@ -232,6 +240,7 @@ export const AdminVerificationsPage: React.FC = () => {
                   </div>
                 </>
               )}
+              </EspacioAcciones>
 
               {detail.history.length > 1 && (
                 <div>
@@ -244,9 +253,11 @@ export const AdminVerificationsPage: React.FC = () => {
                   ))}
                 </div>
               )}
+
+              <HistorialBitacora entidad="verificacion_personal" idEntidad={detail.id} />
             </div>
           )}
-        </div>
+        </PanelDetalle>
       </div>
     </div>
   );

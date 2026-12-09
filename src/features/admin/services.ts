@@ -6,6 +6,7 @@
 import type {
   AccountRole,
   AccountStatus,
+  AdminIncident,
   AdminBookingDetail,
   AdminBookingRow,
   AdminCompany,
@@ -25,6 +26,7 @@ import type {
   Reconciliation,
   ReportType,
   ReviewModerationStatus,
+  IncidentStatus,
   StaffVerificationDetail,
   SupportTicketDetail,
   SupportTicketRow,
@@ -37,6 +39,7 @@ import type {
 import { apiClient, centavosToRD, clampPageLimit, construirRuta, rdToCentavos, RUTAS } from '@/lib/api';
 import type { Consulta, Pagina, Peticion, Respuesta } from '@/lib/api/tipos';
 import { nombreCompleto } from '@/lib/api/mapeo';
+import { addDays, isoSD, parseLocalDate, toISODate } from '@/utils/dates';
 
 /** Tamaño de página de todas las listas del backoffice (D-4). */
 export const TAMANO_PAGINA_ADMIN = 25;
@@ -58,6 +61,32 @@ const paginacion = (p?: Paginacion) => ({
   pagina: p?.pagina ?? 1,
   limite: clampPageLimit(p?.limite ?? TAMANO_PAGINA_ADMIN),
 });
+
+/** Filtros de una lista tal como los nombra el contrato (sin la paginación, que va aparte). */
+type Filtros<Q> = Partial<Omit<Q, 'pagina' | 'limite'>> & Paginacion;
+
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Arma la consulta de una lista del backoffice (X2): quita los vacíos, recorta el texto y convierte
+ * las fechas del formulario al día de Santo Domingo. El servidor toma `desde` incluida y `hasta`
+ * excluida, así que "hasta el 31" viaja como el inicio del día 1 siguiente.
+ */
+export function armarConsulta<Q>(filtros: object): Q {
+  const salida: Record<string, unknown> = {};
+  for (const [clave, valor] of Object.entries(filtros)) {
+    if (clave === 'pagina' || clave === 'limite') continue;
+    if (valor === undefined || valor === null) continue;
+    const texto = typeof valor === 'string' ? valor.trim() : valor;
+    if (texto === '') continue;
+    if ((clave === 'desde' || clave === 'hasta') && typeof texto === 'string' && FECHA.test(texto)) {
+      salida[clave] = clave === 'desde' ? isoSD(texto, '00:00') : isoSD(toISODate(addDays(parseLocalDate(texto), 1)), '00:00');
+    } else {
+      salida[clave] = texto;
+    }
+  }
+  return { ...salida, ...paginacion(filtros as Paginacion) } as Q;
+}
 
 /* ============================== Cuentas ============================== */
 type ApiCuentaFila = Respuesta<'/admin/cuentas', 'get'>['elementos'][number];
@@ -101,16 +130,14 @@ function mapCuentaDetalle(a: ApiCuentaDetalle): UserAccountDetail {
   };
 }
 
+export type FiltrosCuentas = Filtros<Consulta<'/admin/cuentas', 'get'>> & {
+  rol?: AccountRole;
+  estado?: AccountStatus;
+};
+
 export const adminUserRepo = {
-  async list(
-    filters: { rol?: AccountRole; estado?: AccountStatus; q?: string } & Paginacion = {}
-  ): Promise<Page<UserAccount>> {
-    const query: Consulta<'/admin/cuentas', 'get'> = {
-      ...(filters.rol ? { rol: filters.rol } : {}),
-      ...(filters.estado ? { estado: filters.estado } : {}),
-      ...(filters.q?.trim() ? { q: filters.q.trim() } : {}),
-      ...paginacion(filters),
-    };
+  async list(filters: FiltrosCuentas = {}): Promise<Page<UserAccount>> {
+    const query = armarConsulta<Consulta<'/admin/cuentas', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/cuentas', 'get'>>(construirRuta(RUTAS.adminCuentas), { query });
     return pagina(res, res.elementos.map(mapCuenta));
   },
@@ -227,11 +254,8 @@ function mapEmpresaDetalle(c: ApiEmpresaDetalle): AdminCompanyDetail {
 }
 
 export const adminCompanyRepo = {
-  async list(filters: { estado?: CertificationStatus } & Paginacion = {}): Promise<Page<AdminCompany>> {
-    const query: Consulta<'/admin/empresas', 'get'> = {
-      ...(filters.estado ? { estado: filters.estado } : {}),
-      ...paginacion(filters),
-    };
+  async list(filters: Filtros<Consulta<'/admin/empresas', 'get'>> & { estado?: CertificationStatus } = {}): Promise<Page<AdminCompany>> {
+    const query = armarConsulta<Consulta<'/admin/empresas', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/empresas', 'get'>>(construirRuta(RUTAS.adminEmpresas), { query });
     return pagina(res, res.elementos.map(mapEmpresa));
   },
@@ -326,13 +350,12 @@ function mapVerificacionDetalle(v: ApiVerificacionDetalle): StaffVerificationDet
 
 export const adminVerificationRepo = {
   async list(
-    filters: { tipo?: 'empresa' | 'personal'; estado?: VerificationStatus } & Paginacion = {}
+    filters: Filtros<Consulta<'/admin/verificaciones', 'get'>> & {
+      tipo?: 'empresa' | 'personal';
+      estado?: VerificationStatus;
+    } = {}
   ): Promise<Page<VerificationRow>> {
-    const query: Consulta<'/admin/verificaciones', 'get'> = {
-      ...(filters.tipo ? { tipo: filters.tipo } : {}),
-      ...(filters.estado ? { estado: filters.estado } : {}),
-      ...paginacion(filters),
-    };
+    const query = armarConsulta<Consulta<'/admin/verificaciones', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/verificaciones', 'get'>>(
       construirRuta(RUTAS.adminVerificaciones),
       { query }
@@ -386,6 +409,8 @@ function mapReserva(r: ApiReservaFila): AdminBookingRow {
     category: r.categoria,
     sector: r.sector,
     totalRD: rd(r.totalCentavos),
+    requiresReview: r.requiereRevision ?? false,
+    reviewReason: r.motivoRevision ?? null,
   };
 }
 
@@ -453,22 +478,9 @@ function mapReservaDetalle(r: ApiReservaDetalle): AdminBookingDetail {
 
 export const adminBookingRepo = {
   async list(
-    filters: {
-      estado?: AdminBookingRow['status'];
-      idEmpresa?: string;
-      desde?: string;
-      hasta?: string;
-      codigo?: string;
-    } & Paginacion = {}
+    filters: Filtros<Consulta<'/admin/reservas', 'get'>> & { estado?: AdminBookingRow['status'] } = {}
   ): Promise<Page<AdminBookingRow>> {
-    const query = {
-      ...(filters.estado ? { estado: filters.estado } : {}),
-      ...(filters.idEmpresa ? { idEmpresa: filters.idEmpresa } : {}),
-      ...(filters.desde ? { desde: filters.desde } : {}),
-      ...(filters.hasta ? { hasta: filters.hasta } : {}),
-      ...(filters.codigo?.trim() ? { codigo: filters.codigo.trim() } : {}),
-      ...paginacion(filters),
-    };
+    const query = armarConsulta<Consulta<'/admin/reservas', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/reservas', 'get'>>(construirRuta(RUTAS.adminReservas), { query });
     return pagina(res, res.elementos.map(mapReserva));
   },
@@ -527,6 +539,12 @@ function cuerpoCategoria(input: Partial<CategoryInput>) {
 }
 
 export const adminCatalogRepo = {
+  /** Categorías activas del catálogo público, para el filtro de reservas (no exige `manage_catalog`). */
+  async listActiveForFilter(): Promise<{ id: string; name: string }[]> {
+    const res = await apiClient.get<Respuesta<'/catalogo/categorias', 'get'>>(construirRuta(RUTAS.catalogoCategorias));
+    return res.elementos.map((c) => ({ id: c.idCategoria, name: c.nombre }));
+  },
+
   async listCategories(): Promise<CatalogCategory[]> {
     const res = await apiClient.get<Respuesta<'/admin/categorias', 'get'>>(construirRuta(RUTAS.adminCategorias));
     return res.map(mapCategoria);
@@ -629,18 +647,13 @@ function mapTicketDetalle(t: ApiTicketDetalle): SupportTicketDetail {
 
 export const adminTicketRepo = {
   async list(
-    filters: {
+    filters: Filtros<Consulta<'/admin/tickets', 'get'>> & {
       estado?: SupportTicketRow['status'];
       prioridad?: SupportTicketRow['priority'];
       sla?: 'vencido' | 'por_vencer';
-    } & Paginacion = {}
+    } = {}
   ): Promise<Page<SupportTicketRow>> {
-    const query: Consulta<'/admin/tickets', 'get'> = {
-      ...(filters.estado ? { estado: filters.estado } : {}),
-      ...(filters.prioridad ? { prioridad: filters.prioridad } : {}),
-      ...(filters.sla ? { sla: filters.sla } : {}),
-      ...paginacion(filters),
-    };
+    const query = armarConsulta<Consulta<'/admin/tickets', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/tickets', 'get'>>(construirRuta(RUTAS.adminTickets), { query });
     return pagina(res, res.elementos.map(mapTicketFila));
   },
@@ -677,6 +690,44 @@ export const adminTicketRepo = {
   },
 };
 
+/* ============================== Incidencias ============================== */
+type ApiIncidencia = Respuesta<'/admin/incidencias', 'get'>['elementos'][number];
+
+function mapIncidencia(i: ApiIncidencia): AdminIncident {
+  return {
+    id: i.idIncidencia,
+    bookingId: i.idReserva,
+    bookingCode: i.codigoReserva,
+    type: i.tipo,
+    description: i.descripcion,
+    status: i.estado,
+    createdAt: i.fechaCreacion,
+    resolvedAt: i.fechaResolucion,
+    staffName: i.personal.nombre,
+    companyId: i.empresa.idEmpresa,
+    companyName: i.empresa.nombreComercial,
+  };
+}
+
+export const adminIncidentRepo = {
+  async list(
+    filters: Filtros<Consulta<'/admin/incidencias', 'get'>> & { estado?: IncidentStatus } = {}
+  ): Promise<Page<AdminIncident>> {
+    const query = armarConsulta<Consulta<'/admin/incidencias', 'get'>>(filters);
+    const res = await apiClient.get<Respuesta<'/admin/incidencias', 'get'>>(construirRuta(RUTAS.adminIncidencias), { query });
+    return pagina(res, res.elementos.map(mapIncidencia));
+  },
+
+  async setStatus(id: string, estado: IncidentStatus): Promise<AdminIncident> {
+    const body: Peticion<'/admin/incidencias/{id}', 'patch'> = { estado };
+    const res = await apiClient.patch<Respuesta<'/admin/incidencias/{id}', 'patch'>>(
+      construirRuta(RUTAS.adminIncidenciaEstado, { id }),
+      body
+    );
+    return mapIncidencia(res);
+  },
+};
+
 /* ============================== Reseñas ============================== */
 type ApiResena = Respuesta<'/admin/resenas', 'get'>['elementos'][number];
 
@@ -691,15 +742,16 @@ function mapResena(r: ApiResena): AdminReview {
     tags: r.etiquetas,
     status: r.estadoModeracion,
     createdAt: r.fechaCreacion,
+    reportReason: r.motivoReporte ?? null,
+    reportedAt: r.fechaReporte ?? null,
   };
 }
 
 export const adminReviewRepo = {
-  async list(filters: { estadoModeracion?: ReviewModerationStatus } & Paginacion = {}): Promise<Page<AdminReview>> {
-    const query: Consulta<'/admin/resenas', 'get'> = {
-      ...(filters.estadoModeracion ? { estadoModeracion: filters.estadoModeracion } : {}),
-      ...paginacion(filters),
-    };
+  async list(
+    filters: Filtros<Consulta<'/admin/resenas', 'get'>> & { estadoModeracion?: ReviewModerationStatus } = {}
+  ): Promise<Page<AdminReview>> {
+    const query = armarConsulta<Consulta<'/admin/resenas', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/resenas', 'get'>>(construirRuta(RUTAS.adminResenas), { query });
     return pagina(res, res.elementos.map(mapResena));
   },
@@ -751,14 +803,9 @@ function mapPagoDetalle(p: ApiPagoDetalle): AdminPaymentDetail {
 
 export const adminFinanceRepo = {
   async listPayments(
-    filters: { estado?: AdminPayment['status']; desde?: string; hasta?: string } & Paginacion = {}
+    filters: Filtros<Consulta<'/admin/pagos', 'get'>> & { estado?: AdminPayment['status'] } = {}
   ): Promise<Page<AdminPayment>> {
-    const query = {
-      ...(filters.estado ? { estado: filters.estado } : {}),
-      ...(filters.desde ? { desde: filters.desde } : {}),
-      ...(filters.hasta ? { hasta: filters.hasta } : {}),
-      ...paginacion(filters),
-    };
+    const query = armarConsulta<Consulta<'/admin/pagos', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/pagos', 'get'>>(construirRuta(RUTAS.adminPagos), { query });
     return pagina(res, res.elementos.map(mapPago));
   },
@@ -841,16 +888,8 @@ export const adminFinanceRepo = {
 
 /* ============================== Bitácora ============================== */
 export const adminAuditRepo = {
-  async list(
-    filters: { desde?: string; hasta?: string; idAdministrador?: string; accion?: string } & Paginacion = {}
-  ): Promise<Page<AuditEvent>> {
-    const query = {
-      ...(filters.desde ? { desde: filters.desde } : {}),
-      ...(filters.hasta ? { hasta: filters.hasta } : {}),
-      ...(filters.idAdministrador?.trim() ? { idAdministrador: filters.idAdministrador.trim() } : {}),
-      ...(filters.accion?.trim() ? { accion: filters.accion.trim() } : {}),
-      ...paginacion(filters),
-    };
+  async list(filters: Filtros<Consulta<'/admin/bitacora', 'get'>> = {}): Promise<Page<AuditEvent>> {
+    const query = armarConsulta<Consulta<'/admin/bitacora', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/bitacora', 'get'>>(construirRuta(RUTAS.adminBitacora), { query });
     return pagina(
       res,

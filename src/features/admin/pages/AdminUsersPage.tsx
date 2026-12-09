@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { adminUserRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
 import { NIVEL_ETIQUETA as ROLE_LABELS } from '../niveles';
 import type { AccountRole, AccountStatus, AdminRole, UserAccount, UserAccountDetail } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
+import { CampoBusqueda, FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
+import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
 import { Drawer } from '@/components/ui/Drawer';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { getErrorMessage } from '@/lib/api';
@@ -30,10 +33,26 @@ const ESTADOS: { valor: '' | AccountStatus; etiqueta: string }[] = [
   { valor: 'invitada', etiqueta: 'Invitadas' },
 ];
 
+const ORDEN = [
+  { valor: 'fechaCreacion', etiqueta: 'Fecha de alta' },
+  { valor: 'nombre', etiqueta: 'Nombre' },
+];
+
+const NIVELES = (Object.keys(ROLE_LABELS) as AdminRole[]).map((n) => ({ valor: n, etiqueta: ROLE_LABELS[n] }));
+
+/** Entidad con la que la bitácora anota cada rol (`entityOf` del backend). */
+const ENTIDAD_BITACORA: Record<AccountRole, string> = {
+  hogar: 'usuario',
+  responsable: 'responsable_empresa',
+  personal: 'personal',
+  administrador: 'administrador',
+};
+
 /**
- * A03 · Gestión de usuarios (/admin/usuarios). Lista de los cuatro roles con filtros (rol, estado y
- * búsqueda `q`) y paginación del servidor. Superadmin puede crear administradores, cambiar su nivel,
- * actualizar credenciales y eliminar cuentas.
+ * A03 · Gestión de usuarios (/admin/usuarios). Lista de los cuatro roles con filtros del servidor en
+ * la URL (rol, estado, nivel, empresa, rango de alta, búsqueda `q` y orden). El detalle se abre en un
+ * panel lateral (`?id=rol.id`) con el historial de la bitácora. Las acciones dependen de
+ * `manage_accounts` y `manage_admins` (capacidades de `GET /yo`).
  */
 export const AdminUsersPage: React.FC = () => {
   const puede = usePuede();
@@ -41,18 +60,30 @@ export const AdminUsersPage: React.FC = () => {
   const rol = url.get('rol') as '' | AccountRole;
   const estado = url.get('estado') as '' | AccountStatus;
   const q = url.get('q');
-  const [busqueda, setBusqueda] = useState(q);
+  const nivel = url.get('nivel') as '' | AdminRole;
+  const idEmpresa = url.get('idEmpresa');
+  const desde = url.get('desde');
+  const hasta = url.get('hasta');
+  const orden = url.get('orden');
+  const direccion = url.get('direccion');
+  const navigate = useNavigate();
 
   const lista = useListaServidor(
     () =>
       adminUserRepo.list({
         rol: rol || undefined,
         estado: estado || undefined,
-        q: q || undefined,
+        q,
+        nivel: nivel || undefined,
+        idEmpresa,
+        desde,
+        hasta,
+        orden: (orden || undefined) as 'nombre' | undefined,
+        direccion: (direccion || undefined) as 'asc' | undefined,
         pagina: url.pagina,
         limite: TAMANO_PAGINA_ADMIN,
       }),
-    `${rol}|${estado}|${q}|${url.pagina}`
+    [rol, estado, q, nivel, idEmpresa, desde, hasta, orden, direccion, url.pagina].join('|')
   );
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -67,7 +98,6 @@ export const AdminUsersPage: React.FC = () => {
   const [credPassword, setCredPassword] = useState('');
 
   const [deleteTarget, setDeleteTarget] = useState<UserAccount | null>(null);
-  const [detailTarget, setDetailTarget] = useState<UserAccount | null>(null);
   const [detail, setDetail] = useState<UserAccountDetail | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
@@ -75,16 +105,24 @@ export const AdminUsersPage: React.FC = () => {
   const canManage = puede('manage_accounts');
   const canManageAdmins = puede('manage_admins');
 
-  const openDetail = async (u: UserAccount) => {
-    setDetailTarget(u);
+  // D-1: la URL guarda la cuenta abierta como "rol.id" (la ruta del detalle necesita los dos).
+  const [rolAbierto, idAbierto] = url.abierto.split('.') as [AccountRole | '', string | undefined];
+  const loadDetail = useCallback(async (r: AccountRole | '', id: string | undefined) => {
     setDetail(null);
     setDetailError(null);
+    if (!r || !id) return;
     try {
-      setDetail(await adminUserRepo.getById(u.role, u.id));
+      setDetail(await adminUserRepo.getById(r, id));
     } catch (err) {
       setDetailError(err);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void loadDetail(rolAbierto, idAbierto);
+  }, [rolAbierto, idAbierto, loadDetail]);
+
+  const openDetail = (u: UserAccount) => url.abrir(`${u.role}.${u.id}`);
 
   const handleCreateAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,7 +166,7 @@ export const AdminUsersPage: React.FC = () => {
       if (suspender) await adminUserRepo.suspend(target.role, target.id);
       else await adminUserRepo.reactivate(target.role, target.id);
       showToast(`Cuenta de ${target.name} ${suspender ? 'suspendida' : 'reactivada'}.`, 'success');
-      await lista.recargar();
+      await Promise.all([lista.recargar(), idAbierto ? loadDetail(rolAbierto, idAbierto) : undefined]);
     } catch (err) {
       showToast(getErrorMessage(err, 'No se pudo cambiar el estado.'), 'error');
     }
@@ -190,27 +228,19 @@ export const AdminUsersPage: React.FC = () => {
             </option>
           ))}
         </select>
-        <form
-          className="search"
-          style={{ marginLeft: 'auto', width: 240 }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            url.set({ q: busqueda.trim() || undefined });
-          }}
-        >
-          <span>🔎</span>
-          <input
-            placeholder="Buscar por nombre o correo…"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            aria-label="Buscar cuentas"
-          />
-        </form>
+        <CampoBusqueda valor={q} onCambiar={(v) => url.set({ q: v })} placeholder="Buscar por nombre o correo…" etiqueta="Buscar cuentas" />
         {canManageAdmins && (
           <button className="tbtn pri" onClick={() => setCreateOpen(true)}>
             + Nuevo administrador
           </button>
         )}
+      </div>
+
+      <div className="filterbar" style={{ alignItems: 'center' }}>
+        <FiltroSelect etiqueta="Nivel" valor={nivel} opciones={NIVELES} onCambiar={(v) => url.set({ nivel: v })} />
+        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
+        <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
+        {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
       </div>
 
       <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
@@ -374,11 +404,11 @@ export const AdminUsersPage: React.FC = () => {
         </form>
       </Drawer>
 
-      <Drawer
-        isOpen={Boolean(detailTarget)}
-        onClose={() => setDetailTarget(null)}
-        title={detailTarget?.name ?? 'Cuenta'}
-        description={detailTarget ? `${detailTarget.role} · ${detailTarget.email}` : undefined}
+      <PanelDetalle
+        abierto={Boolean(idAbierto)}
+        onCerrar={url.cerrar}
+        titulo={detail?.name ?? 'Cuenta'}
+        descripcion={detail ? `${detail.role} · ${detail.email}` : undefined}
       >
         {detailError ? (
           <p className="proto-muted">{mensajeError(detailError, 'No se pudo cargar la cuenta.')}</p>
@@ -386,6 +416,11 @@ export const AdminUsersPage: React.FC = () => {
           <p className="proto-muted">Cargando…</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
+            <div>
+              Estado: {detail.status ?? '—'} · Alta: {formatDateShort(fechaSD(detail.createdAt))}
+              {detail.adminLevel ? ` · Nivel: ${ROLE_LABELS[detail.adminLevel]}` : ''}
+              {detail.companyName ? ` · Empresa: ${detail.companyName}` : ''}
+            </div>
             <div>Teléfono: {detail.phone ?? '—'}</div>
             <div>Reservas: {detail.totalBookings}</div>
             <div>
@@ -404,9 +439,26 @@ export const AdminUsersPage: React.FC = () => {
                 </div>
               ))}
             </div>
+            {(detail.role === 'hogar' || detail.role === 'personal') && puede('view_bookings') && (
+              <button
+                className="tbtn"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => navigate(`/admin/reservas?${detail.role === 'hogar' ? 'idUsuario' : 'idPersonal'}=${detail.id}`)}
+              >
+                Ver sus reservas →
+              </button>
+            )}
+            <EspacioAcciones>
+              {canManage && detail.role !== 'administrador' && (
+                <button className="tbtn" style={{ alignSelf: 'flex-start' }} onClick={() => handleToggleStatus(detail)}>
+                  {detail.status === 'suspendida' ? 'Reactivar cuenta' : 'Suspender cuenta'}
+                </button>
+              )}
+            </EspacioAcciones>
+            <HistorialBitacora entidad={ENTIDAD_BITACORA[detail.role]} idEntidad={detail.id} />
           </div>
         )}
-      </Drawer>
+      </PanelDetalle>
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}

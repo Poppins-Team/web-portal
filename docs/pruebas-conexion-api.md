@@ -51,6 +51,9 @@ Resultado de la última corrida local (2026-12-06): `npm test` → 9 archivos, 7
 | PW-54 | integración | Guardar el perfil sin tocar la cuenta no envía `numeroCuenta` (ni `null`); la pantalla muestra la cuenta enmascarada | PASS (`cuentaBancaria.test.tsx`) | 2026-12-06 |
 | PW-55 | integración | Cambiar la cuenta envía solo el valor nuevo (validado `^[0-9-]{4,34}$`) y la pantalla vuelve a mostrar la enmascarada | PASS (`cuentaBancaria.test.tsx`) | 2026-12-06 |
 | PW-36 | integración | Para cada nivel, el menú y los botones coinciden con las capacidades simuladas de `GET /yo`; ruta sin capacidad → acceso denegado sin llamar a la API; no hay matriz local | PASS (`permisos.test.tsx`) | 2026-12-09 |
+| PW-37 | integración | Cada lista del backoffice envía a la API los filtros, `q`/`codigo`, `orden`, `direccion` y la página leídos de la URL; cambiar el orden o la búsqueda (300 ms, mínimo 2 caracteres) actualiza la URL y vuelve a la página 1 | PASS (`backoffice.test.tsx`) | 2026-12-09 |
+| PW-38 | integración | `?id=` abre el detalle en un panel lateral; superadmin ve el historial de `GET /admin/bitacora?entidad=…&idEntidad=…`; otro nivel ve un aviso y no se pide; la reseña reportada muestra el motivo | PASS (`backoffice.test.tsx`) | 2026-12-09 |
+| PW-39 | integración | Soporte no ve "Cancelar por intervención" en la reserva (operaciones sí); finanzas ve la empresa pendiente sin certificar ni rechazar, con la comisión | PASS (`backoffice.test.tsx`) | 2026-12-09 |
 
 ## Lo que NO se pudo comprobar
 

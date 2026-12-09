@@ -57,5 +57,22 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
   - El total de reservas sigue siendo el `total` de `GET /admin/reservas?limite=1`.
   - Solo se piden los indicadores que permiten las capacidades de `GET /yo`.
   - Como mucho 3 peticiones a la vez (`src/utils/enTandas.ts`).
-- Resultado: superadmin hace 8 peticiones (antes 13), finanzas 4 y soporte 6, nunca más de 3 a la vez.
+- Resultado: superadmin hace 8 peticiones (antes 13), finanzas 4 y soporte 7, nunca más de 3 a la vez.
 - Pruebas en `vistas.test.tsx`: superadmin hace 8 peticiones con una sola a `/admin/reservas`; finanzas solo pide lo suyo; el tope de 3 en vuelo; tarjeta con error.
+
+## X2 — Filtros, búsqueda, orden y detalle lateral (WEB-005, WEB-007, WEB-011)
+
+- Todas las listas del backoffice (cuentas, empresas, verificaciones, reservas, pagos, tickets, reseñas y bitácora) leen sus filtros, la búsqueda `q` (o `codigo`), `orden`, `direccion` y la página desde la URL y los envían tal cual a la API. Nada se filtra en el navegador.
+- `armarConsulta` (`src/features/admin/services.ts`) quita los valores vacíos y convierte las fechas: `desde` es el inicio del día y `hasta` el inicio del día siguiente (el backend incluye `desde` y excluye `hasta`).
+- Componentes nuevos en `src/features/admin/components/Filtros.tsx`: búsqueda con espera de 300 ms y mínimo 2 caracteres, selector de orden, rango de fechas, select de filtro y chips de filtros activos (por ejemplo, "Empresa: …" al llegar desde otra pantalla).
+- Cambiar un filtro o el orden vuelve a la página 1; abrir o cerrar un detalle no la cambia.
+- Detalle en un panel lateral (`PanelDetalle`) que se abre con `?id=` en la URL, así el enlace se puede compartir. Ya no se elige la primera fila sola.
+- Cada detalle tiene un espacio de acciones (`EspacioAcciones`): si el nivel no tiene ninguna, dice "Tu nivel de acceso solo permite consultar este registro.".
+- Historial de cambios de la bitácora en cada detalle (`HistorialBitacora`), filtrado por `entidad` e `idEntidad`. Solo superadmin tiene `view_audit_log`; los demás niveles ven un aviso y no se pide la bitácora.
+- Enlaces entre pantallas: empresa → sus reservas; reserva → empresa, cliente y personal; cuenta → sus reservas; ticket → la reserva; verificación de empresa → la empresa.
+- Reseñas reportadas: la lista y el detalle muestran el motivo del reporte y la fecha (BE-008).
+- Se prepararon el tipo y el repositorio de incidencias (`GET /admin/incidencias`, `PATCH /admin/incidencias/{id}`) para X3.
+- Límites del contrato:
+  - Las reseñas no tienen `GET` de detalle; el panel usa la fila de la página actual.
+  - El filtro por categoría de reservas usa `GET /catalogo/categorias`, que solo lista las activas.
+- Pruebas: PW-37 (9 casos), PW-38 (3) y PW-39 (2) en `backoffice.test.tsx`, más el caso de fechas y orden en `operaciones.test.ts`.

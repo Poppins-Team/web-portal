@@ -21,6 +21,7 @@ import {
   adminCompanyRepo,
   adminConfigRepo,
   adminFinanceRepo,
+  adminIncidentRepo,
   adminReportRepo,
   adminReviewRepo,
   adminTicketRepo,
@@ -310,6 +311,8 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
       [`POST /admin/tickets/${ID}/resolver`]: ticket,
       'GET /admin/resenas': ejemploPagina('GET', '/admin/resenas'),
       [`POST /admin/resenas/${ID}/moderar`]: ejemplo('POST', '/admin/resenas/{id}/moderar'),
+      'GET /admin/incidencias': ejemploPagina('GET', '/admin/incidencias'),
+      [`PATCH /admin/incidencias/${ID}`]: ejemplo('PATCH', '/admin/incidencias/{id}', { estado: 'en_revision' }),
     });
     await adminBookingRepo.list({ estado: 'confirmada', codigo: 'POP-1', desde: '2026-03-01', hasta: '2026-03-31' });
     await adminBookingRepo.getById(ID);
@@ -334,6 +337,24 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
 
     await adminReviewRepo.list({ estadoModeracion: 'reportada' });
     await adminReviewRepo.moderate(ID, 'oculta');
+
+    await adminIncidentRepo.list({ estado: 'abierta', tipo: 'dano_material' });
+    expect(api.ultima().consulta).toMatchObject({ estado: 'abierta', tipo: 'dano_material' });
+    expect((await adminIncidentRepo.setStatus(ID, 'en_revision')).status).toBe('en_revision');
+    expect(api.ultima().cuerpo).toEqual({ estado: 'en_revision' });
+  });
+
+  it('las fechas de los filtros viajan como día de Santo Domingo, con "hasta" incluido (el servidor la excluye)', async () => {
+    api = instalarApiFalsa({ 'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas') });
+    await adminBookingRepo.list({ desde: '2026-03-01', hasta: '2026-03-31', orden: 'total', direccion: 'asc', codigo: '  ' });
+    expect(api.ultima().consulta).toEqual({
+      desde: '2026-03-01T00:00:00-04:00',
+      hasta: '2026-04-01T00:00:00-04:00',
+      orden: 'total',
+      direccion: 'asc',
+      pagina: '1',
+      limite: '25',
+    });
   });
 
   it('pagos, liquidaciones, conciliación, bitácora, reportes y configuración', async () => {

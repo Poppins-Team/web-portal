@@ -2,18 +2,39 @@ import React, { useState } from 'react';
 import { adminAuditRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { EstadoLista, estiloCampo } from '../components/Lista';
+import { FiltroActivo, FiltroSelect, SelectorOrden } from '../components/Filtros';
 import { formatDateTime } from '@/utils/format';
 
 /**
  * A10 · Bitácora de auditoría (/admin/auditoria). Visible solo para el nivel `superadmin`.
- * Filtros del servidor: desde, hasta, identificador del administrador y acción; paginación de 25.
+ * Filtros del servidor en la URL: desde, hasta, administrador, acción, entidad (con su id cuando se
+ * llega desde un detalle) y orden; paginación de 25.
  */
+const ENTIDADES = [
+  ['empresa', 'Empresa'],
+  ['reserva', 'Reserva'],
+  ['pago', 'Pago'],
+  ['ticket_soporte', 'Ticket'],
+  ['resena', 'Reseña'],
+  ['incidencia', 'Incidencia'],
+  ['verificacion_personal', 'Verificación de personal'],
+  ['categoria_servicio', 'Categoría'],
+  ['servicio_adicional', 'Servicio adicional'],
+  ['usuario', 'Cuenta de hogar'],
+  ['responsable_empresa', 'Responsable'],
+  ['personal', 'Personal'],
+  ['administrador', 'Administrador'],
+  ['parametro', 'Configuración'],
+].map(([valor, etiqueta]) => ({ valor, etiqueta }));
 export const AdminAuditPage: React.FC = () => {
   const url = useParamsUrl();
   const desde = url.get('desde');
   const hasta = url.get('hasta');
   const idAdministrador = url.get('idAdministrador');
   const accion = url.get('accion');
+  const entidad = url.get('entidad');
+  const idEntidad = url.get('idEntidad');
+  const direccion = url.get('direccion');
   const [accionInput, setAccionInput] = useState(accion);
   const [adminInput, setAdminInput] = useState(idAdministrador);
 
@@ -24,10 +45,13 @@ export const AdminAuditPage: React.FC = () => {
         hasta: hasta || undefined,
         idAdministrador: idAdministrador || undefined,
         accion: accion || undefined,
+        entidad,
+        idEntidad,
+        direccion: (direccion || undefined) as 'asc' | undefined,
         pagina: url.pagina,
         limite: TAMANO_PAGINA_ADMIN,
       }),
-    `${desde}|${hasta}|${idAdministrador}|${accion}|${url.pagina}`
+    [desde, hasta, idAdministrador, accion, entidad, idEntidad, direccion, url.pagina].join('|')
   );
 
   return (
@@ -41,7 +65,10 @@ export const AdminAuditPage: React.FC = () => {
         }}
       >
         <span className="proto-muted">Registro de auditoría{lista.data ? ` (${lista.data.total} eventos)` : ''}</span>
-        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+        <FiltroSelect etiqueta="Entidad" valor={entidad} opciones={ENTIDADES} onCambiar={(v) => url.set({ entidad: v, idEntidad: undefined })} todos="Todas" />
+        {idEntidad && <FiltroActivo etiqueta="Quitar filtro del registro" onQuitar={() => url.set({ idEntidad: undefined })} />}
+        <SelectorOrden opciones={[{ valor: 'fechaCreacion', etiqueta: 'Fecha' }]} orden="" direccion={direccion} onCambiar={(c) => url.set({ direccion: c.direccion })} />
+        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           Desde
           <input type="date" value={desde} onChange={(e) => url.set({ desde: e.target.value || undefined })} style={{ ...estiloCampo, width: 150 }} />
         </label>

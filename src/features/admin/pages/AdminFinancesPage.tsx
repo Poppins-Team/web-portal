@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminFinanceRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
-import type { AdminPayment, PaymentStatus, Reconciliation } from '../types';
+import type { AdminPayment, AdminPaymentDetail, PaymentStatus, Reconciliation, SettlementStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
+import { CampoBusqueda, FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
+import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { formatCurrencyRD, formatDateTime } from '@/utils/format';
@@ -29,6 +32,11 @@ const BADGE_PAGO: Record<PaymentStatus, string> = {
   reembolsado: 'b-tang',
 };
 
+const ORDEN = [
+  { valor: 'fechaTransaccion', etiqueta: 'Fecha de la transacción' },
+  { valor: 'monto', etiqueta: 'Monto' },
+];
+
 const TIPO_DIFERENCIA: Record<Reconciliation['differences'][number]['kind'], string> = {
   desconocido_en_pasarela: 'No existe en la pasarela',
   estado_distinto: 'Estado distinto',
@@ -49,6 +57,11 @@ export const AdminFinancesPage: React.FC = () => {
   const estado = url.get('estado') as '' | PaymentStatus;
   const desde = url.get('desde');
   const hasta = url.get('hasta');
+  const codigo = url.get('codigo');
+  const idEmpresa = url.get('idEmpresa');
+  const estadoLiquidacion = url.get('estadoLiquidacion') as '' | SettlementStatus;
+  const orden = url.get('orden');
+  const direccion = url.get('direccion');
   const canManage = puede('finance_operations');
   const tab = (canManage ? url.get('vista') || 'pagos' : 'pagos') as FinanceTab;
 
@@ -56,12 +69,17 @@ export const AdminFinancesPage: React.FC = () => {
     () =>
       adminFinanceRepo.listPayments({
         estado: estado || undefined,
-        desde: desde || undefined,
-        hasta: hasta || undefined,
+        desde,
+        hasta,
+        codigo,
+        idEmpresa,
+        estadoLiquidacion: estadoLiquidacion || undefined,
+        orden: (orden || undefined) as 'monto' | undefined,
+        direccion: (direccion || undefined) as 'asc' | undefined,
         pagina: url.pagina,
         limite: TAMANO_PAGINA_ADMIN,
       }),
-    `pagos|${estado}|${desde}|${hasta}|${url.pagina}`,
+    ['pagos', estado, desde, hasta, codigo, idEmpresa, estadoLiquidacion, orden, direccion, url.pagina].join('|'),
     false,
     tab === 'pagos'
   );
@@ -85,6 +103,23 @@ export const AdminFinancesPage: React.FC = () => {
 
   const cambiarVista = (vista: FinanceTab) => url.set({ vista: vista === 'pagos' ? undefined : vista });
 
+  // D-1: detalle del pago en el panel lateral (`?id=`).
+  const [detalle, setDetalle] = useState<AdminPaymentDetail | null>(null);
+  const [detalleError, setDetalleError] = useState<unknown>(null);
+  const cargarDetalle = useCallback(async (id: string) => {
+    setDetalle(null);
+    setDetalleError(null);
+    if (!id) return;
+    try {
+      setDetalle(await adminFinanceRepo.getPayment(id));
+    } catch (err) {
+      setDetalleError(err);
+    }
+  }, []);
+  useEffect(() => {
+    void cargarDetalle(url.abierto);
+  }, [url.abierto, cargarDetalle]);
+
   const handleConfirmRefund = async () => {
     if (!refundTarget) return;
     const monto = Number(refundAmount);
@@ -99,7 +134,7 @@ export const AdminFinancesPage: React.FC = () => {
       setRefundTarget(null);
       setRefundAmount('');
       setRefundReason('');
-      await pagos.recargar();
+      await Promise.all([pagos.recargar(), url.abierto ? cargarDetalle(url.abierto) : undefined]);
     } catch (err) {
       showToast(getErrorMessage(err, 'No se pudo procesar el reembolso.'), 'error');
     } finally {
@@ -162,14 +197,22 @@ export const AdminFinancesPage: React.FC = () => {
         <>
           <div className="filterbar" style={{ alignItems: 'center' }}>
             <Chips opciones={ESTADO_PAGO} valor={estado} onCambiar={(v) => url.set({ estado: v || undefined, vista: undefined })} />
-            <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
-              Desde
-              <input type="date" value={desde} onChange={(e) => url.set({ desde: e.target.value || undefined })} style={{ ...estiloCampo, width: 150 }} />
-            </label>
-            <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              Hasta
-              <input type="date" value={hasta} onChange={(e) => url.set({ hasta: e.target.value || undefined })} style={{ ...estiloCampo, width: 150 }} />
-            </label>
+          </div>
+          <div className="filterbar" style={{ alignItems: 'center' }}>
+            <CampoBusqueda valor={codigo} onCambiar={(v) => url.set({ codigo: v })} placeholder="Código de reserva…" etiqueta="Buscar pagos por código de reserva" ancho={200} />
+            <FiltroSelect
+              etiqueta="Liquidación"
+              valor={estadoLiquidacion}
+              opciones={[
+                { valor: 'por_liquidar', etiqueta: 'Por liquidar' },
+                { valor: 'liquidada', etiqueta: 'Liquidada' },
+              ]}
+              onCambiar={(v) => url.set({ estadoLiquidacion: v })}
+              todos="Todas"
+            />
+            <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
+            <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
+            {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
             {canManage && (
               <button className="tbtn pri" disabled={submitting || selected.size === 0} onClick={handleSettle}>
                 Liquidar seleccionados ({selected.size})
@@ -205,9 +248,9 @@ export const AdminFinancesPage: React.FC = () => {
                   </thead>
                   <tbody>
                     {items.map((p) => (
-                      <tr key={p.id}>
+                      <tr key={p.id} className="clickable" onClick={() => url.abrir(p.id)}>
                         {canManage && (
-                          <td>
+                          <td onClick={(e) => e.stopPropagation()}>
                             {p.status === 'aprobado' && p.settlement === 'por_liquidar' && (
                               <input
                                 type="checkbox"
@@ -231,7 +274,7 @@ export const AdminFinancesPage: React.FC = () => {
                         </td>
                         <td>{p.settlement === 'liquidada' ? 'Liquidada' : 'Por liquidar'}</td>
                         {canManage && (
-                          <td>
+                          <td onClick={(e) => e.stopPropagation()}>
                             {p.status === 'aprobado' && (
                               <button
                                 className="tbtn dg"
@@ -255,6 +298,72 @@ export const AdminFinancesPage: React.FC = () => {
           </div>
         </>
       )}
+
+      <PanelDetalle
+        abierto={Boolean(url.abierto)}
+        onCerrar={url.cerrar}
+        titulo={detalle ? `Pago de ${detalle.bookingCode}` : 'Pago'}
+        descripcion="Detalle del pago"
+      >
+        {detalleError ? (
+          <ErrorState message={mensajeError(detalleError, 'No se pudo cargar el pago.')} onRetry={() => cargarDetalle(url.abierto)} />
+        ) : !detalle || detalle.id !== url.abierto ? (
+          <LoadingSkeleton rows={3} />
+        ) : (
+          <>
+            <div style={{ fontSize: 12.5, lineHeight: 1.8 }}>
+              <div>
+                <span className={`proto-badge ${BADGE_PAGO[detalle.status]}`}>{detalle.status}</span> ·{' '}
+                {detalle.settlement === 'liquidada' ? 'Liquidada' : 'Por liquidar'}
+                {detalle.settledAt ? ` el ${formatDateTime(detalle.settledAt)}` : ''}
+              </div>
+              <div>
+                {detalle.companyName} · Reserva {detalle.bookingCode} ({detalle.bookingStatus}) · {detalle.method}
+              </div>
+              <div>
+                Cobrado <b>{formatCurrencyRD(detalle.chargedRD)}</b> · Comisión {formatCurrencyRD(detalle.commissionRD)} · Neto{' '}
+                {formatCurrencyRD(detalle.netRD)} · Reembolsado {formatCurrencyRD(detalle.refundedRD)}
+              </div>
+              {detalle.reference && <div className="proto-muted">Referencia: {detalle.reference}</div>}
+            </div>
+            {detalle.attempts.length > 0 && (
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Intentos en la pasarela</div>
+                {detalle.attempts.map((a, i) => (
+                  <div key={i} className="proto-muted" style={{ fontSize: 12 }}>
+                    {formatDateTime(a.date)} · {a.result}
+                    {a.reason ? ` · ${a.reason}` : ''}
+                  </div>
+                ))}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="tbtn" onClick={() => navigate(`/admin/reservas?id=${detalle.bookingId}`)}>
+                Ver la reserva →
+              </button>
+              <button className="tbtn" onClick={() => url.set({ idEmpresa: detalle.companyId, id: undefined })}>
+                Pagos de esta empresa
+              </button>
+            </div>
+            <EspacioAcciones>
+              {canManage && detalle.status === 'aprobado' && (
+                <button
+                  className="tbtn dg"
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => {
+                    setRefundTarget(detalle);
+                    setRefundAmount('');
+                    setRefundReason('');
+                  }}
+                >
+                  Reembolsar
+                </button>
+              )}
+            </EspacioAcciones>
+            <HistorialBitacora entidad="pago" idEntidad={detalle.id} />
+          </>
+        )}
+      </PanelDetalle>
 
       {tab === 'conciliacion' && (
         <div className="proto-card">

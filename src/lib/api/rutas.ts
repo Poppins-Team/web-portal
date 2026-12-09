@@ -85,6 +85,8 @@ export const RUTAS = {
   adminTicketAsignar: { metodo: 'POST', plantilla: '/admin/tickets/{id}/asignar' },
   adminTicketMensaje: { metodo: 'POST', plantilla: '/admin/tickets/{id}/mensajes' },
   adminTicketResolver: { metodo: 'POST', plantilla: '/admin/tickets/{id}/resolver' },
+  adminIncidencias: { metodo: 'GET', plantilla: '/admin/incidencias' },
+  adminIncidenciaEstado: { metodo: 'PATCH', plantilla: '/admin/incidencias/{id}' },
   adminResenas: { metodo: 'GET', plantilla: '/admin/resenas' },
   adminResenaModerar: { metodo: 'POST', plantilla: '/admin/resenas/{id}/moderar' },
   adminPagos: { metodo: 'GET', plantilla: '/admin/pagos' },

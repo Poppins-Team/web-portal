@@ -5,7 +5,7 @@ import { useRefresco } from '@/hooks/useRefresco';
 
 /**
  * Filtros y página en la URL (`?estado=…&p=2`): al recargar o compartir el enlace se conserva la vista.
- * Cambiar un filtro vuelve a la página 1.
+ * Cambiar un filtro vuelve a la página 1; abrir o cerrar un detalle (`id`, D-1) no cambia la página.
  */
 export function useParamsUrl() {
   const [params, setParams] = useSearchParams();
@@ -17,10 +17,19 @@ export function useParamsUrl() {
       if (valor) siguiente.set(clave, valor);
       else siguiente.delete(clave);
     }
-    if (!('p' in cambios)) siguiente.delete('p');
+    if (!('p' in cambios) && !('id' in cambios)) siguiente.delete('p');
     setParams(siguiente, { replace: true });
   };
-  return { get, set, pagina, setPagina: (p: number) => set({ p: p > 1 ? String(p) : undefined }) };
+  return {
+    get,
+    set,
+    pagina,
+    setPagina: (p: number) => set({ p: p > 1 ? String(p) : undefined }),
+    /** `id` del registro abierto en el panel lateral (D-1). */
+    abierto: params.get('id') ?? '',
+    abrir: (id: string) => set({ id }),
+    cerrar: () => set({ id: undefined }),
+  };
 }
 
 interface ListaServidor<T> {

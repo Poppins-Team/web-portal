@@ -4,6 +4,9 @@ import { usePuede } from '../capacidades';
 import type { AdminCompanyDetail, CertificationStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
+import { CampoBusqueda, RangoFechas, SelectorOrden } from '../components/Filtros';
+import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
+import { useNavigate } from 'react-router-dom';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { getErrorMessage } from '@/lib/api';
@@ -30,22 +33,45 @@ const FILTROS: { valor: '' | CertificationStatus; etiqueta: string }[] = [
   { valor: 'suspendida', etiqueta: 'Suspendidas' },
 ];
 
+const ORDEN = [
+  { valor: 'fechaCreacion', etiqueta: 'Fecha de alta' },
+  { valor: 'nombreComercial', etiqueta: 'Nombre comercial' },
+  { valor: 'calificacion', etiqueta: 'Calificación' },
+];
+
 /**
- * A04 · Certificación de empresas (/admin/empresas). La lista, el filtro por estado y la
- * paginación son del servidor; el detalle sale de `GET /admin/empresas/{id}`. Al rechazar, la
- * empresa permanece en `pendiente`.
+ * A04 · Certificación de empresas (/admin/empresas). Estado, búsqueda (`q`: nombre, razón social,
+ * RNC o correo), rango de alta, orden y página van al servidor y quedan en la URL. El detalle se abre
+ * en un panel lateral (`?id=`) con sus acciones y el historial de la bitácora. Al rechazar, la empresa
+ * permanece en `pendiente`.
  */
 export const AdminCompaniesPage: React.FC = () => {
   const puede = usePuede();
   const url = useParamsUrl();
+  const navigate = useNavigate();
   const estado = url.get('estado') as '' | CertificationStatus;
+  const q = url.get('q');
+  const desde = url.get('desde');
+  const hasta = url.get('hasta');
+  const orden = url.get('orden');
+  const direccion = url.get('direccion');
 
   const lista = useListaServidor(
-    () => adminCompanyRepo.list({ estado: estado || undefined, pagina: url.pagina, limite: TAMANO_PAGINA_ADMIN }),
-    `${estado}|${url.pagina}`
+    () =>
+      adminCompanyRepo.list({
+        estado: estado || undefined,
+        q,
+        desde,
+        hasta,
+        orden: (orden || undefined) as 'fechaCreacion' | undefined,
+        direccion: (direccion || undefined) as 'asc' | undefined,
+        pagina: url.pagina,
+        limite: TAMANO_PAGINA_ADMIN,
+      }),
+    `${estado}|${q}|${desde}|${hasta}|${orden}|${direccion}|${url.pagina}`
   );
 
-  const [selectedId, setSelectedId] = useState('');
+  const selectedId = url.abierto;
   const [detail, setDetail] = useState<AdminCompanyDetail | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
   const [note, setNote] = useState('');
@@ -69,10 +95,6 @@ export const AdminCompaniesPage: React.FC = () => {
       setDetailError(err);
     }
   }, []);
-
-  useEffect(() => {
-    if (!selectedId && lista.data?.items[0]) setSelectedId(lista.data.items[0].id);
-  }, [lista.data, selectedId]);
 
   useEffect(() => {
     void loadDetail(selectedId);
@@ -145,8 +167,13 @@ export const AdminCompaniesPage: React.FC = () => {
       <div className="filterbar">
         <Chips opciones={FILTROS} valor={estado} onCambiar={(v) => url.set({ estado: v || undefined })} />
       </div>
+      <div className="filterbar" style={{ alignItems: 'center' }}>
+        <CampoBusqueda valor={q} onCambiar={(v) => url.set({ q: v })} placeholder="Nombre, razón social, RNC o correo…" etiqueta="Buscar empresas" />
+        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
+        <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
+      </div>
 
-      <div className="proto-grid2">
+      <div>
         <div className="proto-card">
           <div className="cardhead">
             <div className="t">Empresas {lista.data ? `(${lista.data.total})` : ''}</div>
@@ -165,7 +192,7 @@ export const AdminCompaniesPage: React.FC = () => {
                 <div
                   key={c.id}
                   className="vitem"
-                  onClick={() => setSelectedId(c.id)}
+                  onClick={() => url.abrir(c.id)}
                   style={{
                     cursor: 'pointer',
                     borderColor: selectedId === c.id ? 'var(--wine)' : undefined,
@@ -186,21 +213,17 @@ export const AdminCompaniesPage: React.FC = () => {
           </EstadoLista>
         </div>
 
-        <div className="proto-card" style={{ alignSelf: 'start' }}>
+        <PanelDetalle abierto={Boolean(selectedId)} onCerrar={url.cerrar} titulo={detail?.name ?? 'Empresa'} descripcion="Detalle de la empresa">
           {detailError ? (
             <ErrorState message={mensajeError(detailError, 'No se pudo cargar la empresa.')} onRetry={() => loadDetail(selectedId)} />
-          ) : !selectedId ? (
-            <p className="proto-muted">Selecciona una empresa.</p>
-          ) : !detail ? (
+          ) : !detail || detail.id !== selectedId ? (
             <LoadingSkeleton rows={4} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div className="cardhead" style={{ marginBottom: 0 }}>
                 <div>
-                  <div className="t">{detail.name}</div>
-                  <div className="proto-muted">
-                    {detail.legalName} · RNC {detail.rnc}
-                  </div>
+                  <div className="t">{detail.legalName}</div>
+                  <div className="proto-muted">RNC {detail.rnc}</div>
                 </div>
                 <span className={`proto-badge ${BADGE[detail.status]}`}>{ETIQUETA[detail.status]}</span>
               </div>
@@ -261,6 +284,11 @@ export const AdminCompaniesPage: React.FC = () => {
                 )}
               </div>
 
+              <button className="tbtn" style={{ alignSelf: 'flex-start' }} onClick={() => navigate(`/admin/reservas?idEmpresa=${detail.id}`)}>
+                Ver reservas de esta empresa →
+              </button>
+
+              <EspacioAcciones>
               {canCertify && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <textarea
@@ -296,7 +324,7 @@ export const AdminCompaniesPage: React.FC = () => {
               )}
 
               {canEditCommission && (
-                <div style={{ paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+                <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 12, fontWeight: 600 }}>Comisión propia (%):</span>
                     <input
@@ -326,9 +354,12 @@ export const AdminCompaniesPage: React.FC = () => {
                   </div>
                 </div>
               )}
+              </EspacioAcciones>
+
+              <HistorialBitacora entidad="empresa" idEntidad={detail.id} />
             </div>
           )}
-        </div>
+        </PanelDetalle>
       </div>
     </div>
   );

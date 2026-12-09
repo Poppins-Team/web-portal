@@ -122,6 +122,9 @@ export interface AdminBookingRow {
   category: string;
   sector: string;
   totalRD: number;
+  /** DEC-06: el servidor la marcó por atraso; no cambia el estado. */
+  requiresReview: boolean;
+  reviewReason: string | null;
 }
 
 export interface AdminBookingDetail extends AdminBookingRow {
@@ -217,6 +220,26 @@ export interface AdminReview {
   tags: string[];
   status: ReviewModerationStatus;
   createdAt: string;
+  /** BE-008: motivo que escribió la empresa al reportarla. */
+  reportReason: string | null;
+  reportedAt: string | null;
+}
+
+/* ---------------------------------- Incidencias ---------------------------------- */
+export type IncidentStatus = 'abierta' | 'en_revision' | 'resuelta';
+export type IncidentType = 'acceso_denegado' | 'cliente_ausente' | 'condiciones_inseguras' | 'dano_material' | 'otro';
+export interface AdminIncident {
+  id: string;
+  bookingId: string;
+  bookingCode: string;
+  type: IncidentType;
+  description: string | null;
+  status: IncidentStatus;
+  createdAt: string;
+  resolvedAt: string | null;
+  staffName: string;
+  companyId: string;
+  companyName: string;
 }
 
 /* ---------------------------------- Finanzas ---------------------------------- */

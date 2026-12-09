@@ -5,7 +5,10 @@ import { fechaSD, horaSD } from '@/utils/dates';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { adminBookingRepo, TAMANO_PAGINA_ADMIN } from '../services';
+import { adminBookingRepo, adminCatalogRepo, TAMANO_PAGINA_ADMIN } from '../services';
+import { CampoBusqueda, FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
+import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
+import { useNavigate } from 'react-router-dom';
 import { usePuede } from '../capacidades';
 import type { AdminBookingDetail, AdminBookingStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
@@ -23,38 +26,62 @@ const ESTADOS: { valor: '' | AdminBookingStatus; etiqueta: string }[] = [
   { valor: 'cancelada', etiqueta: STATUS_LABELS.cancelada },
 ];
 
+const ORDEN = [
+  { valor: 'fechaHora', etiqueta: 'Fecha del servicio' },
+  { valor: 'fechaCreacion', etiqueta: 'Fecha de creación' },
+  { valor: 'total', etiqueta: 'Total' },
+];
+
 /**
- * A06 · Supervisión de reservas (/admin/reservas). Filtros del servidor (estado, código, empresa y
- * rango de fechas), paginación de 25 y detalle completo desde `GET /admin/reservas/{id}`. Se
- * actualiza al volver a la pestaña y cada 60 s. "Cancelar por intervención" (operaciones /
- * superadmin) deja que el servidor calcule el reembolso y lo muestra.
+ * A06 · Supervisión de reservas (/admin/reservas). Filtros del servidor en la URL (estado, código,
+ * servicio, empresa, personal, cliente, rango de fechas y orden), paginación de 25 y detalle en un
+ * panel lateral (`?id=`) con el historial de la bitácora. Se actualiza al volver a la pestaña y cada
+ * 60 s. "Cancelar por intervención" (`manage_bookings`) deja que el servidor calcule el reembolso.
  */
 export const AdminBookingsPage: React.FC = () => {
   const puede = usePuede();
   const url = useParamsUrl();
+  const navigate = useNavigate();
   const estado = url.get('estado') as '' | AdminBookingStatus;
   const codigo = url.get('codigo');
   const idEmpresa = url.get('idEmpresa');
+  const idCategoria = url.get('idCategoria');
+  const idPersonal = url.get('idPersonal');
+  const idUsuario = url.get('idUsuario');
   const desde = url.get('desde');
   const hasta = url.get('hasta');
-  const [busqueda, setBusqueda] = useState(codigo);
+  const orden = url.get('orden');
+  const direccion = url.get('direccion');
+  const [categorias, setCategorias] = useState<{ id: string; name: string }[]>([]);
+
+  useEffect(() => {
+    adminCatalogRepo
+      .listActiveForFilter()
+      .then(setCategorias)
+      .catch(() => showToast('No se pudo cargar la lista de servicios para filtrar.', 'error'));
+  }, []);
 
   const lista = useListaServidor(
     () =>
       adminBookingRepo.list({
         estado: estado || undefined,
-        codigo: codigo || undefined,
-        idEmpresa: idEmpresa || undefined,
-        desde: desde || undefined,
-        hasta: hasta || undefined,
+        codigo,
+        idEmpresa,
+        idCategoria,
+        idPersonal,
+        idUsuario,
+        desde,
+        hasta,
+        orden: (orden || undefined) as 'total' | undefined,
+        direccion: (direccion || undefined) as 'asc' | undefined,
         pagina: url.pagina,
         limite: TAMANO_PAGINA_ADMIN,
       }),
-    `${estado}|${codigo}|${idEmpresa}|${desde}|${hasta}|${url.pagina}`,
+    [estado, codigo, idEmpresa, idCategoria, idPersonal, idUsuario, desde, hasta, orden, direccion, url.pagina].join('|'),
     true
   );
 
-  const [selectedId, setSelectedId] = useState('');
+  const selectedId = url.abierto;
   const [detail, setDetail] = useState<AdminBookingDetail | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -75,10 +102,6 @@ export const AdminBookingsPage: React.FC = () => {
       setDetailError(err);
     }
   }, []);
-
-  useEffect(() => {
-    if (!selectedId && lista.data?.items[0]) setSelectedId(lista.data.items[0].id);
-  }, [lista.data, selectedId]);
 
   useEffect(() => {
     void loadDetail(selectedId);
@@ -111,38 +134,21 @@ export const AdminBookingsPage: React.FC = () => {
         <Chips opciones={ESTADOS} valor={estado} onCambiar={(v) => url.set({ estado: v || undefined })} />
       </div>
       <div className="filterbar" style={{ alignItems: 'center' }}>
-        <form
-          className="search"
-          style={{ width: 220 }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            url.set({ codigo: busqueda.trim() || undefined });
-          }}
-        >
-          <span>🔎</span>
-          <input
-            placeholder="Código de reserva…"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            aria-label="Buscar por código de reserva"
-          />
-        </form>
-        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          Desde
-          <input type="date" value={desde} onChange={(e) => url.set({ desde: e.target.value || undefined })} style={{ ...estiloCampo, width: 150 }} />
-        </label>
-        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          Hasta
-          <input type="date" value={hasta} onChange={(e) => url.set({ hasta: e.target.value || undefined })} style={{ ...estiloCampo, width: 150 }} />
-        </label>
-        {idEmpresa && (
-          <button className="tbtn" onClick={() => url.set({ idEmpresa: undefined })}>
-            Quitar filtro de empresa ✕
-          </button>
-        )}
+        <CampoBusqueda valor={codigo} onCambiar={(v) => url.set({ codigo: v })} placeholder="Código de reserva…" etiqueta="Buscar por código de reserva" ancho={200} />
+        <FiltroSelect
+          etiqueta="Servicio"
+          valor={idCategoria}
+          opciones={categorias.map((c) => ({ valor: c.id, etiqueta: c.name }))}
+          onCambiar={(v) => url.set({ idCategoria: v })}
+        />
+        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
+        <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
+        {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
+        {idPersonal && <FiltroActivo etiqueta="Quitar filtro de personal" onQuitar={() => url.set({ idPersonal: undefined })} />}
+        {idUsuario && <FiltroActivo etiqueta="Quitar filtro de cliente" onQuitar={() => url.set({ idUsuario: undefined })} />}
       </div>
 
-      <div className="proto-grid2">
+      <div>
         <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
           <EstadoLista
             data={lista.data}
@@ -170,7 +176,7 @@ export const AdminBookingsPage: React.FC = () => {
                     <tr
                       key={b.id}
                       className="clickable"
-                      onClick={() => setSelectedId(b.id)}
+                      onClick={() => url.abrir(b.id)}
                       style={{ background: selectedId === b.id ? '#fdf6f2' : undefined }}
                     >
                       <td style={{ fontFamily: 'monospace', fontWeight: 700, color: 'var(--red)' }}>{b.code}</td>
@@ -198,12 +204,10 @@ export const AdminBookingsPage: React.FC = () => {
           </EstadoLista>
         </div>
 
-        <div className="proto-card" style={{ alignSelf: 'start' }}>
+        <PanelDetalle abierto={Boolean(selectedId)} onCerrar={url.cerrar} titulo={detail ? `Reserva ${detail.code}` : 'Reserva'} descripcion="Detalle de la reserva">
           {detailError ? (
             <ErrorState message={mensajeError(detailError, 'No se pudo cargar la reserva.')} onRetry={() => loadDetail(selectedId)} />
-          ) : !selectedId ? (
-            <p className="proto-muted">Selecciona una reserva para ver detalles.</p>
-          ) : !detail ? (
+          ) : !detail || detail.id !== selectedId ? (
             <LoadingSkeleton rows={4} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -225,6 +229,22 @@ export const AdminBookingsPage: React.FC = () => {
                 {detail.notes ? <div>Notas: {detail.notes}</div> : null}
                 {detail.cancelReason ? <div>Motivo de cancelación: {detail.cancelReason}</div> : null}
                 <div>Personal: {detail.staff ? detail.staff.name : 'Sin asignar'}</div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {puede('view_companies') && (
+                  <button className="tbtn" onClick={() => navigate(`/admin/empresas?id=${detail.companyId}`)}>
+                    Ver empresa →
+                  </button>
+                )}
+                <button className="tbtn" onClick={() => url.set({ idUsuario: detail.householdId, id: undefined })}>
+                  Reservas de este cliente
+                </button>
+                {detail.staff && (
+                  <button className="tbtn" onClick={() => url.set({ idPersonal: detail.staff?.id, id: undefined })}>
+                    Reservas de este personal
+                  </button>
+                )}
               </div>
 
               <div
@@ -292,20 +312,25 @@ export const AdminBookingsPage: React.FC = () => {
                 </div>
               )}
 
-              {puedeCancelar && (
-                <button
-                  className="tbtn dg"
-                  onClick={() => {
-                    setCancelReason('');
-                    setCancelDialogOpen(true);
-                  }}
-                >
-                  ✕ Cancelar por intervención
-                </button>
-              )}
+              <EspacioAcciones>
+                {puedeCancelar && (
+                  <button
+                    className="tbtn dg"
+                    style={{ alignSelf: 'flex-start' }}
+                    onClick={() => {
+                      setCancelReason('');
+                      setCancelDialogOpen(true);
+                    }}
+                  >
+                    ✕ Cancelar por intervención
+                  </button>
+                )}
+              </EspacioAcciones>
+
+              <HistorialBitacora entidad="reserva" idEntidad={detail.id} />
             </div>
           )}
-        </div>
+        </PanelDetalle>
       </div>
 
       <ConfirmDialog
