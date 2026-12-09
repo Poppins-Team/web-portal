@@ -9,7 +9,7 @@ import {
   adminVerificationRepo,
 } from '../services';
 import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
+import { tieneCapacidad, type Capacidad } from '../capacidades';
 import { STATUS_LABELS } from '@/utils/metrics';
 import { mensajeError } from '../components/Lista';
 import type { AdminBookingStatus, Page } from '../types';
@@ -56,7 +56,7 @@ export const AdminDashboardPage: React.FC = () => {
     if (!user) return;
     setLoading(true);
     const uno = { pagina: 1, limite: 1 };
-    const puede = (p: Parameters<typeof hasPermission>[1]) => hasPermission(user.role, p);
+    const puede = (c: Capacidad) => tieneCapacidad(user, c);
 
     const [reservas, ...estados] = await Promise.all([
       contar(() => adminBookingRepo.list(uno)),
@@ -65,12 +65,12 @@ export const AdminDashboardPage: React.FC = () => {
     const porEstado = Object.fromEntries(ESTADOS_RESERVA.map((e, i) => [e, estados[i]])) as Datos['porEstado'];
 
     const [certificadas, pendientes, verificaciones, ticketsAbiertos, ticketsVencidos, resenasReportadas] = await Promise.all([
-      puede('companies:view') ? contar(() => adminCompanyRepo.list({ ...uno, estado: 'certificada' })) : undefined,
-      puede('companies:view') ? contar(() => adminCompanyRepo.list({ ...uno, estado: 'pendiente' })) : undefined,
-      puede('verifications:review') ? contar(() => adminVerificationRepo.list({ ...uno, estado: 'pendiente' })) : undefined,
-      puede('tickets:manage') ? contar(() => adminTicketRepo.list({ ...uno, estado: 'abierto' })) : undefined,
-      puede('tickets:manage') ? contar(() => adminTicketRepo.list({ ...uno, sla: 'vencido' })) : undefined,
-      puede('reviews:moderate') ? contar(() => adminReviewRepo.list({ ...uno, estadoModeracion: 'reportada' })) : undefined,
+      puede('view_companies') ? contar(() => adminCompanyRepo.list({ ...uno, estado: 'certificada' })) : undefined,
+      puede('view_companies') ? contar(() => adminCompanyRepo.list({ ...uno, estado: 'pendiente' })) : undefined,
+      puede('certify_companies') ? contar(() => adminVerificationRepo.list({ ...uno, estado: 'pendiente' })) : undefined,
+      puede('support_operations') ? contar(() => adminTicketRepo.list({ ...uno, estado: 'abierto' })) : undefined,
+      puede('support_operations') ? contar(() => adminTicketRepo.list({ ...uno, sla: 'vencido' })) : undefined,
+      puede('support_operations') ? contar(() => adminReviewRepo.list({ ...uno, estadoModeracion: 'reportada' })) : undefined,
     ]);
 
     setData({ reservas, porEstado, certificadas, pendientes, verificaciones, ticketsAbiertos, ticketsVencidos, resenasReportadas });
@@ -102,7 +102,7 @@ export const AdminDashboardPage: React.FC = () => {
       )}
 
       <div className="kpis">
-        {hasPermission(user.role, 'bookings:view') && (
+        {tieneCapacidad(user, 'view_bookings') && (
           <div className="kpi c1" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/reservas')}>
             <div className="lb">Reservas totales</div>
             <div className="vl">{valor(data.reservas)}</div>
@@ -135,7 +135,7 @@ export const AdminDashboardPage: React.FC = () => {
         )}
       </div>
 
-      {hasPermission(user.role, 'bookings:view') && (
+      {tieneCapacidad(user, 'view_bookings') && (
         <div className="proto-card" style={{ marginTop: 16 }}>
           <div className="cardhead">
             <div className="t">Reservas por estado · {valor(data.reservas)} en total</div>

@@ -18,10 +18,10 @@ import { ServicesCatalogView } from '@/features/services/ServicesCatalogView';
 import { PortalLayout } from '@/components/layout/PortalLayout';
 import { AdminCompaniesPage } from '@/features/admin/pages/AdminCompaniesPage';
 import { AdminDashboardPage } from '@/features/admin/pages/AdminDashboardPage';
-import { useAdminAuthStore } from '@/features/admin/store';
 import { useAuthStore, estadoEmpresa } from '@/store/authStore';
 import { hoyEnSantoDomingo } from '@/utils/dates';
 import { useRefresco } from '@/hooks/useRefresco';
+import { sesionAdmin } from './sesiones';
 import { instalarApiFalsa, ErrorFalso, type PeticionRegistrada } from './apiFalsa';
 import { ejemplo, ejemploPagina, uuid } from './contrato';
 
@@ -58,14 +58,6 @@ function sesionEmpresa(estado: 'pendiente' | 'certificada' | 'suspendida') {
   });
 }
 
-function sesionAdmin(role: 'superadmin' | 'operaciones' | 'soporte' | 'finanzas') {
-  useAdminAuthStore.setState({
-    initialized: true,
-    isAuthenticated: true,
-    aal: 'aal2',
-    user: { id: ID, name: 'Admin', email: 'admin@poppins.do', role, title: role },
-  } as never);
-}
 
 afterEach(() => {
   cleanup();

@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminVerificationRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
+import { usePuede } from '../capacidades';
 import type { StaffVerificationDetail, VerificationRow, VerificationStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
@@ -33,7 +32,7 @@ const TIPOS: { valor: '' | 'personal' | 'empresa'; etiqueta: string }[] = [
  */
 export const AdminVerificationsPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user: actor } = useAdminAuthStore();
+  const puede = usePuede();
   const url = useParamsUrl();
   const estado = url.get('estado') as '' | VerificationStatus;
   const tipo = url.get('tipo') as '' | 'personal' | 'empresa';
@@ -56,7 +55,7 @@ export const AdminVerificationsPage: React.FC = () => {
   const [observation, setObservation] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const canReview = actor ? hasPermission(actor.role, 'verifications:review') : false;
+  const canReview = puede('certify_companies');
 
   const loadDetail = useCallback(async (fila: VerificationRow | null) => {
     setDetail(null);

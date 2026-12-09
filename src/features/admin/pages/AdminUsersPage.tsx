@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { adminUserRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { useAdminAuthStore } from '../store';
-import { hasPermission, ROLE_LABELS } from '../permissions';
+import { usePuede } from '../capacidades';
+import { NIVEL_ETIQUETA as ROLE_LABELS } from '../niveles';
 import type { AccountRole, AccountStatus, AdminRole, UserAccount, UserAccountDetail } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
@@ -36,7 +36,7 @@ const ESTADOS: { valor: '' | AccountStatus; etiqueta: string }[] = [
  * actualizar credenciales y eliminar cuentas.
  */
 export const AdminUsersPage: React.FC = () => {
-  const { user: actor } = useAdminAuthStore();
+  const puede = usePuede();
   const url = useParamsUrl();
   const rol = url.get('rol') as '' | AccountRole;
   const estado = url.get('estado') as '' | AccountStatus;
@@ -72,8 +72,8 @@ export const AdminUsersPage: React.FC = () => {
   const [detailError, setDetailError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
 
-  const canManage = actor ? hasPermission(actor.role, 'users:manage') : false;
-  const canManageAdmins = actor ? hasPermission(actor.role, 'users:manage_admins') : false;
+  const canManage = puede('manage_accounts');
+  const canManageAdmins = puede('manage_admins');
 
   const openDetail = async (u: UserAccount) => {
     setDetailTarget(u);

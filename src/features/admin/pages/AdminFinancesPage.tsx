@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminFinanceRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
+import { usePuede } from '../capacidades';
 import type { AdminPayment, PaymentStatus, Reconciliation } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
@@ -37,20 +36,21 @@ const TIPO_DIFERENCIA: Record<Reconciliation['differences'][number]['kind'], str
 };
 
 /**
- * Pagos y finanzas (/admin/pagos): niveles `finanzas` y `superadmin`. Pagos con filtros y
+ * Pagos y finanzas (/admin/pagos): la ve quien tenga `view_payments`; reembolsos, liquidación,
+ * conciliación y pendientes solo con `finance_operations` (capacidades de `GET /yo`). Pagos con filtros y
  * paginación del servidor, reembolsos (monto y motivo obligatorios), liquidación de los pagos
  * seleccionados, conciliación diaria y cola de reembolsos pendientes. La comisión por empresa se
  * edita en Empresas.
  */
 export const AdminFinancesPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user } = useAdminAuthStore();
+  const puede = usePuede();
   const url = useParamsUrl();
-  const tab = (url.get('vista') || 'pagos') as FinanceTab;
   const estado = url.get('estado') as '' | PaymentStatus;
   const desde = url.get('desde');
   const hasta = url.get('hasta');
-  const canManage = user ? hasPermission(user.role, 'finances:manage') : false;
+  const canManage = puede('finance_operations');
+  const tab = (canManage ? url.get('vista') || 'pagos' : 'pagos') as FinanceTab;
 
   const pagos = useListaServidor(
     () =>
@@ -61,12 +61,16 @@ export const AdminFinancesPage: React.FC = () => {
         pagina: url.pagina,
         limite: TAMANO_PAGINA_ADMIN,
       }),
-    `pagos|${estado}|${desde}|${hasta}|${url.pagina}`
+    `pagos|${estado}|${desde}|${hasta}|${url.pagina}`,
+    false,
+    tab === 'pagos'
   );
 
   const pendientes = useListaServidor(
     () => adminFinanceRepo.listPendingRefunds({ pagina: url.pagina, limite: TAMANO_PAGINA_ADMIN }),
-    `pend|${url.pagina}`
+    `pend|${url.pagina}`,
+    false,
+    canManage && tab === 'pendientes'
   );
 
   const [fechaConciliacion, setFechaConciliacion] = useState(hoyEnSantoDomingo());
@@ -138,15 +142,17 @@ export const AdminFinancesPage: React.FC = () => {
   return (
     <div className="proto-pane">
       <div className="filterbar">
-        <Chips
-          opciones={[
-            { valor: 'pagos' as FinanceTab, etiqueta: 'Pagos y liquidaciones' },
-            { valor: 'conciliacion' as FinanceTab, etiqueta: 'Conciliación diaria' },
-            { valor: 'pendientes' as FinanceTab, etiqueta: 'Reembolsos pendientes' },
-          ]}
-          valor={tab}
-          onCambiar={cambiarVista}
-        />
+        {canManage && (
+          <Chips
+            opciones={[
+              { valor: 'pagos' as FinanceTab, etiqueta: 'Pagos y liquidaciones' },
+              { valor: 'conciliacion' as FinanceTab, etiqueta: 'Conciliación diaria' },
+              { valor: 'pendientes' as FinanceTab, etiqueta: 'Reembolsos pendientes' },
+            ]}
+            valor={tab}
+            onCambiar={cambiarVista}
+          />
+        )}
         <button className="tbtn" style={{ marginLeft: 'auto' }} onClick={() => navigate('/admin/empresas')}>
           Comisión por empresa → Empresas
         </button>

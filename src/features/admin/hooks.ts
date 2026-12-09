@@ -33,11 +33,13 @@ interface ListaServidor<T> {
 /**
  * Lista paginada en el servidor (D-4). `clave` identifica filtros + página: al cambiar, se vuelve a
  * pedir. Con `refrescar` (D-5) se actualiza al volver a la pestaña y cada 60 s sin parpadeo.
+ * Con `habilitado = false` no pide nada (pestaña oculta o sin la capacidad que exige la ruta).
  */
 export function useListaServidor<T>(
   cargar: () => Promise<Page<T>>,
   clave: string,
-  refrescar = false
+  refrescar = false,
+  habilitado = true
 ): ListaServidor<T> {
   const [data, setData] = useState<Page<T> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,10 +65,10 @@ export function useListaServidor<T>(
   }, []);
 
   useEffect(() => {
-    void ejecutar(false);
-  }, [clave, ejecutar]);
+    if (habilitado) void ejecutar(false);
+  }, [clave, ejecutar, habilitado]);
 
-  useRefresco(() => void ejecutar(true), 60_000, refrescar);
+  useRefresco(() => void ejecutar(true), 60_000, refrescar && habilitado);
 
   return { data, loading, error, recargar: () => ejecutar(false) };
 }

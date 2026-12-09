@@ -38,3 +38,13 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
 ### Alcance añadido por Randy a esta orden
 - Verificación visual PW-20 a 390 px y 1280 px, con capturas.
 - Reducción de peticiones en paralelo en el dashboard de administración.
+
+## X1 — Permisos desde la API (WEB-008, TRANS-004)
+
+- El portal guarda `capacidades` de `GET /yo` en la sesión del administrador (`AdminUser.capacidades`).
+- `src/features/admin/capacidades.ts` solo dice qué capacidad pide cada sección (la misma que exige su `GET` en el backend) y cómo se llama cada una para la persona. No hay tabla nivel → permisos.
+- Menú y rutas: una sección sin su capacidad no aparece en el menú; si se entra por URL se muestra "Acceso restringido" y la pantalla no se monta (no llama a la API).
+- Botones: cancelar reserva (`manage_bookings`), certificar (`certify_companies`), comisión, reembolsos y liquidaciones (`finance_operations`), catálogo (`manage_catalog`), tickets y reseñas (`support_operations`), cuentas (`manage_accounts`), administradores (`manage_admins`), guardar configuración (`edit_settings`).
+- Se borró `src/features/admin/permissions.ts`. La tabla de permisos de Configuración se cambió por "Lo que puede hacer tu nivel", leída de `GET /yo`.
+- Cambios visibles por la matriz nueva del backend: soporte ve ahora Usuarios, Empresas, Pagos, Reportes y Configuración en solo lectura; finanzas ve Configuración en solo lectura. Pagos sin `finance_operations` solo muestra la lista (sin pestañas de conciliación ni pendientes, que no se piden).
+- Pruebas: PW-36 (`permisos.test.tsx`, 7 casos) y PW-16 reescrita sobre las capacidades.

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminTicketRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
+import { usePuede } from '../capacidades';
 import type { SupportTicketDetail, TicketPriority, TicketStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
@@ -34,7 +33,7 @@ const AUTOR: Record<string, string> = { hogar: 'Hogar', empresa: 'Empresa', sopo
  * servidor; los reembolsos se gestionan en Pagos.
  */
 export const AdminSupportPage: React.FC = () => {
-  const { user: actor } = useAdminAuthStore();
+  const puede = usePuede();
   const url = useParamsUrl();
   const estado = url.get('estado') as '' | TicketStatus;
   const prioridad = url.get('prioridad') as '' | TicketPriority;
@@ -60,7 +59,7 @@ export const AdminSupportPage: React.FC = () => {
   const [resolutionText, setResolutionText] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = actor ? hasPermission(actor.role, 'tickets:manage') : false;
+  const canManage = puede('support_operations');
 
   const loadDetail = useCallback(async (id: string) => {
     if (!id) {

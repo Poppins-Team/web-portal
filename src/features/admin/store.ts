@@ -12,7 +12,7 @@ import { entorno } from '@/config/entorno';
 import { getSupabaseClient, signOutSupabase } from '@/lib/supabase';
 import { showToast } from '@/utils/toast';
 import { AdminRole, AdminUser } from './types';
-import { ROLE_LABELS } from './permissions';
+import { NIVEL_ETIQUETA } from './niveles';
 
 export type AdminMfaStep = 'idle' | 'enroll' | 'verify';
 
@@ -54,7 +54,8 @@ function normalizeAdminLevel(nivel?: AdminLevel | null): AdminRole {
   return 'soporte';
 }
 
-function mapYoToAdminUser(yo: YoResponse): AdminUser {
+/** Exportada para las pruebas de permisos (PW-36). */
+export function mapYoToAdminUser(yo: YoResponse): AdminUser {
   const fullName = `${yo.nombres} ${yo.apellidos}`.trim() || yo.correo;
   const role = normalizeAdminLevel(yo.nivel);
   return {
@@ -62,7 +63,8 @@ function mapYoToAdminUser(yo: YoResponse): AdminUser {
     name: fullName,
     email: yo.correo,
     role,
-    title: ROLE_LABELS[role],
+    title: NIVEL_ETIQUETA[role],
+    capacidades: yo.capacidades ?? [],
   };
 }
 

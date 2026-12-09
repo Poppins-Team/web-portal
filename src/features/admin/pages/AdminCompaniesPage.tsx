@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminCompanyRepo, adminVerificationRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
+import { usePuede } from '../capacidades';
 import type { AdminCompanyDetail, CertificationStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
@@ -37,7 +36,7 @@ const FILTROS: { valor: '' | CertificationStatus; etiqueta: string }[] = [
  * empresa permanece en `pendiente`.
  */
 export const AdminCompaniesPage: React.FC = () => {
-  const { user: actor } = useAdminAuthStore();
+  const puede = usePuede();
   const url = useParamsUrl();
   const estado = url.get('estado') as '' | CertificationStatus;
 
@@ -53,8 +52,8 @@ export const AdminCompaniesPage: React.FC = () => {
   const [commissionInput, setCommissionInput] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const canCertify = actor ? hasPermission(actor.role, 'companies:certify') : false;
-  const canEditCommission = actor ? hasPermission(actor.role, 'companies:commission') : false;
+  const canCertify = puede('certify_companies');
+  const canEditCommission = puede('finance_operations');
 
   const loadDetail = useCallback(async (id: string) => {
     if (!id) {

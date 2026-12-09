@@ -4,12 +4,7 @@ import { BrandLogo } from '@/components/ui/BrandLogo';
 import { NAV_ICONS } from '@/assets/iconos';
 import { ToastContainer } from '@/components/ui/Toast';
 import { useAdminAuthStore } from './store';
-import { AdminPermission } from './types';
-import {
-  ROLE_LABELS,
-  canAccessAdminRoute,
-  hasPermission,
-} from './permissions';
+import { CAPACIDAD_DE_SECCION, NIVEL_ETIQUETA, puedeEntrar, tieneCapacidad } from './capacidades';
 import { AccessDenied } from './components/AccessDenied';
 import { entorno } from '@/config/entorno';
 import { NotConfiguredScreen } from '@/components/layout/NotConfiguredScreen';
@@ -21,8 +16,6 @@ interface AdminNavItem {
   iconKey: keyof typeof NAV_ICONS;
   title: string;
   crumb: string;
-  permission: AdminPermission;
-  requiredLabel: string;
   badgeKey?: 'verifications' | 'tickets' | 'companies';
 }
 
@@ -34,8 +27,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'dash',
     title: 'Dashboard global',
     crumb: 'Administración · Panorama operativo de la plataforma',
-    permission: 'dashboard:view',
-    requiredLabel: 'Administradores',
   },
   {
     code: 'A03',
@@ -44,8 +35,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'users',
     title: 'Gestión de usuarios',
     crumb: 'Administración · Hogar, responsables, personal y administradores',
-    permission: 'users:view',
-    requiredLabel: 'Operaciones o Superadmin',
   },
   {
     code: 'A04',
@@ -54,8 +43,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'biz',
     title: 'Certificación de empresas',
     crumb: 'Administración · Expedientes, certificación y comisión',
-    permission: 'companies:view',
-    requiredLabel: 'Operaciones, Finanzas o Superadmin',
     badgeKey: 'companies',
   },
   {
@@ -65,8 +52,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'shield',
     title: 'Verificación de personal',
     crumb: 'Administración · Revisión de cédula y antecedentes penales',
-    permission: 'verifications:review',
-    requiredLabel: 'Operaciones o Superadmin',
     badgeKey: 'verifications',
   },
   {
@@ -76,8 +61,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'req',
     title: 'Supervisión de reservas',
     crumb: 'Administración · Seguimiento e intervención operativa',
-    permission: 'bookings:view',
-    requiredLabel: 'Administradores',
   },
   {
     code: 'FIN',
@@ -86,8 +69,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'pay',
     title: 'Pagos y Finanzas',
     crumb: 'Finanzas · Reembolsos, liquidaciones, conciliación y comisiones',
-    permission: 'finances:manage',
-    requiredLabel: 'Finanzas o Superadmin',
   },
   {
     code: 'A07',
@@ -96,8 +77,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'cal',
     title: 'Catálogo general',
     crumb: 'Administración · Categorías y servicios adicionales',
-    permission: 'catalog:view',
-    requiredLabel: 'Operaciones o Superadmin',
   },
   {
     code: 'A08',
@@ -106,8 +85,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'warn',
     title: 'Soporte e incidencias',
     crumb: 'Administración · Tickets, seguimiento y resolución',
-    permission: 'tickets:manage',
-    requiredLabel: 'Soporte, Operaciones o Superadmin',
     badgeKey: 'tickets',
   },
   {
@@ -117,8 +94,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'star',
     title: 'Moderación de reseñas',
     crumb: 'Administración · Comentarios reportados y reputación visible',
-    permission: 'reviews:moderate',
-    requiredLabel: 'Soporte, Operaciones o Superadmin',
   },
   {
     code: 'A10',
@@ -127,8 +102,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'rep',
     title: 'Bitácora de auditoría',
     crumb: 'Administración · Registro inmutable de acciones sensibles',
-    permission: 'audit:view',
-    requiredLabel: 'Superadmin',
   },
   {
     code: 'A11',
@@ -137,8 +110,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'chart',
     title: 'Reportes operativos',
     crumb: 'Administración · Ingresos, reservas, calificaciones y empresas',
-    permission: 'reports:view',
-    requiredLabel: 'Operaciones, Finanzas o Superadmin',
   },
   {
     code: 'A12',
@@ -147,8 +118,6 @@ const ADMIN_NAV: AdminNavItem[] = [
     iconKey: 'pay',
     title: 'Configuración general',
     crumb: 'Administración · Comisión, ITBIS, penalidades, puntualidad y SLA',
-    permission: 'config:manage',
-    requiredLabel: 'Superadmin',
   },
 ];
 
@@ -184,8 +153,10 @@ export const AdminLayout: React.FC = () => {
 
   const activeMeta =
     ADMIN_NAV.find((n) => location.pathname.startsWith(n.path)) ?? ADMIN_NAV[0];
-  const visibleNav = ADMIN_NAV.filter((item) => hasPermission(user.role, item.permission));
-  const routeAllowed = canAccessAdminRoute(user.role, location.pathname);
+  // X1 (DEC-09): menú y rutas según las capacidades de GET /yo; una ruta sin capacidad no monta la
+  // pantalla, así que no llega a llamar a la API.
+  const visibleNav = ADMIN_NAV.filter((item) => tieneCapacidad(user, CAPACIDAD_DE_SECCION[item.path] ?? null));
+  const routeAllowed = puedeEntrar(user, location.pathname);
 
   return (
     <div className="app-layout">
@@ -193,7 +164,7 @@ export const AdminLayout: React.FC = () => {
         <div className="sb-brand">
           <BrandLogo variant="dark" size="md" />
         </div>
-        <div className="sb-role">BACKOFFICE · {ROLE_LABELS[user.role].toUpperCase()}</div>
+        <div className="sb-role">BACKOFFICE · {NIVEL_ETIQUETA[user.role].toUpperCase()}</div>
 
         <nav className="app-nav" style={{ overflowY: 'auto' }}>
           {visibleNav.map((item) => {
@@ -260,11 +231,7 @@ export const AdminLayout: React.FC = () => {
           {routeAllowed ? (
             <Outlet />
           ) : (
-            <AccessDenied
-              role={user.role}
-              sectionLabel={activeMeta.title}
-              requiredRoles={activeMeta.requiredLabel}
-            />
+            <AccessDenied role={user.role} sectionLabel={activeMeta.title} />
           )}
         </main>
       </div>

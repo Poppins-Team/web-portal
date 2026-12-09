@@ -6,8 +6,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { adminBookingRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
+import { usePuede } from '../capacidades';
 import type { AdminBookingDetail, AdminBookingStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
@@ -31,7 +30,7 @@ const ESTADOS: { valor: '' | AdminBookingStatus; etiqueta: string }[] = [
  * superadmin) deja que el servidor calcule el reembolso y lo muestra.
  */
 export const AdminBookingsPage: React.FC = () => {
-  const { user: actor } = useAdminAuthStore();
+  const puede = usePuede();
   const url = useParamsUrl();
   const estado = url.get('estado') as '' | AdminBookingStatus;
   const codigo = url.get('codigo');
@@ -62,7 +61,7 @@ export const AdminBookingsPage: React.FC = () => {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
 
-  const canCancel = actor ? hasPermission(actor.role, 'bookings:cancel') : false;
+  const canCancel = puede('manage_bookings');
 
   const loadDetail = useCallback(async (id: string) => {
     if (!id) {

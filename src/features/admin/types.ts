@@ -9,32 +9,14 @@ export type { Page };
 
 export type AdminRole = 'superadmin' | 'operaciones' | 'soporte' | 'finanzas';
 
-export type AdminPermission =
-  | 'dashboard:view'
-  | 'users:view'
-  | 'users:manage'
-  | 'users:manage_admins'
-  | 'companies:view'
-  | 'companies:certify'
-  | 'companies:commission'
-  | 'verifications:review'
-  | 'bookings:view'
-  | 'bookings:cancel'
-  | 'catalog:view'
-  | 'catalog:manage'
-  | 'tickets:manage'
-  | 'reviews:moderate'
-  | 'finances:manage'
-  | 'audit:view'
-  | 'reports:view'
-  | 'config:manage';
-
 export interface AdminUser {
   id: string;
   name: string;
   email: string;
   role: AdminRole;
   title: string;
+  /** Capacidades que devolvió `GET /yo` (DEC-09): la única fuente de permisos del portal. */
+  capacidades: string[];
 }
 
 /* ---------------------------------- Cuentas ---------------------------------- */

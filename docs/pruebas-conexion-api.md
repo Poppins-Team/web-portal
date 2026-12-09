@@ -50,6 +50,7 @@ Resultado de la última corrida local (2026-12-06): `npm test` → 9 archivos, 7
 | PW-35 | integración | D-5: `useRefresco` llama cada 60 s y al volver a la pestaña, y se detiene al desmontar; los tickets de la empresa se vuelven a pedir | PASS (`vistas.test.tsx`) | 2026-12-06 |
 | PW-54 | integración | Guardar el perfil sin tocar la cuenta no envía `numeroCuenta` (ni `null`); la pantalla muestra la cuenta enmascarada | PASS (`cuentaBancaria.test.tsx`) | 2026-12-06 |
 | PW-55 | integración | Cambiar la cuenta envía solo el valor nuevo (validado `^[0-9-]{4,34}$`) y la pantalla vuelve a mostrar la enmascarada | PASS (`cuentaBancaria.test.tsx`) | 2026-12-06 |
+| PW-36 | integración | Para cada nivel, el menú y los botones coinciden con las capacidades simuladas de `GET /yo`; ruta sin capacidad → acceso denegado sin llamar a la API; no hay matriz local | PASS (`permisos.test.tsx`) | 2026-12-09 |
 
 ## Lo que NO se pudo comprobar
 

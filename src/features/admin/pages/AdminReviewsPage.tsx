@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { adminReviewRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
+import { usePuede } from '../capacidades';
 import type { AdminReview, ReviewModerationStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista } from '../components/Lista';
@@ -34,11 +33,11 @@ const FILTROS: { valor: '' | ReviewModerationStatus; etiqueta: string }[] = [
  * Moderar envía `{ estado: 'visible' | 'oculta' }`. El contrato no trae el autor ni el motivo del reporte.
  */
 export const AdminReviewsPage: React.FC = () => {
-  const { user: actor } = useAdminAuthStore();
+  const puede = usePuede();
   const url = useParamsUrl();
   const estado = url.get('estadoModeracion') as '' | ReviewModerationStatus;
   const [savingId, setSavingId] = useState<string | null>(null);
-  const canModerate = actor ? hasPermission(actor.role, 'reviews:moderate') : false;
+  const canModerate = puede('support_operations');
 
   const lista = useListaServidor(
     () => adminReviewRepo.list({ estadoModeracion: estado || undefined, pagina: url.pagina, limite: TAMANO_PAGINA_ADMIN }),

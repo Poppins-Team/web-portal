@@ -1,5 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { canAccessAdminRoute } from '@/features/admin/permissions';
+import { puedeEntrar } from '@/features/admin/capacidades';
+import { mapYoToAdminUser } from '@/features/admin/store';
+import { yoAdmin } from './sesiones';
 import { adminBookingRepo } from '@/features/admin/services';
 import { bookingRepository, financeRepository } from '@/repositories';
 import { centavosToRD, formatCentavosRD, rdToCentavos } from '@/lib/api';
@@ -11,16 +13,17 @@ const ID = uuid(1);
 let api: ReturnType<typeof instalarApiFalsa> | null = null;
 afterEach(() => api?.restaurar());
 
-describe('PW-16 · Niveles administrativos controlan el acceso a rutas (matriz sin cambios, D-7)', () => {
+describe('PW-16 · El acceso a rutas sale de las capacidades de GET /yo (X1, DEC-09)', () => {
   it('soporte, operaciones, finanzas y superadmin', () => {
-    expect(canAccessAdminRoute('soporte', '/admin/soporte')).toBe(true);
-    expect(canAccessAdminRoute('soporte', '/admin/empresas')).toBe(false);
-    expect(canAccessAdminRoute('soporte', '/admin/pagos')).toBe(false);
-    expect(canAccessAdminRoute('operaciones', '/admin/empresas')).toBe(true);
-    expect(canAccessAdminRoute('operaciones', '/admin/pagos')).toBe(false);
-    expect(canAccessAdminRoute('finanzas', '/admin/pagos')).toBe(true);
-    expect(canAccessAdminRoute('finanzas', '/admin/auditoria')).toBe(false);
-    expect(canAccessAdminRoute('superadmin', '/admin/configuracion')).toBe(true);
+    const nivel = (n: Parameters<typeof yoAdmin>[0]) => mapYoToAdminUser(yoAdmin(n) as never);
+    expect(puedeEntrar(nivel('soporte'), '/admin/soporte')).toBe(true);
+    expect(puedeEntrar(nivel('soporte'), '/admin/empresas')).toBe(true);
+    expect(puedeEntrar(nivel('soporte'), '/admin/verificaciones')).toBe(false);
+    expect(puedeEntrar(nivel('operaciones'), '/admin/empresas')).toBe(true);
+    expect(puedeEntrar(nivel('operaciones'), '/admin/auditoria')).toBe(false);
+    expect(puedeEntrar(nivel('finanzas'), '/admin/pagos')).toBe(true);
+    expect(puedeEntrar(nivel('finanzas'), '/admin/auditoria')).toBe(false);
+    expect(puedeEntrar(nivel('superadmin'), '/admin/configuracion')).toBe(true);
   });
 });
 

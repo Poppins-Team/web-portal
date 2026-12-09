@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminCatalogRepo } from '../services';
-import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
+import { usePuede } from '../capacidades';
 import type { CatalogAddon, CatalogCategory } from '../types';
 import { estiloCampo, mensajeError } from '../components/Lista';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
@@ -18,7 +17,7 @@ type CatalogTab = 'categorias' | 'adicionales';
  * nombre). Las empresas ponen su propio precio sobre estas categorías.
  */
 export const AdminCatalogPage: React.FC = () => {
-  const { user: actor } = useAdminAuthStore();
+  const puede = usePuede();
   const [tab, setTab] = useState<CatalogTab>('categorias');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
@@ -36,7 +35,7 @@ export const AdminCatalogPage: React.FC = () => {
   const [addNombre, setAddNombre] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const canManage = actor ? hasPermission(actor.role, 'catalog:manage') : false;
+  const canManage = puede('manage_catalog');
 
   const load = useCallback(async () => {
     setLoading(true);
