@@ -48,3 +48,14 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
 - Se borró `src/features/admin/permissions.ts`. La tabla de permisos de Configuración se cambió por "Lo que puede hacer tu nivel", leída de `GET /yo`.
 - Cambios visibles por la matriz nueva del backend: soporte ve ahora Usuarios, Empresas, Pagos, Reportes y Configuración en solo lectura; finanzas ve Configuración en solo lectura. Pagos sin `finance_operations` solo muestra la lista (sin pestañas de conciliación ni pendientes, que no se piden).
 - Pruebas: PW-36 (`permisos.test.tsx`, 7 casos) y PW-16 reescrita sobre las capacidades.
+
+## Dashboard del administrador: menos peticiones en paralelo (pedido por Randy)
+
+- Antes: 13 peticiones a la vez en cada carga (7 a `GET /admin/reservas`, una por estado, y 6 indicadores), sin mirar el nivel.
+- Ahora:
+  - Las reservas por estado salen de un solo `GET /admin/reportes/reservas` de los últimos 12 meses. El gráfico lo dice en su título.
+  - El total de reservas sigue siendo el `total` de `GET /admin/reservas?limite=1`.
+  - Solo se piden los indicadores que permiten las capacidades de `GET /yo`.
+  - Como mucho 3 peticiones a la vez (`src/utils/enTandas.ts`).
+- Resultado: superadmin hace 8 peticiones (antes 13), finanzas 4 y soporte 6, nunca más de 3 a la vez.
+- Pruebas en `vistas.test.tsx`: superadmin hace 8 peticiones con una sola a `/admin/reservas`; finanzas solo pide lo suyo; el tope de 3 en vuelo; tarjeta con error.
