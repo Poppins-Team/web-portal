@@ -45,6 +45,8 @@ interface AdminAuthState {
   verifyTotpCode: (code: string) => Promise<{ ok: boolean; error?: string }>;
   cancelMfa: () => Promise<void>;
   logout: () => Promise<void>;
+  /** Refresca la sesión con un `GET /yo` (o la respuesta de `PATCH /yo`) nuevo (X3). */
+  aplicarYo: (yo: YoResponse) => void;
 }
 
 function normalizeAdminLevel(nivel?: AdminLevel | null): AdminRole {
@@ -65,6 +67,10 @@ export function mapYoToAdminUser(yo: YoResponse): AdminUser {
     role,
     title: NIVEL_ETIQUETA[role],
     capacidades: yo.capacidades ?? [],
+    nombres: yo.nombres,
+    apellidos: yo.apellidos,
+    versionPoliticaVigente: yo.versionPoliticaVigente,
+    versionPoliticaAceptada: yo.versionPoliticaAceptada,
   };
 }
 
@@ -366,6 +372,10 @@ export const useAdminAuthStore = create<AdminAuthState>((set, get) => {
         enrollment: null,
         loading: false,
       });
+    },
+
+    aplicarYo: (yo: YoResponse) => {
+      if (yo.rol === 'administrador') set({ user: mapYoToAdminUser(yo) });
     },
 
     logout: async () => {

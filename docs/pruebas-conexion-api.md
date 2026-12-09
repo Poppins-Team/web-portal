@@ -54,6 +54,9 @@ Resultado de la última corrida local (2026-12-06): `npm test` → 9 archivos, 7
 | PW-37 | integración | Cada lista del backoffice envía a la API los filtros, `q`/`codigo`, `orden`, `direccion` y la página leídos de la URL; cambiar el orden o la búsqueda (300 ms, mínimo 2 caracteres) actualiza la URL y vuelve a la página 1 | PASS (`backoffice.test.tsx`) | 2026-12-09 |
 | PW-38 | integración | `?id=` abre el detalle en un panel lateral; superadmin ve el historial de `GET /admin/bitacora?entidad=…&idEntidad=…`; otro nivel ve un aviso y no se pide; la reseña reportada muestra el motivo | PASS (`backoffice.test.tsx`) | 2026-12-09 |
 | PW-39 | integración | Soporte no ve "Cancelar por intervención" en la reserva (operaciones sí); finanzas ve la empresa pendiente sin certificar ni rechazar, con la comisión | PASS (`backoffice.test.tsx`) | 2026-12-09 |
+| PW-40 | integración | La campana muestra el `sinLeer` real y lleva a la bandeja; marcar uno y todos baja el contador; "Abrir" marca leído y va a la sección del tipo; en el backoffice solo se abre lo que el nivel puede ver | PASS (`cuenta.test.tsx`) | 2026-12-09 |
+| PW-41 | integración | "Mi cuenta": una contraseña sin letras y números no llega a la API; la válida va a `PATCH /yo/credenciales` y el portal pide volver a entrar; "Cerrar sesión en otros dispositivos" confirma y envía `alcance: 'otras'`; el nombre se guarda con `PATCH /yo` | PASS (`cuenta.test.tsx`) | 2026-12-09 |
+| PW-42 | integración | Con la política aceptada anterior a la vigente, el portal muestra la aceptación sin montar nada ni pedir datos; al aceptar envía `POST /yo/consentimiento` y entra; sin versión aceptada entra directo | PASS (`cuenta.test.tsx`) | 2026-12-09 |
 
 ## Lo que NO se pudo comprobar
 

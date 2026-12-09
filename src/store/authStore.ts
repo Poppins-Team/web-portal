@@ -20,6 +20,9 @@ export interface CompanyAuthUser {
   apellidos: string;
   role: 'responsable';
   empresa: YoEmpresaSummary | null;
+  telefono: string | null;
+  versionPoliticaVigente?: string;
+  versionPoliticaAceptada?: string;
 }
 
 interface AuthResult {
@@ -36,9 +39,11 @@ interface AuthState {
   hydrate: () => Promise<void>;
   login: (email: string, password: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
+  /** Refresca la sesión con un `GET /yo` (o la respuesta de `PATCH /yo`) nuevo (X3). */
+  aplicarYo: (yo: YoResponse) => void;
 }
 
-function mapYoToCompanyUser(yo: YoResponse): CompanyAuthUser {
+export function mapYoToCompanyUser(yo: YoResponse): CompanyAuthUser {
   const fullName = `${yo.nombres} ${yo.apellidos}`.trim() || yo.correo;
   return {
     idPerfil: yo.idPerfil,
@@ -48,6 +53,9 @@ function mapYoToCompanyUser(yo: YoResponse): CompanyAuthUser {
     apellidos: yo.apellidos,
     role: 'responsable',
     empresa: yo.empresa ?? null,
+    telefono: yo.telefono ?? null,
+    versionPoliticaVigente: yo.versionPoliticaVigente,
+    versionPoliticaAceptada: yo.versionPoliticaAceptada,
   };
 }
 
@@ -194,6 +202,10 @@ export const useAuthStore = create<AuthState>((set, get) => {
     logout: async () => {
       await signOutSupabase();
       set({ isAuthenticated: false, user: null, initialized: true, loading: false });
+    },
+
+    aplicarYo: (yo: YoResponse) => {
+      if (yo.rol === 'responsable') set({ user: mapYoToCompanyUser(yo) });
     },
   };
 });

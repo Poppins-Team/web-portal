@@ -17,6 +17,11 @@ export interface AdminUser {
   title: string;
   /** Capacidades que devolvió `GET /yo` (DEC-09): la única fuente de permisos del portal. */
   capacidades: string[];
+  nombres: string;
+  apellidos: string;
+  /** El backend no las manda a los administradores hoy; si llegan, se respeta la re-aceptación (TRANS-011). */
+  versionPoliticaVigente?: string;
+  versionPoliticaAceptada?: string;
 }
 
 /* ---------------------------------- Cuentas ---------------------------------- */

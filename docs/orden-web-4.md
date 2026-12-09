@@ -76,3 +76,32 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
   - Las reseñas no tienen `GET` de detalle; el panel usa la fila de la página actual.
   - El filtro por categoría de reservas usa `GET /catalogo/categorias`, que solo lista las activas.
 - Pruebas: PW-37 (9 casos), PW-38 (3) y PW-39 (2) en `backoffice.test.tsx`, más el caso de fechas y orden en `operaciones.test.ts`.
+
+## X3 — Incidencias, avisos y "Mi cuenta" (WEB-014, WEB-015, WEB-016, TRANS-011, TRANS-013)
+
+- **Incidencias en Soporte.** Pestaña "Incidencias del personal" en `/admin/soporte?vista=incidencias`:
+  - `GET /admin/incidencias` con estado, tipo, empresa, fechas y dirección en la URL; nada se filtra en el navegador.
+  - El cambio de estado va por `PATCH /admin/incidencias/{id}`: abierta → en revisión → resuelta, y se puede reabrir.
+  - El panel lateral trae el historial de la bitácora (entidad `incidencia`) y el enlace a la reserva.
+  - La API no tiene un detalle de incidencia: el panel usa la fila de la página actual.
+- **Avisos en los dos portales** (`src/features/cuenta-portal/`):
+  - La campana del encabezado muestra el `sinLeer` real de `GET /notificaciones` (página de 1 elemento). Se actualiza cada 60 s y al volver a la pestaña.
+  - La bandeja (`/empresa/avisos`, `/admin/avisos`) es paginada, con "Marcar como leído" (`PATCH /notificaciones/{id}/leida`) y "Marcar todos como leídos" (`POST /notificaciones/leer-todas`).
+  - "Abrir" marca el aviso como leído y lleva a la sección de su tipo. En el backoffice solo aparece si el nivel puede entrar a esa sección.
+- **Mi cuenta en los dos portales** (`/empresa/cuenta`, `/admin/cuenta`):
+  - Nombres y apellidos con `PATCH /yo`, y el teléfono solo para el responsable (el backend no lo acepta del administrador).
+  - Correo con `PATCH /yo/credenciales`.
+  - Contraseña con la misma regla del backend: 8 caracteres o más, con letras y números. Al cambiarla, el backend cierra todas las sesiones, también la actual, así que el portal sale y pide entrar con la nueva.
+  - "Cerrar sesión en otros dispositivos" pide confirmación y envía `POST /yo/cerrar-sesiones` con `alcance: 'otras'`.
+- **Política nueva.**
+  - Si `GET /yo` trae `versionPoliticaAceptada` anterior a `versionPoliticaVigente` (misma comparación que el backend), el portal muestra la pantalla de aceptación y no monta nada más, ni hace peticiones.
+  - Al aceptar, envía `POST /yo/consentimiento` y vuelve a leer `GET /yo`.
+  - Sin versión aceptada no se bloquea, igual que el backend.
+  - El backend no envía las versiones a los administradores; si llegan, el backoffice aplica la misma pantalla.
+- Durante las pruebas se corrigió un fallo: con la política pendiente, el portal de empresa pedía la agenda antes de aceptar.
+- **Límites del contrato** (para Randy o el backend):
+  - `GET /notificaciones` no trae el id de la reserva o del ticket, así que un aviso abre la sección y no el registro. Hace falta `idReserva`/`idTicket` en la respuesta.
+  - No hay una URL pública con el texto de la política para enlazarla desde la pantalla de aceptación.
+- **Pruebas:**
+  - PW-40, PW-41 y PW-42 en `cuenta.test.tsx`, más el caso de incidencias.
+  - Las 7 operaciones nuevas de `/yo` y `/notificaciones` en `operaciones.test.ts` (cobertura de rutas completa).

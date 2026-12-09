@@ -7,7 +7,8 @@ import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lis
 import { CampoBusqueda, FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
 import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
 import { useAdminAuthStore } from '../store';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { IncidenciasSoporte } from './IncidenciasSoporte';
 import { useRefresco } from '@/hooks/useRefresco';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -45,7 +46,7 @@ const TIPOS = (Object.keys(TICKET_TYPE_LABELS) as TicketKind[]).map((t) => ({ va
  * al volver a la pestaña y cada 60 s. El detalle se abre en un panel lateral (`?id=`) con el
  * historial de la bitácora. La prioridad la fija el servidor; los reembolsos se gestionan en Pagos.
  */
-export const AdminSupportPage: React.FC = () => {
+const TicketsSoporte: React.FC = () => {
   const puede = usePuede();
   const url = useParamsUrl();
   const estado = url.get('estado') as '' | TicketStatus;
@@ -167,7 +168,7 @@ export const AdminSupportPage: React.FC = () => {
   };
 
   return (
-    <div className="proto-pane">
+    <>
       <div className="filterbar" style={{ alignItems: 'center' }}>
         <Chips opciones={ESTADOS} valor={estado} onCambiar={(v) => url.set({ estado: v || undefined })} />
         <select
@@ -351,6 +352,32 @@ export const AdminSupportPage: React.FC = () => {
           )}
         </PanelDetalle>
       </div>
+    </>
+  );
+};
+
+type VistaSoporte = 'tickets' | 'incidencias';
+
+/**
+ * A08 · Soporte: pestañas "Tickets" e "Incidencias del personal" (X3, WEB-014). La pestaña vive en la
+ * URL (`vista`); cambiarla borra los filtros de la otra, que no aplican.
+ */
+export const AdminSupportPage: React.FC = () => {
+  const [params, setParams] = useSearchParams();
+  const vista: VistaSoporte = params.get('vista') === 'incidencias' ? 'incidencias' : 'tickets';
+  return (
+    <div className="proto-pane">
+      <div className="filterbar" style={{ alignItems: 'center' }} aria-label="Secciones de soporte">
+        <Chips<VistaSoporte>
+          opciones={[
+            { valor: 'tickets', etiqueta: 'Tickets' },
+            { valor: 'incidencias', etiqueta: 'Incidencias del personal' },
+          ]}
+          valor={vista}
+          onCambiar={(v) => setParams(v === 'incidencias' ? { vista: v } : {}, { replace: true })}
+        />
+      </div>
+      {vista === 'incidencias' ? <IncidenciasSoporte /> : <TicketsSoporte />}
     </div>
   );
 };

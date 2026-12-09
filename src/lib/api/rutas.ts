@@ -13,6 +13,13 @@ export interface RutaApi {
 export const RUTAS = {
   // Comunes y registro
   yo: { metodo: 'GET', plantilla: '/yo' },
+  yoActualizar: { metodo: 'PATCH', plantilla: '/yo' },
+  yoCredenciales: { metodo: 'PATCH', plantilla: '/yo/credenciales' },
+  yoCerrarSesiones: { metodo: 'POST', plantilla: '/yo/cerrar-sesiones' },
+  yoConsentimiento: { metodo: 'POST', plantilla: '/yo/consentimiento' },
+  notificaciones: { metodo: 'GET', plantilla: '/notificaciones' },
+  notificacionLeida: { metodo: 'PATCH', plantilla: '/notificaciones/{id}/leida' },
+  notificacionesLeerTodas: { metodo: 'POST', plantilla: '/notificaciones/leer-todas' },
   registroEmpresa: { metodo: 'POST', plantilla: '/registro/empresa' },
   catalogoCategorias: { metodo: 'GET', plantilla: '/catalogo/categorias' },
   catalogoAdicionales: { metodo: 'GET', plantilla: '/catalogo/servicios-adicionales' },

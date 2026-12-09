@@ -241,6 +241,21 @@
   font-size: 15px;
   transition: all 0.15s ease;
 }
+.iconbtn .cnt {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--tang);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
 .iconbtn:hover {
   background: #faf4f0;
 }

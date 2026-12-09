@@ -60,6 +60,9 @@ export const CAPACIDAD_DE_SECCION: Record<string, Capacidad | null> = {
   '/admin/auditoria': 'view_audit_log',
   '/admin/reportes': 'view_reports',
   '/admin/configuracion': 'view_settings',
+  // X3: avisos y cuenta propios, para todos los niveles.
+  '/admin/avisos': null,
+  '/admin/cuenta': null,
 };
 
 export function tieneCapacidad(user: Pick<AdminUser, 'capacidades'> | null | undefined, capacidad: Capacidad | null): boolean {

@@ -8,6 +8,9 @@ import { CAPACIDAD_DE_SECCION, NIVEL_ETIQUETA, puedeEntrar, tieneCapacidad } fro
 import { AccessDenied } from './components/AccessDenied';
 import { entorno } from '@/config/entorno';
 import { NotConfiguredScreen } from '@/components/layout/NotConfiguredScreen';
+import { Campana } from '@/features/cuenta-portal/Campana';
+import { AceptarPolitica } from '@/features/cuenta-portal/AceptarPolitica';
+import { debeAceptarPolitica } from '@/features/cuenta-portal/servicios';
 
 interface AdminNavItem {
   code: string;
@@ -121,10 +124,16 @@ const ADMIN_NAV: AdminNavItem[] = [
   },
 ];
 
+/** Pantallas propias de la cuenta (X3): no están en el menú; se abren desde el encabezado. */
+const META_CUENTA: Record<string, { title: string; crumb: string }> = {
+  '/admin/avisos': { title: 'Avisos', crumb: 'Tu cuenta · Avisos de la plataforma' },
+  '/admin/cuenta': { title: 'Mi cuenta', crumb: 'Tu cuenta · Datos, acceso y sesiones' },
+};
+
 export const AdminLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { initialized, isAuthenticated, aal, user, hydrate, logout } = useAdminAuthStore();
+  const { initialized, isAuthenticated, aal, user, hydrate, logout, aplicarYo } = useAdminAuthStore();
 
   useEffect(() => {
     hydrate();
@@ -151,8 +160,22 @@ export const AdminLayout: React.FC = () => {
     return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
   }
 
+  if (debeAceptarPolitica(user)) {
+    return (
+      <AceptarPolitica
+        vigente={user.versionPoliticaVigente ?? ''}
+        aceptada={user.versionPoliticaAceptada ?? ''}
+        alAceptar={aplicarYo}
+        alSalir={async () => {
+          await logout();
+          navigate('/admin/login', { replace: true });
+        }}
+      />
+    );
+  }
+
   const activeMeta =
-    ADMIN_NAV.find((n) => location.pathname.startsWith(n.path)) ?? ADMIN_NAV[0];
+    META_CUENTA[location.pathname] ?? ADMIN_NAV.find((n) => location.pathname.startsWith(n.path)) ?? ADMIN_NAV[0];
   // X1 (DEC-09): menú y rutas según las capacidades de GET /yo; una ruta sin capacidad no monta la
   // pantalla, así que no llega a llamar a la API.
   const visibleNav = ADMIN_NAV.filter((item) => tieneCapacidad(user, CAPACIDAD_DE_SECCION[item.path] ?? null));
@@ -215,6 +238,10 @@ export const AdminLayout: React.FC = () => {
           </div>
 
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <Campana bandeja="/admin/avisos" />
+            <button className="tbtn" onClick={() => navigate('/admin/cuenta')}>
+              Mi cuenta
+            </button>
             <button
               className="tbtn dg"
               onClick={async () => {

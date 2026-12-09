@@ -36,6 +36,9 @@ import { AdminReportsPage } from '@/features/admin/pages/AdminReportsPage';
 import { AdminConfigPage } from '@/features/admin/pages/AdminConfigPage';
 import { AdminFinancesPage } from '@/features/admin/pages/AdminFinancesPage';
 
+// Avisos y Mi cuenta, comunes a los dos portales (X3)
+import { AvisosAdminPage, AvisosEmpresaPage, CuentaAdminPage, CuentaEmpresaPage } from '@/features/cuenta-portal/paginas';
+
 // Landing comercial pública ("/")
 import { LandingPage } from '@/features/landing';
 
@@ -100,6 +103,8 @@ export const router = createBrowserRouter([
       { path: 'auditoria', element: <AdminAuditPage /> }, // A10
       { path: 'reportes', element: <AdminReportsPage /> }, // A11
       { path: 'configuracion', element: <AdminConfigPage /> }, // A12
+      { path: 'avisos', element: <AvisosAdminPage /> },
+      { path: 'cuenta', element: <CuentaAdminPage /> },
       { path: '*', element: <NotFound /> },
     ],
   },
@@ -156,6 +161,8 @@ export const router = createBrowserRouter([
       { path: 'tickets', element: <CompanyTicketsView /> }, // Bandeja de tickets empresa
       { path: 'soporte', element: <CompanyTicketsView /> }, // Alias tickets empresa
       { path: 'perfil', element: <CompanyProfileView /> }, // W10
+      { path: 'avisos', element: <AvisosEmpresaPage /> },
+      { path: 'cuenta', element: <CuentaEmpresaPage /> },
       { path: '*', element: <NotFound /> },
     ],
   },

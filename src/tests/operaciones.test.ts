@@ -29,6 +29,7 @@ import {
   adminVerificationRepo,
 } from '@/features/admin/services';
 import { apiClient, construirRuta, RUTAS } from '@/lib/api';
+import { avisosRepo, cuentaRepo } from '@/features/cuenta-portal/servicios';
 import { instalarApiFalsa, operacionesProbadas, TextoFalso, type PeticionRegistrada } from './apiFalsa';
 import { ejemplo, ejemploPagina, uuid } from './contrato';
 
@@ -218,6 +219,33 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
     });
     expect(registro.id).toBeTruthy();
     await apiClient.get(construirRuta(RUTAS.yo));
+  });
+
+  it('X3 · avisos y cuenta propia (comunes a los dos portales)', async () => {
+    api = instalarApiFalsa({
+      'GET /notificaciones': ejemplo('GET', '/notificaciones', { sinLeer: 4 }),
+      [`PATCH /notificaciones/${ID}/leida`]: undefined,
+      'POST /notificaciones/leer-todas': { actualizadas: 4 },
+      'PATCH /yo': ejemplo('PATCH', '/yo', { nombres: 'Laura María' }),
+      'GET /yo': ejemplo('GET', '/yo'),
+      'PATCH /yo/credenciales': undefined,
+      'POST /yo/cerrar-sesiones': undefined,
+      'POST /yo/consentimiento': undefined,
+    });
+    const avisos = await avisosRepo.listar(2, 20);
+    expect(api.ultima().consulta).toEqual({ pagina: '2', limite: '20' });
+    expect(avisos.sinLeer).toBe(4);
+    await avisosRepo.marcarLeido(ID);
+    expect(await avisosRepo.marcarTodos()).toBe(4);
+
+    expect((await cuentaRepo.actualizarPerfil({ nombres: 'Laura María', apellidos: 'Martínez', telefono: null })).nombres).toBe('Laura María');
+    expect(api.ultima().cuerpo).toEqual({ nombres: 'Laura María', apellidos: 'Martínez', telefono: null });
+    await cuentaRepo.cambiarCredenciales({ contrasena: 'NuevaClave2026' });
+    expect(api.ultima().cuerpo).toEqual({ contrasena: 'NuevaClave2026' });
+    await cuentaRepo.cerrarOtrasSesiones();
+    expect(api.ultima().cuerpo).toEqual({ alcance: 'otras' });
+    await cuentaRepo.aceptarPolitica('1.2');
+    expect(api.ultima().cuerpo).toEqual({ versionPolitica: '1.2' });
   });
 });
 
