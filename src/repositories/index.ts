@@ -7,3 +7,4 @@ export * from './financeRepository';
 export * from './reviewRepository';
 export * from './availabilityRepository';
 export * from './ticketRepository';
+export * from './sectorRepository';

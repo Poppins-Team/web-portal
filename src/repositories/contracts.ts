@@ -34,7 +34,8 @@ export interface CompanyRegistrationInput {
     direccionFiscal: string;
     descripcion?: string;
   };
-  zonas: Array<{ zona: string; provincia: string }>;
+  /** DEC-08 (Y2): solo sectores de la lista; el servidor completa la zona y la provincia. */
+  zonas: Array<{ idSector: string }>;
   responsable: {
     nombres: string;
     apellidos: string;
@@ -62,8 +63,8 @@ export interface ICompanyRepository {
   }): Promise<CompanyProfile>;
   listZones(): Promise<CompanyZone[]>;
   uploadLogo(file: File): Promise<CompanyProfile>;
-  createZone(data: { zone: string; province: string }): Promise<CompanyZone>;
-  updateZone(id: string, data: { zone?: string; province?: string }): Promise<CompanyZone>;
+  createZone(data: { sectorId: string }): Promise<CompanyZone>;
+  updateZone(id: string, data: { sectorId: string }): Promise<CompanyZone>;
   deleteZone(id: string): Promise<void>;
   getVerification(): Promise<CompanyVerification>;
   resubmitDocuments(documents: CompanyDocuments): Promise<CompanyVerification>;

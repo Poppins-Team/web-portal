@@ -11,8 +11,9 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { formatCurrencyRD } from '@/utils/format';
 import { ApiError, getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
+import { AdminSectores } from './AdminSectores';
 
-type CatalogTab = 'categorias' | 'adicionales';
+type CatalogTab = 'categorias' | 'adicionales' | 'sectores';
 type EstadoFiltro = '' | 'activa' | 'retirada';
 
 const CODIGO_VALIDO = /^[a-z0-9_]{2,40}$/;
@@ -44,12 +45,18 @@ function errorDeCampo(err: unknown): { campo: 'nombre' | 'codigo'; mensaje: stri
  *
  * La API devuelve todas las categorías de una vez, sin paginar y ordenadas por `orden`; el filtro por
  * estado se aplica sobre esa lista completa.
+ *
+ * Sectores (Y2, DEC-08): pestaña propia con `manage_sectors`; la vista queda en la URL (`?vista=sectores`).
  */
 export const AdminCatalogPage: React.FC = () => {
   const puede = usePuede();
   const url = useParamsUrl();
   const estado = url.get('estado') as EstadoFiltro;
-  const [tab, setTab] = useState<CatalogTab>('categorias');
+  const tab: CatalogTab =
+    url.get('vista') === 'sectores' && puede('manage_sectors') ? 'sectores' : url.get('vista') === 'adicionales' ? 'adicionales' : 'categorias';
+  // Cada pestaña tiene sus filtros: al cambiar se limpian los de la anterior.
+  const setTab = (t: CatalogTab) =>
+    url.set({ vista: t === 'categorias' ? undefined : t, estado: undefined, q: undefined, provincia: undefined, activo: undefined, id: undefined });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
@@ -261,7 +268,14 @@ export const AdminCatalogPage: React.FC = () => {
         <div className={`fchip ${tab === 'adicionales' ? 'on' : ''}`} onClick={() => setTab('adicionales')} role="button" tabIndex={0}>
           Servicios adicionales ({addons.length})
         </div>
+        {puede('manage_sectors') && (
+          <div className={`fchip ${tab === 'sectores' ? 'on' : ''}`} onClick={() => setTab('sectores')} role="button" tabIndex={0}>
+            Sectores
+          </div>
+        )}
       </div>
+
+      {tab === 'sectores' && <AdminSectores />}
 
       {tab === 'categorias' && (
         <>

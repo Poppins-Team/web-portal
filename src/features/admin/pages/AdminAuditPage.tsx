@@ -20,6 +20,7 @@ const ENTIDADES = [
   ['verificacion_personal', 'Verificación de personal'],
   ['categoria_servicio', 'Categoría'],
   ['servicio_adicional', 'Servicio adicional'],
+  ['sector', 'Sector'],
   ['usuario', 'Cuenta de hogar'],
   ['responsable_empresa', 'Responsable'],
   ['personal', 'Personal'],

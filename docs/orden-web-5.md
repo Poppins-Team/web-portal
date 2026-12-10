@@ -89,3 +89,24 @@ Rama `feature/gestion-backoffice-y1`, que sale de la de Y0.
   - La bitácora muestra el `motivo`, tanto en el historial del panel de detalle como en la página de auditoría.
 - **Pruebas:** PW-54 en `src/tests/gestion.test.tsx` (10 casos), con las rutas de sectores ya publicadas y todo por `validarContrato`.
 - **Números:** tsc 0 errores; lint 0 errores y 2 avisos (los de `Lista.tsx`, de antes); 19 archivos y 166 pruebas; `npm run build` compila.
+
+## Y2 — Sectores (G2, DEC-08)
+
+Rama `feature/gestion-backoffice-y2`, que sale de la de Y1.
+
+- **Backoffice → Catálogo → Sectores** (`AdminSectores`):
+  - pestaña propia que pide `manage_sectors`; la vista queda en la URL (`?vista=sectores`). Soporte y finanzas no la ven (ver la consulta de Y0);
+  - lista del servidor con búsqueda, provincia y estado en la URL y en la consulta; nada se filtra en el navegador. Las provincias del filtro salen de `GET /catalogo/sectores`;
+  - "+ Nuevo sector" abre `FormularioEntidad` con `POST /admin/sectores`; el `409 sector_name_taken` sale junto al nombre; al crear, abre el sector nuevo;
+  - en el panel de detalle: editar (solo viaja lo cambiado), desactivar o reactivar, y eliminar. Todo con motivo. Si el sector tiene zonas o direcciones (`409 has_history`), ofrece desactivarlo en su lugar;
+  - el historial del sector y la página de auditoría reconocen la entidad `sector` y sus cinco acciones.
+- **`SelectorSector`** (`src/features/sectores/`): busca por nombre y filtra por provincia contra `GET /catalogo/sectores` (pública, solo sectores activos). Marca "(ya agregado)" los que ya están escogidos.
+- **Sin texto libre** en las zonas:
+  - Zonas de la empresa (portal): se agrega una zona escogiendo un sector y viaja `{ idSector }`. Las zonas escritas a mano antes de Y2 muestran "Escrita a mano: escoge su sector de la lista" y un botón "Escoger sector" que envía `PATCH` con `idSector`.
+  - Registro de empresa: cada zona es un selector; `datos.zonas` lleva `[{ idSector }]`. Sin escoger ninguna, no se envía.
+  - Formularios del backoffice: hoy ninguno pide zona o dirección. Los de hogares y empresas (Y3, Y4) usarán este mismo selector.
+- **Pruebas:**
+  - PW-55 en `src/tests/sectores.test.tsx` (4 casos): lista y filtros, alta con el 409, edición y desactivar con motivo, y la pestaña oculta sin `manage_sectors`.
+  - PW-56: zonas de la empresa en `perfilEmpresa.test.tsx` y registro en `vistas.test.tsx` (sin campo de texto libre; sin sector no se envía; el cuerpo lleva `idSector`).
+  - `operaciones.test.ts` cubre las seis rutas nuevas; la lista pública se pide sin sesión.
+- **Números:** tsc 0 errores; lint 0 errores y 2 avisos (los de `Lista.tsx`, de antes); 20 archivos y 172 pruebas; `npm run build` compila.

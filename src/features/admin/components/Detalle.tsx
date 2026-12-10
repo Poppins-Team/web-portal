@@ -65,6 +65,11 @@ const ACCION: Record<string, string> = {
   moderar_resena: 'Moderó la reseña',
   resolver_ticket: 'Resolvió el ticket',
   asignar_ticket: 'Asignó el ticket',
+  crear_sector: 'Creó el sector',
+  editar_sector: 'Editó el sector',
+  activar_sector: 'Reactivó el sector',
+  desactivar_sector: 'Desactivó el sector',
+  eliminar_sector: 'Eliminó el sector',
 };
 
 /**

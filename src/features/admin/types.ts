@@ -321,6 +321,15 @@ export interface AdminConfigParams {
   updatedAt: string | null;
 }
 
+/** Sector del catálogo en el backoffice (`/admin/sectores`, DEC-08). */
+export interface AdminSector {
+  id: string;
+  name: string;
+  province: string;
+  active: boolean;
+  createdAt: string;
+}
+
 export interface AuditEvent {
   id: string;
   adminId: string;
