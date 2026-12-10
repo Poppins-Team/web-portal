@@ -392,9 +392,3 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
   - Los campos de archivo del registro son los del navegador, así que su texto sale en el idioma del navegador ("Choose File" en el Edge de prueba). A 1280 px el nombre del archivo se recorta.
   - A 390 px la provincia de "Zonas de cobertura" se corta ("Distrito Naciona…").
   - "Código TOTP (6 dígitos)" en el 2FA y "SLA" en configuración son términos técnicos; quien los lee es el equipo de administración.
-
-## Estado actual (10-dic-2026) — para continuar
-
-- Hechos y con commit en `feature/parte2`: X0, X1, dashboard (menos peticiones), X2, X3, X4, X5, X6, X7, X8 y PW-20. No hay push ni PR: falta la autorización de Randy y gh no está instalado. Cada sección de este archivo sirve de descripción del PR.
-- Pendiente: preguntar a Randy si se hace push y se abren los PR.
-- Línea base tras PW-20: tsc 0 errores; lint 0 errores y 2 avisos (en `Lista.tsx`, de antes); 18 archivos y 156 pruebas; `npm run build` compila.

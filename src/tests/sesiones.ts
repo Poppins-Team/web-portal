@@ -1,6 +1,6 @@
 /**
  * Solo para pruebas: sesiones simuladas. Las capacidades de cada nivel son la respuesta simulada de
- * `GET /yo` (copiadas de `ADMIN_CAPABILITIES` del backend en 30fce9d); el portal no tiene esta tabla.
+ * `GET /yo` (copiadas de `ADMIN_CAPABILITIES` del backend en 665f222); el portal no tiene esta tabla.
  */
 import { mapYoToAdminUser, useAdminAuthStore } from '@/features/admin/store';
 import type { AdminRole } from '@/features/admin/types';
@@ -11,14 +11,21 @@ export const CAPACIDADES_SIMULADAS: Record<AdminRole, string[]> = {
     'manage_admins', 'certify_companies', 'view_verification_documents', 'manage_accounts', 'view_companies',
     'manage_bookings', 'view_accounts', 'support_operations', 'view_payments', 'finance_operations',
     'manage_catalog', 'view_reports', 'view_audit_log', 'view_bookings', 'view_settings', 'edit_settings',
+    'manage_households', 'manage_companies', 'manage_staff', 'manage_sectors', 'send_notifications', 'finance_adjustments',
   ],
   operaciones: [
     'certify_companies', 'view_verification_documents', 'manage_accounts', 'view_companies', 'manage_bookings',
     'view_accounts', 'support_operations', 'view_payments', 'manage_catalog', 'view_reports', 'view_bookings',
-    'view_settings',
+    'view_settings', 'manage_households', 'manage_companies', 'manage_staff', 'manage_sectors', 'send_notifications',
   ],
-  soporte: ['view_companies', 'view_accounts', 'support_operations', 'view_payments', 'view_reports', 'view_bookings', 'view_settings'],
-  finanzas: ['view_companies', 'view_payments', 'finance_operations', 'view_reports', 'view_bookings', 'view_settings'],
+  soporte: [
+    'view_companies', 'view_accounts', 'support_operations', 'view_payments', 'view_reports', 'view_bookings', 'view_settings',
+    'send_notifications',
+  ],
+  finanzas: [
+    'view_companies', 'view_payments', 'finance_operations', 'view_reports', 'view_bookings', 'view_settings',
+    'finance_adjustments',
+  ],
 };
 
 /** Respuesta de `GET /yo` de un administrador del nivel indicado, validable contra el contrato. */
