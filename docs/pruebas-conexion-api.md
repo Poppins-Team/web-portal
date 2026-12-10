@@ -59,6 +59,8 @@ Resultado de la última corrida local (2026-12-06): `npm test` → 9 archivos, 7
 | PW-42 | integración | Con la política aceptada anterior a la vigente, el portal muestra la aceptación sin montar nada ni pedir datos; al aceptar envía `POST /yo/consentimiento` y entra; sin versión aceptada entra directo | PASS (`cuenta.test.tsx`) | 2026-12-09 |
 | PW-43 | integración | La empresa pendiente con el último envío rechazado ve las observaciones; "Reenviar documentos" exige los tres archivos y los envía como `rnc`, `poliza` y `representante_legal`; no se piden las zonas ni se ofrece editar | PASS (`perfilEmpresa.test.tsx`) | 2026-12-09 |
 | PW-44 | integración | Zonas: alta con `POST`, edición con `PATCH` (solo lo cambiado) y borrar una zona con personal muestra el 409 `zone_has_staff` sin quitarla | PASS (`perfilEmpresa.test.tsx`) | 2026-12-09 |
+| PW-45 | integración | La ficha del personal sube la foto (JPG o PNG, campo `foto`) y la muestra; un GIF no llega a la API | PASS (`personal.test.tsx`) | 2026-12-09 |
+| PW-46 | integración | La ficha muestra las observaciones del rechazo y reenvía `cedula` y `antecedentes_penales`; "Usuarios del portal" lista los responsables e invita uno con la regla de contraseña y la versión vigente de la política | PASS (`personal.test.tsx`) | 2026-12-09 |
 
 ## Lo que NO se pudo comprobar
 

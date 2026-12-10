@@ -14,6 +14,7 @@ import { BookingDetailView } from '@/features/bookings/BookingDetailView';
 import { CalendarPageView } from '@/features/calendar/CalendarPageView';
 import { ServicesCatalogView } from '@/features/services/ServicesCatalogView';
 import { StaffListView } from '@/features/staff/StaffListView';
+import { UsuariosPortalView } from '@/features/staff/UsuariosPortalView';
 import { FinancesView } from '@/features/finances/FinancesView';
 import { ReviewsView } from '@/features/reviews/ReviewsView';
 import { CompanyProfileView } from '@/features/company-profile/CompanyProfileView';
@@ -154,6 +155,7 @@ export const router = createBrowserRouter([
       { path: 'agenda', element: <CalendarPageView /> }, // W05
       { path: 'servicios', element: <ServicesCatalogView /> }, // W06
       { path: 'personal', element: <StaffListView /> }, // W07
+      { path: 'usuarios', element: <UsuariosPortalView /> }, // Usuarios del portal (X5, DEC-10)
       { path: 'ingresos', element: <FinancesView /> }, // W08
       { path: 'finanzas', element: <FinancesView /> }, // W08 alias
       { path: 'metricas', element: <MetricsView /> }, // Métricas complementarias

@@ -8,6 +8,8 @@ import type {
   CompanyProfile,
   CompanyTicket,
   CompanyZone,
+  CompanyManager,
+  StaffChanges,
   CompanyDocuments,
   CompanyVerification,
   FinanceTransaction,
@@ -78,6 +80,13 @@ export interface IStaffRepository {
   create(input: NewStaffInput): Promise<StaffDetail>;
   suspend(id: string): Promise<void>;
   reactivate(id: string): Promise<void>;
+  update(id: string, changes: StaffChanges): Promise<StaffDetail>;
+  updateCredentials(id: string, changes: { email?: string; password?: string }): Promise<void>;
+  remove(id: string): Promise<'eliminado' | 'anonimizado'>;
+  uploadPhoto(id: string, file: File): Promise<StaffDetail>;
+  resubmitDocuments(id: string, documents: { idCard: File; criminalRecord: File }): Promise<StaffDetail>;
+  listManagers(): Promise<CompanyManager[]>;
+  inviteManager(input: { firstName: string; lastName: string; email: string; password: string; policyVersion: string }): Promise<CompanyManager>;
 }
 
 export interface ICatalogRepository {

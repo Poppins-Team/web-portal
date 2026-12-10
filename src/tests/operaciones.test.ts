@@ -187,6 +187,46 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
     await staffRepository.reactivate(ID);
   });
 
+  it('X5 · ficha del personal (edición, acceso, foto, documentos, eliminar) y responsables', async () => {
+    const detalle = ejemplo('GET', '/empresa/personal/{id}', { idPersonal: ID });
+    api = instalarApiFalsa({
+      [`PATCH /empresa/personal/${ID}`]: detalle,
+      [`PATCH /empresa/personal/${ID}/credenciales`]: undefined,
+      [`PUT /empresa/personal/${ID}/foto`]: { ...detalle, fotoUrl: 'https://cdn.poppins.do/ana.jpg' },
+      [`POST /empresa/personal/${ID}/documentos`]: detalle,
+      [`DELETE /empresa/personal/${ID}`]: { resultado: 'anonimizado' },
+      'GET /empresa/responsables': ejemplo('GET', '/empresa/responsables'),
+      'POST /empresa/responsables': ejemplo('POST', '/empresa/responsables', { estado: 'invitado' }),
+    });
+    await staffRepository.update(ID, { firstName: ' Ana ', availability: 'vacaciones', schedule: [{ day: 6, start: '08:00', end: '12:00' }] });
+    expect(api.ultima().cuerpo).toEqual({
+      nombres: 'Ana',
+      estadoDisponibilidad: 'vacaciones',
+      horarios: [{ dia: 6, horaInicio: '08:00', horaFin: '12:00' }],
+    });
+    await staffRepository.updateCredentials(ID, { password: 'Limpieza2026' });
+    expect(api.ultima().cuerpo).toEqual({ contrasena: 'Limpieza2026' });
+    const foto = await staffRepository.uploadPhoto(ID, new File(['jpg'], 'ana.jpg', { type: 'image/jpeg' }));
+    expect(foto.photoUrl).toBe('https://cdn.poppins.do/ana.jpg');
+    expect(api.ultima().formData?.get('foto')).toBeInstanceOf(File);
+    await staffRepository.resubmitDocuments(ID, {
+      idCard: new File(['x'], 'cedula.pdf', { type: 'application/pdf' }),
+      criminalRecord: new File(['x'], 'antecedentes.pdf', { type: 'application/pdf' }),
+    });
+    expect(['cedula', 'antecedentes_penales'].every((c) => api!.ultima().formData?.get(c) instanceof File)).toBe(true);
+    expect(await staffRepository.remove(ID)).toBe('anonimizado');
+
+    expect((await staffRepository.listManagers()).length).toBeGreaterThan(0);
+    await staffRepository.inviteManager({ firstName: 'Pedro', lastName: 'Gómez', email: 'pedro@brillante.do', password: 'Brillante2026', policyVersion: '1.0' });
+    expect(api.ultima().cuerpo).toEqual({
+      nombres: 'Pedro',
+      apellidos: 'Gómez',
+      correo: 'pedro@brillante.do',
+      contrasena: 'Brillante2026',
+      versionPolitica: '1.0',
+    });
+  });
+
   it('finanzas, métricas, reseñas y tickets', async () => {
     const ticket = ejemplo('GET', '/empresa/tickets/{id}', { idTicket: ID });
     api = instalarApiFalsa({

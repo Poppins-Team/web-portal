@@ -25,6 +25,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'agenda', label: 'Agenda', path: '/empresa/agenda', iconKey: 'cal' },
   { id: 'servicios', label: 'Servicios', path: '/empresa/servicios', iconKey: 'biz' },
   { id: 'personal', label: 'Personal', path: '/empresa/personal', iconKey: 'team' },
+  { id: 'usuarios', label: 'Usuarios del portal', path: '/empresa/usuarios', iconKey: 'users' },
   { id: 'ingresos', label: 'Pagos e ingresos', path: '/empresa/ingresos', iconKey: 'pay' },
   { id: 'metricas', label: 'Métricas', path: '/empresa/metricas', iconKey: 'chart' },
   { id: 'resenas', label: 'Reseñas', path: '/empresa/resenas', iconKey: 'star' },
@@ -56,6 +57,10 @@ const ROUTE_META: Record<string, { title: string; crumb: string }> = {
   '/empresa/personal': {
     title: 'Personal',
     crumb: 'Empresa · Equipo operativo y estado de verificación',
+  },
+  '/empresa/usuarios': {
+    title: 'Usuarios del portal',
+    crumb: 'Empresa · Responsables con acceso al portal',
   },
   '/empresa/ingresos': {
     title: 'Pagos e ingresos',

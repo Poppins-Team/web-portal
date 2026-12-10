@@ -23,7 +23,9 @@ export class ErrorFalso {
   constructor(
     readonly status: number,
     readonly codigo: string,
-    readonly mensaje: string
+    readonly mensaje: string,
+    /** `error.detalles` de la respuesta (p. ej. la lista de reservas de un 409). */
+    readonly detalles?: unknown
   ) {}
 }
 
@@ -71,7 +73,14 @@ export function instalarApiFalsa(respuestas: Record<string, Respuesta>, opciones
 
     if (valor instanceof ErrorFalso) {
       return new Response(
-        JSON.stringify({ error: { codigo: valor.codigo, mensaje: valor.mensaje, referencia: 'ref-prueba' } }),
+        JSON.stringify({
+          error: {
+            codigo: valor.codigo,
+            mensaje: valor.mensaje,
+            referencia: 'ref-prueba',
+            ...(valor.detalles !== undefined ? { detalles: valor.detalles } : {}),
+          },
+        }),
         { status: valor.status, headers: { 'Content-Type': 'application/json' } }
       );
     }

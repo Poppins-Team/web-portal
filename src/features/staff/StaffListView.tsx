@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { catalogRepository, companyRepository, staffRepository } from '@/repositories';
-import type { CatalogService, CompanyZone, Staff, StaffDetail, StaffSchedule, StaffVerificationStatus } from '@/types';
+import type { CatalogService, CompanyZone, Staff, StaffSchedule, StaffVerificationStatus } from '@/types';
 import { useUIStore } from '@/store/uiStore';
 import { useSoloLectura } from '@/store/authStore';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
@@ -10,6 +10,8 @@ import { STAFF_STATUS_BADGE, STAFF_STATUS_LABELS } from '@/utils/metrics';
 import { getErrorMessage } from '@/lib/api';
 import { VERSION_POLITICA } from '@/config/politica';
 import { formatDateDO } from '@/utils/format';
+import { FichaPersonal } from './FichaPersonal';
+import { DialogoCuentaPersonal, type AccionCuenta } from './DialogoCuentaPersonal';
 
 const AVATAR_GRADIENTS = [
   'linear-gradient(135deg,var(--coral),var(--tang))',
@@ -44,7 +46,10 @@ export const StaffListView: React.FC = () => {
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [filterMode, setFilterMode] = useState<'todos' | StaffVerificationStatus>('todos');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [detail, setDetail] = useState<StaffDetail | null>(null);
+  // X5: ficha completa en el panel lateral y diálogo de suspender, reactivar o eliminar (DEC-05).
+  const [fichaId, setFichaId] = useState<string | null>(null);
+  const [versionFicha, setVersionFicha] = useState(0);
+  const [accion, setAccion] = useState<{ tipo: AccionCuenta; persona: { id: string; name: string } } | null>(null);
 
   // Datos de apoyo del formulario (zonas de la empresa y categorías del catálogo)
   const [zones, setZones] = useState<CompanyZone[]>([]);
@@ -146,27 +151,15 @@ export const StaffListView: React.FC = () => {
     }
   };
 
-  const handleToggleAccount = async (staff: Staff) => {
-    try {
-      if (staff.accountStatus === 'suspendida') {
-        await staffRepository.reactivate(staff.id);
-        addToast({ title: 'Cuenta reactivada', description: `${staff.name} vuelve a estar activa.`, type: 'success' });
-      } else {
-        await staffRepository.suspend(staff.id);
-        addToast({ title: 'Cuenta suspendida', description: `${staff.name} fue suspendida.`, type: 'info' });
-      }
-      await fetchStaff();
-    } catch (err) {
-      addToast({ title: 'Error al actualizar la cuenta', description: getErrorMessage(err), type: 'error' });
-    }
-  };
+  const openDetail = (member: Staff) => setFichaId(member.id);
 
-  const openDetail = async (member: Staff) => {
-    try {
-      setDetail(await staffRepository.getById(member.id));
-    } catch (err) {
-      addToast({ title: 'No se pudo cargar la ficha', description: getErrorMessage(err), type: 'error' });
-    }
+  const terminarAccion = (mensaje: string) => {
+    const eliminada = accion?.tipo === 'eliminar';
+    setAccion(null);
+    addToast({ title: eliminada ? 'Cuenta eliminada' : 'Cuenta actualizada', description: mensaje, type: 'success' });
+    if (eliminada) setFichaId(null);
+    else setVersionFicha((v) => v + 1);
+    void fetchStaff();
   };
 
   const filteredStaff = staffList.filter((s) => (filterMode === 'todos' ? true : s.status === filterMode));
@@ -264,7 +257,12 @@ export const StaffListView: React.FC = () => {
                         Ver ficha
                       </button>
                       {!soloLectura && (
-                        <button className="tbtn" onClick={() => handleToggleAccount(member)}>
+                        <button
+                          className="tbtn"
+                          onClick={() =>
+                            setAccion({ tipo: member.accountStatus === 'suspendida' ? 'reactivar' : 'suspender', persona: member })
+                          }
+                        >
                           {member.accountStatus === 'suspendida' ? 'Reactivar' : 'Suspender'}
                         </button>
                       )}
@@ -278,49 +276,33 @@ export const StaffListView: React.FC = () => {
       </div>
 
       <Drawer
-        isOpen={detail !== null}
-        onClose={() => setDetail(null)}
-        title={detail?.name ?? ''}
-        description={detail ? `${detail.email} · ${detail.zone}` : undefined}
+        isOpen={fichaId !== null}
+        onClose={() => setFichaId(null)}
+        title={staffList.find((s) => s.id === fichaId)?.name ?? 'Ficha del personal'}
+        description="Ficha del personal"
         footer={
-          <button className="tbtn" onClick={() => setDetail(null)}>
+          <button className="tbtn" onClick={() => setFichaId(null)}>
             Cerrar
           </button>
         }
       >
-        {detail && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 12.5 }}>
-            <div>
-              <b>Servicios que atiende:</b>{' '}
-              {detail.categoryIds.length === 0 ? '—' : `${detail.categoryIds.length} categoría(s)`}
-            </div>
-            <div>
-              <b>Horario semanal:</b>
-              {detail.schedule.length === 0 ? (
-                <div className="proto-muted">Sin horario cargado.</div>
-              ) : (
-                <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                  {detail.schedule.map((h, i) => (
-                    <li key={i}>
-                      {DAY_NAMES[h.day - 1] ?? `Día ${h.day}`}: {h.start}–{h.end}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div>
-              <b>Verificaciones:</b>
-              {detail.verifications.map((v) => (
-                <div key={v.id} style={{ marginTop: 6, padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 10 }}>
-                  <span className={`proto-badge ${STAFF_STATUS_BADGE[v.status]}`}>{STAFF_STATUS_LABELS[v.status]}</span>{' '}
-                  <span className="proto-muted">Enviada el {formatDateDO(v.sentAt)}</span>
-                  {v.notes && <div style={{ marginTop: 4 }}>Observaciones: {v.notes}</div>}
-                </div>
-              ))}
-            </div>
-          </div>
+        {fichaId && (
+          <FichaPersonal
+            key={`${fichaId}-${versionFicha}`}
+            id={fichaId}
+            soloLectura={soloLectura}
+            alCambiar={() => void fetchStaff()}
+            alPedirAccion={(tipo, persona) => setAccion({ tipo, persona })}
+          />
         )}
       </Drawer>
+
+      <DialogoCuentaPersonal
+        accion={accion?.tipo ?? null}
+        persona={accion?.persona ?? null}
+        alTerminar={terminarAccion}
+        alCancelar={() => setAccion(null)}
+      />
 
       <Drawer
         isOpen={drawerOpen}

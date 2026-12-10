@@ -132,6 +132,28 @@ export interface StaffDetail extends Staff {
   verifications: StaffVerification[];
 }
 
+/** Cambios de la ficha del personal (`PATCH /empresa/personal/{id}`): solo se envía lo indicado. */
+export interface StaffChanges {
+  firstName?: string;
+  lastName?: string;
+  zoneId?: string;
+  availability?: StaffAvailability;
+  categoryIds?: string[];
+  schedule?: StaffSchedule[];
+}
+
+/** Responsable del portal de la empresa (`GET /empresa/responsables`). */
+export interface CompanyManager {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  status: 'invitado' | 'activo' | 'suspendido';
+  invitedAt: string;
+  activatedAt: string | null;
+}
+
 export interface NewStaffInput {
   firstName: string;
   lastName: string;

@@ -126,3 +126,50 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
 - **Pruebas:**
   - PW-43 y PW-44 en `perfilEmpresa.test.tsx`.
   - Las 6 operaciones nuevas en `operaciones.test.ts`: logo, zonas (crear, editar y borrar) y verificación (leer y reenviar).
+
+## X5 — Personal y responsables (WEB-010 resto, TRANS-012, MOB-003)
+
+- **Ficha del personal** (`FichaPersonal.tsx`, en el panel lateral de Personal):
+  - Foto con `PUT /empresa/personal/{id}/foto` (campo `foto`, JPG o PNG); la lista también la muestra.
+  - Datos de trabajo con `PATCH /empresa/personal/{id}`: nombres, apellidos, zona, disponibilidad, servicios y horario. Solo se envía lo que cambió.
+  - Acceso a la app con `PATCH …/credenciales`: correo y contraseña, con la regla de letras y números.
+  - Verificación: historial de envíos y observaciones del último rechazo. Mientras no esté aprobada, reenvío de `cedula` y `antecedentes_penales` (`POST …/documentos`).
+  - Cuenta: suspender, reactivar y eliminar.
+- **Suspender, reactivar y eliminar** pasan por un diálogo de confirmación que explica el efecto (`DialogoCuentaPersonal.tsx`). El botón de la lista usa el mismo diálogo.
+  - DEC-05: si la API responde 409 `staff_has_assignments`, el diálogo muestra las reservas de `detalles.reservas` (código, estado y fecha) con un enlace a Reservas. La empresa no puede forzar; eso queda para el backoffice en X7.
+  - Al eliminar, el aviso dice si la cuenta se borró o se anonimizó (`resultado`).
+- **Usuarios del portal** (`/empresa/usuarios`, en el menú):
+  - Lista de responsables (`GET /empresa/responsables`) con estado (invitado, activo o suspendido) y fechas.
+  - Invitación con `POST /empresa/responsables`: contraseña inicial con la regla, confirmación de la política y `versionPolitica` = la vigente de `GET /yo` (o la del portal si no llega).
+- **Accesibilidad:** el diálogo de confirmación ahora tiene como nombre su título (`aria-label`).
+- **Pruebas:**
+  - PW-45 y PW-46 en `personal.test.tsx`, más el caso DEC-05 de eliminar con reservas asignadas.
+  - Las 7 operaciones nuevas en `operaciones.test.ts`.
+  - La API falsa de pruebas ahora puede devolver `error.detalles`.
+
+## Estado al pausar (9-dic-2026) — para continuar
+
+- Hechos y con commit en `feature/parte2`: X0, X1, dashboard (menos peticiones), X2, X3, X4 y X5. No hay push ni PR: falta la autorización de Randy y gh no está instalado. Cada sección de este archivo sirve de descripción del PR.
+- Pendientes, en este orden:
+  1. **X6 — Catálogo y servicios.**
+     - Admin: el código es obligatorio al crear y no se puede cambiar; estado Activa o Retirada; `orden`; manejo de `category_name_taken` y `category_code_taken`.
+     - Empresa: las categorías retiradas muestran "Retirada del catálogo"; interruptor "Pausado" (`activo`) en servicios y adicionales; CRUD de adicionales; descripción propia por oferta; "Solicitar una categoría" abre un ticket `solicitud_categoria`.
+     - `categoria` congelada en reservas, pagos y reportes. Pruebas PW-47 a PW-49.
+     - Rutas todavía fuera de `RUTAS` (se agregan con sus pruebas):
+       - `empresaAdicionales` → `GET /empresa/servicios-adicionales`
+       - `empresaAdicionalGuardar` → `PUT /empresa/servicios-adicionales/{id}`
+       - `empresaAdicionalEliminar` → `DELETE /empresa/servicios-adicionales/{id}`
+  2. **X7 — Ciclo de vida.**
+     - Reasignar mientras la reserva está confirmada, con el motivo del 409.
+     - Suspender una empresa con `company_has_active_bookings`: diálogo con la lista y "Mantener" o "Cancelarlas y reembolsar" (`politicaReservas`).
+     - "Forzar" en el backoffice: `forzar` en el cuerpo al suspender y en la consulta al eliminar.
+     - Filtro y tarjeta "Requieren revisión" (`requiereRevision=true`) en los dos dashboards. Pruebas PW-50 a PW-52.
+     - Ya hecho en X5: el diálogo DEC-05 de la empresa, con la lista de `staff_has_assignments` (`src/features/staff/conflictos.ts`, `DialogoCuentaPersonal.tsx`); se puede reutilizar.
+  3. **X8 — Landing y entrega.**
+     - Landing: APK de Android (el enlace lo da Randy), iOS "Próximamente" sin enlace, "Precios de ejemplo".
+     - Reservas de la empresa: búsqueda `q` y filtros `idCategoria` e `idPersonal`.
+     - Lista de primera configuración: zonas, servicios con precio, personal y cupos.
+     - Ampliar `docs/prueba-de-humo.md` por rol y nivel. Prueba PW-53.
+  4. **PW-20:** capturas a 390 px y 1280 px de las pantallas de entrada, 2FA, configuración y registro. Se puede usar Edge con `--headless --screenshot`.
+  5. Al terminar: preguntar a Randy si se hace push y se abren los PR.
+- Línea base al pausar: tsc 0 errores; lint 0 errores y 2 avisos (en `Lista.tsx`, de antes); 15 archivos y 127 pruebas.
