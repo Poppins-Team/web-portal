@@ -7,6 +7,7 @@ export interface LandingRoutes {
   terms?: string | null;
   privacy?: string | null;
   appStore?: string | null;
+  /** Descarga de la app de Android: por ahora, el APK piloto (`VITE_APK_ANDROID_URL`). */
   playStore?: string | null;
 }
 

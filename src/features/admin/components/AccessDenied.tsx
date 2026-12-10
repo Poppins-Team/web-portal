@@ -2,16 +2,14 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import { AdminRole } from '../types';
-import { ROLE_LABELS } from '../permissions';
+import { NIVEL_ETIQUETA } from '../niveles';
 
 interface AccessDeniedProps {
   role: AdminRole;
   sectionLabel: string;
-  /** Niveles que sí pueden entrar, escritos para la persona (p. ej. "Operaciones o Superadmin"). */
-  requiredRoles: string;
 }
 
-export const AccessDenied: React.FC<AccessDeniedProps> = ({ role, sectionLabel, requiredRoles }) => {
+export const AccessDenied: React.FC<AccessDeniedProps> = ({ role, sectionLabel }) => {
   const navigate = useNavigate();
 
   return (
@@ -44,8 +42,8 @@ export const AccessDenied: React.FC<AccessDeniedProps> = ({ role, sectionLabel, 
         </h2>
 
         <p className="proto-muted" style={{ lineHeight: 1.6, marginBottom: '20px' }}>
-          Tu nivel de acceso es <strong style={{ color: 'var(--ink)' }}>{ROLE_LABELS[role]}</strong>. Esta sección
-          requiere el nivel <strong style={{ color: 'var(--ink)' }}>{requiredRoles}</strong>.
+          Tu nivel de acceso es <strong style={{ color: 'var(--ink)' }}>{NIVEL_ETIQUETA[role]}</strong> y no incluye
+          esta sección. Si la necesitas, pídesela a un superadmin.
         </p>
 
         <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>

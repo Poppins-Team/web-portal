@@ -43,6 +43,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     <div
       role="dialog"
       aria-modal="true"
+      aria-label={title}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200"
     >
       <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-elevated border border-[#EBDCDC] text-left relative animate-in zoom-in-95 duration-200">

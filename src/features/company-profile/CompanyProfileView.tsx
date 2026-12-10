@@ -1,8 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { companyRepository } from '@/repositories';
-import type { CompanyProfile, CompanyZone } from '@/types';
+import { TIPOS_LOGO } from '@/repositories/companyRepository';
+import type { CompanyProfile } from '@/types';
 import { useUIStore } from '@/store/uiStore';
-import { useSoloLectura } from '@/store/authStore';
+import { estadoEmpresa, useAuthStore, useSoloLectura } from '@/store/authStore';
+import { ZonasEmpresa } from './ZonasEmpresa';
+import { VerificacionEmpresa } from './VerificacionEmpresa';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { getErrorMessage } from '@/lib/api';
@@ -35,19 +38,23 @@ const campoFijo: React.CSSProperties = { ...campo, background: '#faf4f0' };
 /**
  * W10 · Perfil de la empresa. Los datos legales (razón social, RNC, correo empresarial, dirección
  * fiscal, estado y comisión) son de solo lectura: el contrato solo permite editar nombre comercial,
- * descripción, teléfono y datos bancarios. Las zonas de cobertura vienen de `GET /empresa/zonas`.
+ * descripción, teléfono, datos bancarios y el logo (X4). Con la empresa pendiente el backend solo deja leer el
+ * perfil y gestionar la verificación (D-30): se muestra la sección "Verificación" y no se piden las zonas.
  */
 /** Misma regla del contrato para la cuenta nueva: de 4 a 34 caracteres, dígitos y guiones. */
 const CUENTA_VALIDA = /^[0-9-]{4,34}$/;
 
 export const CompanyProfileView: React.FC = () => {
   const { addToast } = useUIStore();
-  const soloLectura = useSoloLectura();
+  const suspendida = useSoloLectura();
+  const pendiente = useAuthStore((s) => estadoEmpresa(s.user) === 'pendiente');
+  const soloLectura = suspendida || pendiente;
+  const archivoLogo = useRef<HTMLInputElement>(null);
+  const [subiendoLogo, setSubiendoLogo] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [profile, setProfile] = useState<CompanyProfile | null>(null);
-  const [zones, setZones] = useState<CompanyZone[]>([]);
 
   const [commercialName, setCommercialName] = useState('');
   const [description, setDescription] = useState('');
@@ -61,9 +68,8 @@ export const CompanyProfileView: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const [data, zonas] = await Promise.all([companyRepository.getProfile(), companyRepository.listZones()]);
+      const data = await companyRepository.getProfile();
       setProfile(data);
-      setZones(zonas);
       setCommercialName(data.commercialName);
       setDescription(data.description ?? '');
       setPhone(data.phone);
@@ -121,6 +127,20 @@ export const CompanyProfileView: React.FC = () => {
     }
   };
 
+  const subirLogo = async (archivo: File | undefined) => {
+    if (!archivo) return;
+    setSubiendoLogo(true);
+    try {
+      setProfile(await companyRepository.uploadLogo(archivo));
+      addToast({ title: 'Logo actualizado', description: 'Los hogares ya ven el logo nuevo.', type: 'success' });
+    } catch (err) {
+      addToast({ title: 'No se pudo subir el logo', description: getErrorMessage(err, 'Intenta con otra imagen.'), type: 'error' });
+    } finally {
+      setSubiendoLogo(false);
+      if (archivoLogo.current) archivoLogo.current.value = '';
+    }
+  };
+
   if (loading && !profile) return <LoadingSkeleton rows={5} />;
   if (error || !profile) return <ErrorState message={error ?? 'No fue posible cargar el perfil.'} onRetry={load} />;
 
@@ -133,7 +153,8 @@ export const CompanyProfileView: React.FC = () => {
     .join('');
 
   return (
-    <div className="proto-pane" style={{ maxWidth: '860px', margin: '0 auto' }}>
+    <div className="proto-pane" style={{ maxWidth: '860px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {pendiente && <VerificacionEmpresa />}
       <div className="proto-card" style={{ padding: '24px 28px' }}>
         <div
           style={{
@@ -148,6 +169,13 @@ export const CompanyProfileView: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            {profile.logoUrl ? (
+              <img
+                src={profile.logoUrl}
+                alt={`Logo de ${profile.commercialName}`}
+                style={{ width: 52, height: 52, borderRadius: 14, objectFit: 'cover', border: '1px solid var(--line)' }}
+              />
+            ) : (
             <div
               style={{
                 width: '52px',
@@ -163,6 +191,7 @@ export const CompanyProfileView: React.FC = () => {
             >
               {iniciales}
             </div>
+            )}
             <div>
               <div style={{ fontSize: '17px', fontWeight: 700, color: 'var(--wine)' }}>{profile.commercialName}</div>
               <div className={`proto-badge ${estado.clase}`} style={{ marginTop: '4px' }}>
@@ -172,6 +201,27 @@ export const CompanyProfileView: React.FC = () => {
                 <div className="proto-muted" style={{ marginTop: 4 }}>
                   Certificada el {formatDateShort(profile.certifiedAt.slice(0, 10))}
                 </div>
+              )}
+              {!soloLectura && (
+                <>
+                  <input
+                    ref={archivoLogo}
+                    type="file"
+                    accept={TIPOS_LOGO.join(',')}
+                    aria-label="Archivo del logo"
+                    style={{ display: 'none' }}
+                    onChange={(e) => void subirLogo(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    className="tbtn"
+                    style={{ marginTop: 6 }}
+                    disabled={subiendoLogo}
+                    onClick={() => archivoLogo.current?.click()}
+                  >
+                    {subiendoLogo ? 'Subiendo…' : profile.logoUrl ? 'Cambiar logo' : 'Subir logo'}
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -287,19 +337,6 @@ export const CompanyProfileView: React.FC = () => {
             </div>
           </div>
 
-          <div className="proto-muted" style={{ fontWeight: 600, marginTop: 8 }}>Zonas de cobertura</div>
-          {zones.length === 0 ? (
-            <div className="proto-muted">Tu empresa aún no tiene zonas registradas.</div>
-          ) : (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {zones.map((z) => (
-                <span key={z.id} className="proto-badge b-info">
-                  {z.zone} · {z.province} · {z.staffCount} {z.staffCount === 1 ? 'persona' : 'personas'}
-                </span>
-              ))}
-            </div>
-          )}
-
           {!soloLectura && (
             <div style={{ paddingTop: '16px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'flex-end' }}>
               <button type="submit" className="tbtn pri" disabled={saving} style={{ padding: '10px 24px', fontSize: '13px' }}>
@@ -308,6 +345,15 @@ export const CompanyProfileView: React.FC = () => {
             </div>
           )}
         </form>
+        {pendiente ? (
+          <div className="proto-muted" style={{ marginTop: 16 }}>
+            Podrás editar estos datos, subir tu logo y gestionar tus zonas cuando Poppins certifique tu empresa.
+          </div>
+        ) : (
+          <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
+            <ZonasEmpresa soloLectura={suspendida} />
+          </div>
+        )}
       </div>
     </div>
   );

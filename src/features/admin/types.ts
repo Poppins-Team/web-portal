@@ -9,32 +9,19 @@ export type { Page };
 
 export type AdminRole = 'superadmin' | 'operaciones' | 'soporte' | 'finanzas';
 
-export type AdminPermission =
-  | 'dashboard:view'
-  | 'users:view'
-  | 'users:manage'
-  | 'users:manage_admins'
-  | 'companies:view'
-  | 'companies:certify'
-  | 'companies:commission'
-  | 'verifications:review'
-  | 'bookings:view'
-  | 'bookings:cancel'
-  | 'catalog:view'
-  | 'catalog:manage'
-  | 'tickets:manage'
-  | 'reviews:moderate'
-  | 'finances:manage'
-  | 'audit:view'
-  | 'reports:view'
-  | 'config:manage';
-
 export interface AdminUser {
   id: string;
   name: string;
   email: string;
   role: AdminRole;
   title: string;
+  /** Capacidades que devolvió `GET /yo` (DEC-09): la única fuente de permisos del portal. */
+  capacidades: string[];
+  nombres: string;
+  apellidos: string;
+  /** El backend no las manda a los administradores hoy; si llegan, se respeta la re-aceptación (TRANS-011). */
+  versionPoliticaVigente?: string;
+  versionPoliticaAceptada?: string;
 }
 
 /* ---------------------------------- Cuentas ---------------------------------- */
@@ -140,6 +127,9 @@ export interface AdminBookingRow {
   category: string;
   sector: string;
   totalRD: number;
+  /** DEC-06: el servidor la marcó por atraso; no cambia el estado. */
+  requiresReview: boolean;
+  reviewReason: string | null;
 }
 
 export interface AdminBookingDetail extends AdminBookingRow {
@@ -179,6 +169,12 @@ export interface AdminBookingDetail extends AdminBookingRow {
 export interface CatalogCategory {
   id: string;
   name: string;
+  /** Identificador estable; se fija al crear y no cambia. */
+  code: string | null;
+  /** `false` = retirada: no se puede ofrecer ni reservar, pero las reservas pasadas conservan su nombre. */
+  active: boolean;
+  /** Posición en el catálogo (menor primero). */
+  order: number | null;
   description: string | null;
   referencePriceRD: number | null;
   referenceMinutes: number | null;
@@ -235,6 +231,26 @@ export interface AdminReview {
   tags: string[];
   status: ReviewModerationStatus;
   createdAt: string;
+  /** BE-008: motivo que escribió la empresa al reportarla. */
+  reportReason: string | null;
+  reportedAt: string | null;
+}
+
+/* ---------------------------------- Incidencias ---------------------------------- */
+export type IncidentStatus = 'abierta' | 'en_revision' | 'resuelta';
+export type IncidentType = 'acceso_denegado' | 'cliente_ausente' | 'condiciones_inseguras' | 'dano_material' | 'otro';
+export interface AdminIncident {
+  id: string;
+  bookingId: string;
+  bookingCode: string;
+  type: IncidentType;
+  description: string | null;
+  status: IncidentStatus;
+  createdAt: string;
+  resolvedAt: string | null;
+  staffName: string;
+  companyId: string;
+  companyName: string;
 }
 
 /* ---------------------------------- Finanzas ---------------------------------- */

@@ -8,6 +8,11 @@ import { estadoEmpresa, useAuthStore } from '@/store/authStore';
 import { addDays, hoyEnSantoDomingo, parseLocalDate, toISODate } from '@/utils/dates';
 import { entorno } from '@/config/entorno';
 import { NotConfiguredScreen } from './NotConfiguredScreen';
+import { BotonMenu, FondoMenu } from './BotonMenu';
+import { useMenuMovil } from '@/hooks/useMenuMovil';
+import { Campana } from '@/features/cuenta-portal/Campana';
+import { AceptarPolitica } from '@/features/cuenta-portal/AceptarPolitica';
+import { debeAceptarPolitica } from '@/features/cuenta-portal/servicios';
 
 interface NavItem {
   id: string;
@@ -22,6 +27,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'agenda', label: 'Agenda', path: '/empresa/agenda', iconKey: 'cal' },
   { id: 'servicios', label: 'Servicios', path: '/empresa/servicios', iconKey: 'biz' },
   { id: 'personal', label: 'Personal', path: '/empresa/personal', iconKey: 'team' },
+  { id: 'usuarios', label: 'Usuarios del portal', path: '/empresa/usuarios', iconKey: 'users' },
   { id: 'ingresos', label: 'Pagos e ingresos', path: '/empresa/ingresos', iconKey: 'pay' },
   { id: 'metricas', label: 'Métricas', path: '/empresa/metricas', iconKey: 'chart' },
   { id: 'resenas', label: 'Reseñas', path: '/empresa/resenas', iconKey: 'star' },
@@ -54,6 +60,10 @@ const ROUTE_META: Record<string, { title: string; crumb: string }> = {
     title: 'Personal',
     crumb: 'Empresa · Equipo operativo y estado de verificación',
   },
+  '/empresa/usuarios': {
+    title: 'Usuarios del portal',
+    crumb: 'Empresa · Responsables con acceso al portal',
+  },
   '/empresa/ingresos': {
     title: 'Pagos e ingresos',
     crumb: 'Empresa · Facturación, ITBIS, comisiones y liquidación',
@@ -74,6 +84,14 @@ const ROUTE_META: Record<string, { title: string; crumb: string }> = {
     title: 'Bandeja de tickets',
     crumb: 'Empresa · Soporte e incidencias de tus reservas',
   },
+  '/empresa/avisos': {
+    title: 'Avisos',
+    crumb: 'Tu cuenta · Avisos de reservas, pagos y tickets',
+  },
+  '/empresa/cuenta': {
+    title: 'Mi cuenta',
+    crumb: 'Tu cuenta · Datos, acceso y sesiones',
+  },
   '/empresa/perfil': {
     title: 'Perfil de empresa',
     crumb: 'Empresa · Datos comerciales, RNC y cobertura autorizada',
@@ -83,7 +101,8 @@ const ROUTE_META: Record<string, { title: string; crumb: string }> = {
 export const PortalLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { initialized, isAuthenticated, user, hydrate, logout } = useAuthStore();
+  const menu = useMenuMovil();
+  const { initialized, isAuthenticated, user, hydrate, logout, aplicarYo } = useAuthStore();
 
   const currentPath = location.pathname;
   const [pendingCount, setPendingCount] = useState(0);
@@ -93,10 +112,12 @@ export const PortalLayout: React.FC = () => {
   }, [hydrate]);
 
   const companyEstado = estadoEmpresa(user);
+  // TRANS-011: con la política pendiente de aceptar no se monta el portal ni se pide nada más.
+  const politicaPendiente = debeAceptarPolitica(user);
 
   // Insignia: reservas sin asignar de los próximos 30 días (la lista "sinAsignar" la arma la API).
   useEffect(() => {
-    if (!isAuthenticated || companyEstado !== 'certificada') {
+    if (!isAuthenticated || companyEstado !== 'certificada' || politicaPendiente) {
       setPendingCount(0);
       return;
     }
@@ -105,7 +126,7 @@ export const PortalLayout: React.FC = () => {
       .getAgenda({ from: hoy, to: toISODate(addDays(parseLocalDate(hoy), 30)), view: 'mes' })
       .then((agenda) => setPendingCount(agenda.unassigned.length))
       .catch(() => setPendingCount(0));
-  }, [isAuthenticated, companyEstado, location.pathname]);
+  }, [isAuthenticated, companyEstado, politicaPendiente, location.pathname]);
 
   if (!entorno.portalConfigurado) {
     return (
@@ -136,8 +157,22 @@ export const PortalLayout: React.FC = () => {
         ? 'Pendiente de certificación'
         : 'Empresa suspendida';
 
-  // WEB-012 (D-8): con la empresa pendiente solo hay Perfil.
-  if (companyEstado === 'pendiente' && currentPath !== '/empresa/perfil') {
+  if (politicaPendiente) {
+    return (
+      <AceptarPolitica
+        vigente={user.versionPoliticaVigente ?? ''}
+        aceptada={user.versionPoliticaAceptada ?? ''}
+        alAceptar={aplicarYo}
+        alSalir={async () => {
+          await logout();
+          navigate('/empresa/login', { replace: true });
+        }}
+      />
+    );
+  }
+
+  // WEB-012 (D-8): con la empresa pendiente solo hay Perfil (y la cuenta propia: avisos y Mi cuenta, X3).
+  if (companyEstado === 'pendiente' && !['/empresa/perfil', '/empresa/avisos', '/empresa/cuenta'].includes(currentPath)) {
     return <Navigate to="/empresa/perfil" replace />;
   }
   const navItems =
@@ -158,7 +193,8 @@ export const PortalLayout: React.FC = () => {
 
   return (
     <div className="app-layout">
-      <aside className="app-sidebar" aria-label="Navegación principal">
+      <FondoMenu abierto={menu.abierto} onCerrar={menu.cerrar} />
+      <aside id="menu-portal" className={`app-sidebar${menu.abierto ? ' open' : ''}`} aria-label="Navegación principal">
         <div className="sb-brand">
           <BrandLogo variant="dark" size="md" />
         </div>
@@ -235,11 +271,17 @@ export const PortalLayout: React.FC = () => {
 
       <div className="app-main">
         <header className="appbar">
+          <BotonMenu abierto={menu.abierto} controla="menu-portal" onAlternar={menu.alternar} />
           <div>
             <h1 className="ttl">{activeMeta.title}</h1>
             <div className="crumb">{activeMeta.crumb}</div>
           </div>
 
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Campana bandeja="/empresa/avisos" />
+          <button type="button" className="tbtn" onClick={() => navigate('/empresa/cuenta')}>
+            Mi cuenta
+          </button>
           {companyEstado === 'certificada' && (
             <div
               className="iconbtn"
@@ -251,6 +293,7 @@ export const PortalLayout: React.FC = () => {
               📅{pendingCount > 0 && <span className="dot"></span>}
             </div>
           )}
+          </div>
         </header>
 
         <main className="content">

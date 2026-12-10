@@ -20,7 +20,7 @@ const SOON = {
   terms: 'Los términos de uso se publicarán pronto.',
   privacy: 'La política de privacidad se publicará pronto.',
   appStore: 'La app llegará pronto a la App Store.',
-  playStore: 'La app llegará pronto a Google Play.',
+  playStore: 'El APK de Android estará disponible pronto.',
 };
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));

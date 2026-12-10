@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminTicketRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
-import type { SupportTicketDetail, TicketPriority, TicketStatus } from '../types';
+import { usePuede } from '../capacidades';
+import type { SupportTicketDetail, TicketKind, TicketPriority, TicketStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
+import { CampoBusqueda, FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
+import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
+import { useAdminAuthStore } from '../store';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { IncidenciasSoporte } from './IncidenciasSoporte';
 import { useRefresco } from '@/hooks/useRefresco';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -28,17 +32,37 @@ const ESTADOS: { valor: '' | TicketStatus; etiqueta: string }[] = [
 
 const AUTOR: Record<string, string> = { hogar: 'Hogar', empresa: 'Empresa', soporte: 'Soporte Poppins' };
 
+const ORDEN = [
+  { valor: 'fechaCreacion', etiqueta: 'Fecha de creación' },
+  { valor: 'slaVencimiento', etiqueta: 'Vencimiento del SLA' },
+  { valor: 'prioridad', etiqueta: 'Prioridad' },
+];
+
+const TIPOS = (Object.keys(TICKET_TYPE_LABELS) as TicketKind[]).map((t) => ({ valor: t, etiqueta: TICKET_TYPE_LABELS[t] }));
+
 /**
- * A08 · Soporte e incidencias (/admin/soporte). Filtros del servidor (estado, prioridad y SLA),
- * paginación de 25 y actualización al volver a la pestaña y cada 60 s. La prioridad la fija el
- * servidor; los reembolsos se gestionan en Pagos.
+ * A08 · Soporte (/admin/soporte). Filtros del servidor en la URL (estado, prioridad, SLA, tipo,
+ * quién lo abrió, código, asignados a mí, empresa, fechas y orden), paginación de 25 y actualización
+ * al volver a la pestaña y cada 60 s. El detalle se abre en un panel lateral (`?id=`) con el
+ * historial de la bitácora. La prioridad la fija el servidor; los reembolsos se gestionan en Pagos.
  */
-export const AdminSupportPage: React.FC = () => {
-  const { user: actor } = useAdminAuthStore();
+const TicketsSoporte: React.FC = () => {
+  const puede = usePuede();
   const url = useParamsUrl();
   const estado = url.get('estado') as '' | TicketStatus;
   const prioridad = url.get('prioridad') as '' | TicketPriority;
   const sla = url.get('sla') as '' | 'vencido' | 'por_vencer';
+  const tipo = url.get('tipo') as '' | TicketKind;
+  const abiertoPor = url.get('abiertoPor') as '' | 'hogar' | 'empresa';
+  const codigo = url.get('codigo');
+  const idAdministrador = url.get('idAdministrador');
+  const idEmpresa = url.get('idEmpresa');
+  const desde = url.get('desde');
+  const hasta = url.get('hasta');
+  const orden = url.get('orden');
+  const direccion = url.get('direccion');
+  const yo = useAdminAuthStore((st) => st.user);
+  const navigate = useNavigate();
 
   const lista = useListaServidor(
     () =>
@@ -46,21 +70,30 @@ export const AdminSupportPage: React.FC = () => {
         estado: estado || undefined,
         prioridad: prioridad || undefined,
         sla: sla || undefined,
+        tipo: tipo || undefined,
+        abiertoPor: abiertoPor || undefined,
+        codigo,
+        idAdministrador,
+        idEmpresa,
+        desde,
+        hasta,
+        orden: (orden || undefined) as 'prioridad' | undefined,
+        direccion: (direccion || undefined) as 'asc' | undefined,
         pagina: url.pagina,
         limite: TAMANO_PAGINA_ADMIN,
       }),
-    `${estado}|${prioridad}|${sla}|${url.pagina}`,
+    [estado, prioridad, sla, tipo, abiertoPor, codigo, idAdministrador, idEmpresa, desde, hasta, orden, direccion, url.pagina].join('|'),
     true
   );
 
-  const [selectedId, setSelectedId] = useState('');
+  const selectedId = url.abierto;
   const [detail, setDetail] = useState<SupportTicketDetail | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
   const [replyText, setReplyText] = useState('');
   const [resolutionText, setResolutionText] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const canManage = actor ? hasPermission(actor.role, 'tickets:manage') : false;
+  const canManage = puede('support_operations');
 
   const loadDetail = useCallback(async (id: string) => {
     if (!id) {
@@ -74,10 +107,6 @@ export const AdminSupportPage: React.FC = () => {
       setDetailError(err);
     }
   }, []);
-
-  useEffect(() => {
-    if (!selectedId && lista.data?.items[0]) setSelectedId(lista.data.items[0].id);
-  }, [lista.data, selectedId]);
 
   useEffect(() => {
     void loadDetail(selectedId);
@@ -139,12 +168,11 @@ export const AdminSupportPage: React.FC = () => {
   };
 
   return (
-    <div className="proto-pane">
+    <>
       <div className="filterbar" style={{ alignItems: 'center' }}>
         <Chips opciones={ESTADOS} valor={estado} onCambiar={(v) => url.set({ estado: v || undefined })} />
         <select
           className="fselect"
-          style={{ marginLeft: 'auto' }}
           value={prioridad}
           onChange={(e) => url.set({ prioridad: e.target.value || undefined })}
           aria-label="Filtrar por prioridad"
@@ -164,9 +192,35 @@ export const AdminSupportPage: React.FC = () => {
           <option value="vencido">SLA vencido</option>
           <option value="por_vencer">SLA por vencer</option>
         </select>
+        {yo && (
+          <div
+            className={`fchip ${idAdministrador === yo.id ? 'on' : ''}`}
+            role="button"
+            tabIndex={0}
+            onClick={() => url.set({ idAdministrador: idAdministrador === yo.id ? undefined : yo.id })}
+          >
+            Asignados a mí
+          </div>
+        )}
+      </div>
+      <div className="filterbar" style={{ alignItems: 'center' }}>
+        <CampoBusqueda valor={codigo} onCambiar={(v) => url.set({ codigo: v })} placeholder="Código del ticket…" etiqueta="Buscar por código de ticket" ancho={200} />
+        <FiltroSelect etiqueta="Tipo" valor={tipo} opciones={TIPOS} onCambiar={(v) => url.set({ tipo: v })} />
+        <FiltroSelect
+          etiqueta="Abierto por"
+          valor={abiertoPor}
+          opciones={[
+            { valor: 'hogar', etiqueta: 'Hogar' },
+            { valor: 'empresa', etiqueta: 'Empresa' },
+          ]}
+          onCambiar={(v) => url.set({ abiertoPor: v })}
+        />
+        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
+        <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
+        {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
       </div>
 
-      <div className="proto-grid2">
+      <div>
         <div className="proto-card">
           <div className="cardhead">
             <div className="t">Tickets {lista.data ? `(${lista.data.total})` : ''}</div>
@@ -185,7 +239,7 @@ export const AdminSupportPage: React.FC = () => {
                 <div
                   key={t.id}
                   className="vitem"
-                  onClick={() => setSelectedId(t.id)}
+                  onClick={() => url.abrir(t.id)}
                   style={{
                     cursor: 'pointer',
                     borderColor: selectedId === t.id ? 'var(--wine)' : undefined,
@@ -209,12 +263,10 @@ export const AdminSupportPage: React.FC = () => {
           </EstadoLista>
         </div>
 
-        <div className="proto-card" style={{ alignSelf: 'start' }}>
+        <PanelDetalle abierto={Boolean(selectedId)} onCerrar={url.cerrar} titulo={detail ? `Ticket ${detail.code}` : 'Ticket'} descripcion="Detalle del ticket">
           {detailError ? (
             <ErrorState message={mensajeError(detailError, 'No se pudo cargar el ticket.')} onRetry={() => loadDetail(selectedId)} />
-          ) : !selectedId ? (
-            <p className="proto-muted">Selecciona un ticket.</p>
-          ) : !detail ? (
+          ) : !detail || detail.id !== selectedId ? (
             <LoadingSkeleton rows={4} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -231,12 +283,10 @@ export const AdminSupportPage: React.FC = () => {
                 <span className={`proto-badge ${TICKET_STATUS_BADGE[detail.status]}`}>{TICKET_STATUS_LABELS[detail.status]}</span>
               </div>
 
-              {canManage && detail.status !== 'resuelto' && (
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="tbtn" disabled={submitting} onClick={handleAssignMe}>
-                    Asignarme el ticket
-                  </button>
-                </div>
+              {detail.bookingId && puede('view_bookings') && (
+                <button className="tbtn" style={{ alignSelf: 'flex-start' }} onClick={() => navigate(`/admin/reservas?id=${detail.bookingId}`)}>
+                  Ver la reserva →
+                </button>
               )}
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -256,13 +306,18 @@ export const AdminSupportPage: React.FC = () => {
                 ))}
               </div>
 
-              {detail.status === 'resuelto' ? (
+              {detail.status === 'resuelto' && (
                 <div className="proto-muted" style={{ fontSize: 12 }}>
                   Resuelto: <b>{detail.resolution ?? 'Sin nota adicional.'}</b>
                 </div>
-              ) : (
-                canManage && (
+              )}
+
+              <EspacioAcciones>
+              {detail.status !== 'resuelto' && canManage && (
                   <>
+                    <button className="tbtn" style={{ alignSelf: 'flex-start' }} disabled={submitting} onClick={handleAssignMe}>
+                      Asignarme el ticket
+                    </button>
                     <form onSubmit={handleReply} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       <textarea
                         rows={2}
@@ -289,12 +344,40 @@ export const AdminSupportPage: React.FC = () => {
                       </button>
                     </div>
                   </>
-                )
               )}
+              </EspacioAcciones>
+
+              <HistorialBitacora entidad="ticket_soporte" idEntidad={detail.id} />
             </div>
           )}
-        </div>
+        </PanelDetalle>
       </div>
+    </>
+  );
+};
+
+type VistaSoporte = 'tickets' | 'incidencias';
+
+/**
+ * A08 · Soporte: pestañas "Tickets" e "Incidencias del personal" (X3, WEB-014). La pestaña vive en la
+ * URL (`vista`); cambiarla borra los filtros de la otra, que no aplican.
+ */
+export const AdminSupportPage: React.FC = () => {
+  const [params, setParams] = useSearchParams();
+  const vista: VistaSoporte = params.get('vista') === 'incidencias' ? 'incidencias' : 'tickets';
+  return (
+    <div className="proto-pane">
+      <div className="filterbar" style={{ alignItems: 'center' }} aria-label="Secciones de soporte">
+        <Chips<VistaSoporte>
+          opciones={[
+            { valor: 'tickets', etiqueta: 'Tickets' },
+            { valor: 'incidencias', etiqueta: 'Incidencias del personal' },
+          ]}
+          valor={vista}
+          onCambiar={(v) => setParams(v === 'incidencias' ? { vista: v } : {}, { replace: true })}
+        />
+      </div>
+      {vista === 'incidencias' ? <IncidenciasSoporte /> : <TicketsSoporte />}
     </div>
   );
 };

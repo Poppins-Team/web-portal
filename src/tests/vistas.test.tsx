@@ -18,10 +18,11 @@ import { ServicesCatalogView } from '@/features/services/ServicesCatalogView';
 import { PortalLayout } from '@/components/layout/PortalLayout';
 import { AdminCompaniesPage } from '@/features/admin/pages/AdminCompaniesPage';
 import { AdminDashboardPage } from '@/features/admin/pages/AdminDashboardPage';
-import { useAdminAuthStore } from '@/features/admin/store';
+import { enTandas, MAXIMO_EN_PARALELO } from '@/utils/enTandas';
 import { useAuthStore, estadoEmpresa } from '@/store/authStore';
 import { hoyEnSantoDomingo } from '@/utils/dates';
 import { useRefresco } from '@/hooks/useRefresco';
+import { sesionAdmin } from './sesiones';
 import { instalarApiFalsa, ErrorFalso, type PeticionRegistrada } from './apiFalsa';
 import { ejemplo, ejemploPagina, uuid } from './contrato';
 
@@ -58,14 +59,6 @@ function sesionEmpresa(estado: 'pendiente' | 'certificada' | 'suspendida') {
   });
 }
 
-function sesionAdmin(role: 'superadmin' | 'operaciones' | 'soporte' | 'finanzas') {
-  useAdminAuthStore.setState({
-    initialized: true,
-    isAuthenticated: true,
-    aal: 'aal2',
-    user: { id: ID, name: 'Admin', email: 'admin@poppins.do', role, title: role },
-  } as never);
-}
 
 afterEach(() => {
   cleanup();
@@ -348,13 +341,75 @@ describe('PW-34 · Errores visibles (nunca ceros ni listas vacías)', () => {
       'GET /admin/verificaciones': new ErrorFalso(500, 'error_interno', 'Falla temporal'),
       'GET /admin/tickets': ejemploPagina('GET', '/admin/tickets', {}, 4),
       'GET /admin/resenas': ejemploPagina('GET', '/admin/resenas', {}, 2),
+      'GET /admin/reportes/reservas': ejemplo('GET', '/admin/reportes/{tipo}', {
+        tipo: 'reservas',
+        filas: [
+          { clave: 'confirmada', cantidad: 5 },
+          { clave: 'completada', cantidad: 7 },
+        ],
+      }),
     });
     irA(<AdminDashboardPage />);
     expect(await screen.findByText('Verificaciones pendientes')).toBeInTheDocument();
     const tarjeta = screen.getByText('Verificaciones pendientes').closest('.kpi') as HTMLElement;
     expect(tarjeta).toHaveTextContent('—');
     expect(screen.getByText('Reservas totales').closest('.kpi')).toHaveTextContent('12');
+    expect(screen.getByText('Reservas totales').closest('.kpi')).toHaveTextContent('5 confirmadas');
+    expect(document.querySelector('.bars')).toHaveTextContent('Completada (7)');
     expect(screen.getByRole('alert')).toHaveTextContent(/no se pudieron cargar/i);
+  });
+
+  it('reducción de peticiones: superadmin hace 9 consultas (antes 13) y las reservas por estado salen de un solo reporte', async () => {
+    sesionAdmin('superadmin');
+    api = instalarApiFalsa({
+      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', {}, 12),
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 3),
+      'GET /admin/verificaciones': ejemploPagina('GET', '/admin/verificaciones', {}, 1),
+      'GET /admin/tickets': ejemploPagina('GET', '/admin/tickets', {}, 4),
+      'GET /admin/resenas': ejemploPagina('GET', '/admin/resenas', {}, 2),
+      'GET /admin/reportes/reservas': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'reservas', filas: [] }),
+    });
+    irA(<AdminDashboardPage />);
+    expect(await screen.findByText('Reservas totales')).toBeInTheDocument();
+    expect(api.peticiones).toHaveLength(9);
+    // Una para el total y otra para "Requieren revisión" (X7); ninguna por estado.
+    const reservas = api.peticiones.filter((p) => p.ruta === '/admin/reservas');
+    expect(reservas.map((p) => p.consulta.requiereRevision)).toEqual([undefined, 'true']);
+  });
+
+  it('finanzas solo pide lo que sus capacidades permiten (reservas, empresas y el reporte)', async () => {
+    sesionAdmin('finanzas');
+    api = instalarApiFalsa({
+      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', {}, 12),
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 3),
+      'GET /admin/reportes/reservas': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'reservas', filas: [] }),
+    });
+    irA(<AdminDashboardPage />);
+    expect(await screen.findByText('Reservas totales')).toBeInTheDocument();
+    expect(api.peticiones.map((p) => p.ruta).sort()).toEqual([
+      '/admin/empresas',
+      '/admin/empresas',
+      '/admin/reportes/reservas',
+      '/admin/reservas',
+      '/admin/reservas',
+    ]);
+    expect(screen.queryByText('Tickets abiertos')).not.toBeInTheDocument();
+  });
+
+  it('como mucho tres consultas del panel en vuelo a la vez', async () => {
+    let enVuelo = 0;
+    let maximo = 0;
+    const tareas = Array.from({ length: 8 }, () => async () => {
+      enVuelo += 1;
+      maximo = Math.max(maximo, enVuelo);
+      await new Promise((r) => setTimeout(r, 5));
+      enVuelo -= 1;
+      return 1;
+    });
+    const resultados = await enTandas(tareas);
+    expect(resultados).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(maximo).toBe(MAXIMO_EN_PARALELO);
+    expect(MAXIMO_EN_PARALELO).toBe(3);
   });
 });
 

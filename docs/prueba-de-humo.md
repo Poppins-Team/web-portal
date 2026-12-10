@@ -1,6 +1,6 @@
 # Prueba de humo contra el backend publicado (`§7`)
 
-Lista de verificación manual una vez que el backend esté publicado en Vercel y configuradas las variables (`VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) más `CORS_ORIGINS` y `Site URL` de Supabase.
+Lista de verificación manual una vez que el backend esté publicado en Vercel y configuradas las variables (`VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) más `CORS_ORIGINS` y `Site URL` de Supabase. Para la landing, `VITE_APK_ANDROID_URL` con el enlace https del APK piloto.
 
 ## 0. Comprobación automática del backend
 ```bash
@@ -13,19 +13,110 @@ npm run probar-api -- https://<direccion-del-backend> --origen https://<direccio
 **Criterio común en todas las pantallas:** sin filas vacías, sin `undefined`/`NaN`/`null` en pantalla, sin errores 400 en la consola de red, montos con formato RD$ (la API manda centavos) y, si una consulta falla, un mensaje de error con **Reintentar** (nunca ceros ni listas vacías).
 
 ## 1. Portal de empresa (`rol: responsable`)
-1. **Empresa certificada:** iniciar sesión en `/empresa/login` → debe cargar `/empresa/dashboard`, `/empresa/reservas`, `/empresa/reservas/:id` (sin botones de avance móvil, con desglose de subtotal/ITBIS/comisión/neto; en una reserva confirmada, asignar solo desde «Personal sugerido»), `/empresa/servicios` (lista todo el catálogo de categorías con las acciones Ofrecer, Editar y Dejar de ofrecer; precio y duración «—» mientras no se ofrezca), `/empresa/personal` (estados `pendiente/aprobada/rechazada`), `/empresa/agenda` (cupos con `ocupados/capacidad`; crear, editar y borrar cupo y el mensaje del 409), `/empresa/metricas` (cambiar de periodo y exportar CSV), `/empresa/resenas`, `/empresa/perfil` (campos legales de solo lectura), `/empresa/ingresos` y `/empresa/tickets`.
-2. **Empresa pendiente:** iniciar sesión → aviso de empresa en revisión; solo consulta de perfil y documentos.
-3. **Empresa suspendida:** iniciar sesión → aviso de empresa suspendida en modo solo lectura.
-4. **Cuenta hogar/personal:** intentar entrar en `/empresa/login` → mensaje `"Esta cuenta es de la app Poppins. Inicia sesión desde tu teléfono."` y cierre de sesión.
+
+Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo que falló, con la hora, para buscarlo en los registros.
+
+### 1.1 Empresa certificada
+1. **Entrada.** `/empresa/login` → carga `/empresa/dashboard` con la campana de avisos y "Mi cuenta" en el encabezado.
+2. **Panel.**
+   - Si falta configurar algo, aparece "Primeros pasos para recibir reservas" con zonas, servicios con precio, personal aprobado y cupos de los próximos 30 días. Cada botón lleva a su sección. Cuando todo está listo, la tarjeta desaparece.
+   - La tarjeta "Requieren revisión" muestra un número y lleva a Reservas con ese filtro.
+3. **Reservas** (`/empresa/reservas`):
+   - estado, "Requieren revisión", búsqueda por código o nombre del cliente (espera a que se deje de escribir y pide 2 caracteres), servicio y personal;
+   - recargar la página conserva los filtros; "Quitar filtros" los limpia;
+   - el nombre del servicio es el que tenía la reserva, aunque la categoría se haya renombrado o retirado.
+4. **Detalle de reserva.**
+   - Sin botones de avance móvil; desglose de subtotal, ITBIS, comisión y neto.
+   - En una reserva confirmada se asigna desde "Personal sugerido" y se puede **reasignar con motivo aunque el personal no haya confirmado la recepción**. En camino o después, ya no.
+   - Si la API rechaza la reasignación, se ve "No se pudo reasignar:" con el motivo.
+   - Una reserva marcada muestra "Requiere revisión" con su motivo.
+5. **Servicios** (`/empresa/servicios`):
+   - ofrecer, editar (precio, duración y descripción propia) y dejar de ofrecer;
+   - interruptor "Pausado";
+   - una categoría retirada aparece como "Retirada del catálogo" y solo permite dejar de ofrecerla;
+   - adicionales: ofrecer con precio, pausar y quitar;
+   - "Solicitar una categoría" abre un ticket que luego aparece en Soporte.
+6. **Personal** (`/empresa/personal`):
+   - alta con documentos; ficha con foto, datos de trabajo, acceso a la app y reenvío de documentos rechazados;
+   - suspender, reactivar y eliminar con confirmación. Con reservas asignadas, el diálogo muestra la lista y no permite forzar.
+7. **Usuarios del portal** (`/empresa/usuarios`): lista de responsables e invitación de uno nuevo.
+8. **Perfil** (`/empresa/perfil`): campos legales de solo lectura, logo JPG o PNG, cuenta bancaria enmascarada, y zonas (alta, edición y borrado; el 409 de una zona con personal se ve dentro del diálogo).
+9. **Resto:**
+   - agenda (cupos con ocupados/capacidad; el 409 al borrar);
+   - métricas (cambio de periodo y CSV);
+   - reseñas, ingresos y tickets;
+   - avisos (marcar uno y todos como leídos; "Abrir" lleva a su sección);
+   - Mi cuenta (datos, correo, contraseña con cierre de sesión, cerrar otras sesiones).
+
+### 1.2 Empresa pendiente
+1. Al entrar, cualquier ruta lleva a Perfil, en solo lectura y con el aviso de revisión. No se piden las zonas.
+2. Se ve el historial de verificación. Si el último envío fue rechazado, aparecen las observaciones y el formulario para reenviar los tres documentos.
+3. Avisos y Mi cuenta siguen disponibles.
+
+### 1.3 Empresa suspendida
+Todo se puede consultar, pero no hay botones de edición: servicios sin interruptores activos y sin "Solicitar una categoría", y en el panel no aparece "Primeros pasos".
+
+### 1.4 Política nueva
+Con una cuenta cuya versión aceptada sea anterior a la vigente, solo se ve la pantalla de aceptación y no se carga nada más. Al aceptar, entra normal.
+
+### 1.5 Cuenta que no es de empresa
+Una cuenta de hogar o de personal en `/empresa/login` recibe "Esta cuenta es de la app Poppins. Inicia sesión desde tu teléfono." y se cierra la sesión.
 
 ## 2. Backoffice administrativo (`rol: administrador`, `aal2`)
 
-En cada lista: pasar a la página 2 (25 por página), aplicar un filtro y recargar la página (filtros y página viven en la URL). En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano, volver a ella y comprobar que se actualiza (también cada 60 s). En el detalle de reserva, de ticket y en la agenda, ídem.
-1. **Enrolamiento y verificación TOTP:** iniciar sesión en `/admin/login` → enrolar QR (o ingresar código de 6 dígitos si ya tiene factor) → elevar a `aal2` y entrar a `/admin/dashboard`.
-2. **Operaciones:** certificar/rechazar empresas en `/admin/empresas`, aprobar/rechazar personal en `/admin/verificaciones`, cancelar reserva por intervención (reembolso 100%) en `/admin/reservas`, gestionar catálogo en `/admin/servicios`. No ve `/admin/pagos`, `/admin/auditoria` ni `/admin/configuracion`.
-3. **Soporte:** atender y resolver tickets en `/admin/soporte` (prioridad solo lectura), moderar reseñas en `/admin/resenas`.
-4. **Finanzas:** ver pagos, emitir reembolsos, registrar liquidaciones, consultar conciliación diaria y ajustar comisión por empresa en `/admin/pagos` y `/admin/empresas`.
-5. **Superadmin (Randy):** consultar `/admin/auditoria`, editar `/admin/configuracion`, y crear/gestionar administradores en `/admin/usuarios`.
+**En cada lista:**
+- pasar a la página 2 (25 por página), aplicar un filtro y recargar (filtros, orden y página viven en la URL);
+- abrir un detalle: el panel lateral usa `?id=` y el enlace se puede compartir.
+
+En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volver: la lista se actualiza (también cada 60 s).
+
+**Con cada nivel:**
+- el menú solo muestra lo que su nivel puede ver;
+- entrar por URL a una sección ajena muestra "Acceso restringido" y no hace peticiones;
+- "Configuración → Lo que puede hacer tu nivel" coincide con la tabla de abajo.
+
+### 2.1 Entrada (todos los niveles)
+`/admin/login` → enrolar el QR, o escribir el código de 6 dígitos si ya tiene factor → `aal2` → `/admin/dashboard`. Probar también la campana de avisos y Mi cuenta.
+
+### 2.2 Qué ve y hace cada nivel
+
+| Sección | Superadmin | Operaciones | Soporte | Finanzas |
+|---|---|---|---|---|
+| Dashboard | Todas las tarjetas, incluida "Requieren revisión" | Todas las tarjetas | Reservas, revisión, empresas, tickets y reseñas (sin verificaciones) | Reservas, revisión y empresas |
+| Usuarios | Gestiona y crea administradores; elimina cuentas | Suspende, reactiva y edita credenciales | Solo consulta | No ve |
+| Empresas | Certifica, suspende, reactiva | Certifica, suspende, reactiva | Solo consulta | Consulta y ajusta la comisión |
+| Verificaciones | Aprueba y rechaza, ve documentos | Aprueba y rechaza, ve documentos | No ve | No ve |
+| Reservas | Cancela por intervención | Cancela por intervención | Solo consulta | Solo consulta |
+| Pagos | Reembolsos, liquidaciones, conciliación | Solo la lista | Solo la lista | Reembolsos, liquidaciones, conciliación |
+| Catálogo | Gestiona | Gestiona | No ve | No ve |
+| Soporte e incidencias | Atiende | Atiende | Atiende | No ve |
+| Reseñas | Modera | Modera | Modera | No ve |
+| Reportes | Sí | Sí | Sí | Sí |
+| Bitácora e historial en detalles | Sí | No (aviso) | No (aviso) | No (aviso) |
+| Configuración | Edita | Solo lectura | Solo lectura | Solo lectura |
+
+### 2.3 Recorridos de esta entrega
+1. **Catálogo** (superadmin u operaciones, `/admin/servicios`):
+   - crear una categoría sin código → no deja; con código, estado y orden → se crea;
+   - repetir un nombre o un código → el error aparece en el formulario;
+   - al editar, el código no se puede cambiar;
+   - "Retirar" pide confirmación; el filtro "Retiradas" la muestra;
+   - en el portal de la empresa que la ofrecía, aparece "Retirada del catálogo".
+2. **Suspender una empresa con reservas activas** (superadmin u operaciones):
+   - escribir el motivo y "Suspender empresa" → se abre el diálogo con la lista de reservas y la empresa sigue certificada;
+   - sin elegir, no avanza; con "Mantener" o "Cancelarlas y reembolsar" → la empresa queda suspendida;
+   - con "Cancelarlas", sus reservas confirmadas aparecen canceladas y reembolsadas en Pagos.
+3. **Personal con reservas asignadas** (Usuarios):
+   - "Suspender" → diálogo con la lista y "Forzar y suspender";
+   - "Eliminar" (solo superadmin) → "Forzar y eliminar";
+   - después, esas reservas confirmadas aparecen con "Revisar" en Reservas y en el portal de la empresa.
+4. **Requieren revisión:** la tarjeta del dashboard lleva a Reservas filtradas; la fila muestra "Revisar" y el detalle muestra el motivo.
+5. **Solicitud de categoría:** el ticket que abrió la empresa aparece en Soporte con el tipo "Solicitud de categoría".
+
+### 2.4 Landing (`/`, sin sesión)
+- "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".
+- iOS dice "Próximamente" y no es un enlace.
+- Las tarifas de muestra dicen "Precios de ejemplo".
 
 ## 3. Restablecimiento de contraseña (`/cuenta/recuperar` y `/cuenta/restablecer`)
 1. Pedir enlace desde `/cuenta/recuperar` con un correo registrado (idealmente correo INTEC para verificar que Microsoft SafeLinks no consuma el token).

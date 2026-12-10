@@ -21,6 +21,7 @@ import {
   adminCompanyRepo,
   adminConfigRepo,
   adminFinanceRepo,
+  adminIncidentRepo,
   adminReportRepo,
   adminReviewRepo,
   adminTicketRepo,
@@ -28,6 +29,7 @@ import {
   adminVerificationRepo,
 } from '@/features/admin/services';
 import { apiClient, construirRuta, RUTAS } from '@/lib/api';
+import { avisosRepo, cuentaRepo } from '@/features/cuenta-portal/servicios';
 import { instalarApiFalsa, operacionesProbadas, TextoFalso, type PeticionRegistrada } from './apiFalsa';
 import { ejemplo, ejemploPagina, uuid } from './contrato';
 
@@ -62,6 +64,35 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
       numeroCuenta: '123456',
     });
     expect((await companyRepository.listZones()).length).toBeGreaterThan(0);
+  });
+
+  it('X4 · logo, zonas (alta, edición y borrado) y verificación de la empresa', async () => {
+    api = instalarApiFalsa({
+      'PUT /empresa/perfil/logo': ejemplo('PUT', '/empresa/perfil/logo', { logoUrl: 'https://cdn.poppins.do/logo.png' }),
+      'POST /empresa/zonas': ejemplo('POST', '/empresa/zonas', { idZona: ID, zona: 'Naco', provincia: 'Distrito Nacional', personal: 0 }),
+      [`PATCH /empresa/zonas/${ID}`]: ejemplo('PATCH', '/empresa/zonas/{id}', { idZona: ID, zona: 'Naco Norte' }),
+      [`DELETE /empresa/zonas/${ID}`]: undefined,
+      'GET /empresa/verificacion': ejemplo('GET', '/empresa/verificacion'),
+      'POST /empresa/verificacion/documentos': ejemplo('POST', '/empresa/verificacion/documentos'),
+    });
+    const logo = new File(['png'], 'logo.png', { type: 'image/png' });
+    expect((await companyRepository.uploadLogo(logo)).logoUrl).toBe('https://cdn.poppins.do/logo.png');
+    expect(api.ultima().formData?.get('logo')).toBeInstanceOf(File);
+    await expect(companyRepository.uploadLogo(new File(['gif'], 'logo.gif', { type: 'image/gif' }))).rejects.toThrow('JPG o PNG');
+
+    expect((await companyRepository.createZone({ zone: ' Naco ', province: 'Distrito Nacional' })).zone).toBe('Naco');
+    expect(api.ultima().cuerpo).toEqual({ zona: 'Naco', provincia: 'Distrito Nacional' });
+    await companyRepository.updateZone(ID, { zone: 'Naco Norte' });
+    expect(api.ultima().cuerpo).toEqual({ zona: 'Naco Norte' });
+    await companyRepository.deleteZone(ID);
+    expect(api.ultima().metodo).toBe('DELETE');
+
+    expect((await companyRepository.getVerification()).history.length).toBeGreaterThan(0);
+    const pdf = (n: string) => new File(['%PDF'], n, { type: 'application/pdf' });
+    await companyRepository.resubmitDocuments({ rnc: pdf('rnc.pdf'), poliza: pdf('poliza.pdf'), representanteLegal: pdf('rep.pdf') });
+    const envio = api.ultima();
+    expect(['rnc', 'poliza', 'representante_legal'].every((c) => envio.formData?.get(c) instanceof File)).toBe(true);
+    expect(envio.cabeceras['Idempotency-Key']).toBeTruthy();
   });
 
   it('reservas: lista con filtro de estado, detalle, asignar, reasignar y cancelar sin personal', async () => {
@@ -117,13 +148,29 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
       'GET /empresa/servicios': ejemplo('GET', '/empresa/servicios'),
       [`PUT /empresa/servicios/${ID}`]: ejemplo('PUT', '/empresa/servicios/{id}'),
       [`DELETE /empresa/servicios/${ID}`]: undefined,
+      'GET /empresa/servicios-adicionales': ejemplo('GET', '/empresa/servicios-adicionales'),
+      [`PUT /empresa/servicios-adicionales/${ID2}`]: ejemplo('PUT', '/empresa/servicios-adicionales/{id}'),
+      [`DELETE /empresa/servicios-adicionales/${ID2}`]: undefined,
     });
     const servicios = await catalogRepository.list();
     expect(servicios.length).toBeGreaterThan(0);
     await catalogRepository.save(ID, { price: 1850, durationMinutes: 180 });
     expect(api.peticiones.find((p) => p.metodo === 'PUT')?.cuerpo).toEqual({ precioCentavos: 185000, duracionMinutos: 180 });
+    // Descripción propia y pausa: solo viaja lo que cambia.
+    await catalogRepository.save(ID, { ownDescription: '  Incluye nevera y horno  ' });
+    expect(api.ultima().cuerpo).toEqual({ descripcion: 'Incluye nevera y horno' });
+    await catalogRepository.save(ID, { paused: true });
+    expect(api.ultima().cuerpo).toEqual({ activo: false });
     await catalogRepository.stopOffering(ID);
-    await apiClient.get(construirRuta(RUTAS.catalogoAdicionales));
+
+    // Adicionales: catálogo + oferta de la empresa, ofrecer con precio, pausar y quitar.
+    expect((await catalogRepository.listAddons()).length).toBeGreaterThan(0);
+    await catalogRepository.saveAddon(ID2, { price: 350 });
+    expect(api.ultima().cuerpo).toEqual({ precioCentavos: 35000 });
+    await catalogRepository.saveAddon(ID2, { paused: false });
+    expect(api.ultima().cuerpo).toEqual({ activo: true });
+    await catalogRepository.removeAddon(ID2);
+    expect(api.ultima().metodo).toBe('DELETE');
   });
 
   it('personal: lista, detalle, alta multipart, suspender y reactivar', async () => {
@@ -154,6 +201,46 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
     });
     await staffRepository.suspend(ID);
     await staffRepository.reactivate(ID);
+  });
+
+  it('X5 · ficha del personal (edición, acceso, foto, documentos, eliminar) y responsables', async () => {
+    const detalle = ejemplo('GET', '/empresa/personal/{id}', { idPersonal: ID });
+    api = instalarApiFalsa({
+      [`PATCH /empresa/personal/${ID}`]: detalle,
+      [`PATCH /empresa/personal/${ID}/credenciales`]: undefined,
+      [`PUT /empresa/personal/${ID}/foto`]: { ...detalle, fotoUrl: 'https://cdn.poppins.do/ana.jpg' },
+      [`POST /empresa/personal/${ID}/documentos`]: detalle,
+      [`DELETE /empresa/personal/${ID}`]: { resultado: 'anonimizado' },
+      'GET /empresa/responsables': ejemplo('GET', '/empresa/responsables'),
+      'POST /empresa/responsables': ejemplo('POST', '/empresa/responsables', { estado: 'invitado' }),
+    });
+    await staffRepository.update(ID, { firstName: ' Ana ', availability: 'vacaciones', schedule: [{ day: 6, start: '08:00', end: '12:00' }] });
+    expect(api.ultima().cuerpo).toEqual({
+      nombres: 'Ana',
+      estadoDisponibilidad: 'vacaciones',
+      horarios: [{ dia: 6, horaInicio: '08:00', horaFin: '12:00' }],
+    });
+    await staffRepository.updateCredentials(ID, { password: 'Limpieza2026' });
+    expect(api.ultima().cuerpo).toEqual({ contrasena: 'Limpieza2026' });
+    const foto = await staffRepository.uploadPhoto(ID, new File(['jpg'], 'ana.jpg', { type: 'image/jpeg' }));
+    expect(foto.photoUrl).toBe('https://cdn.poppins.do/ana.jpg');
+    expect(api.ultima().formData?.get('foto')).toBeInstanceOf(File);
+    await staffRepository.resubmitDocuments(ID, {
+      idCard: new File(['x'], 'cedula.pdf', { type: 'application/pdf' }),
+      criminalRecord: new File(['x'], 'antecedentes.pdf', { type: 'application/pdf' }),
+    });
+    expect(['cedula', 'antecedentes_penales'].every((c) => api!.ultima().formData?.get(c) instanceof File)).toBe(true);
+    expect(await staffRepository.remove(ID)).toBe('anonimizado');
+
+    expect((await staffRepository.listManagers()).length).toBeGreaterThan(0);
+    await staffRepository.inviteManager({ firstName: 'Pedro', lastName: 'Gómez', email: 'pedro@brillante.do', password: 'Brillante2026', policyVersion: '1.0' });
+    expect(api.ultima().cuerpo).toEqual({
+      nombres: 'Pedro',
+      apellidos: 'Gómez',
+      correo: 'pedro@brillante.do',
+      contrasena: 'Brillante2026',
+      versionPolitica: '1.0',
+    });
   });
 
   it('finanzas, métricas, reseñas y tickets', async () => {
@@ -217,6 +304,33 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
     });
     expect(registro.id).toBeTruthy();
     await apiClient.get(construirRuta(RUTAS.yo));
+  });
+
+  it('X3 · avisos y cuenta propia (comunes a los dos portales)', async () => {
+    api = instalarApiFalsa({
+      'GET /notificaciones': ejemplo('GET', '/notificaciones', { sinLeer: 4 }),
+      [`PATCH /notificaciones/${ID}/leida`]: undefined,
+      'POST /notificaciones/leer-todas': { actualizadas: 4 },
+      'PATCH /yo': ejemplo('PATCH', '/yo', { nombres: 'Laura María' }),
+      'GET /yo': ejemplo('GET', '/yo'),
+      'PATCH /yo/credenciales': undefined,
+      'POST /yo/cerrar-sesiones': undefined,
+      'POST /yo/consentimiento': undefined,
+    });
+    const avisos = await avisosRepo.listar(2, 20);
+    expect(api.ultima().consulta).toEqual({ pagina: '2', limite: '20' });
+    expect(avisos.sinLeer).toBe(4);
+    await avisosRepo.marcarLeido(ID);
+    expect(await avisosRepo.marcarTodos()).toBe(4);
+
+    expect((await cuentaRepo.actualizarPerfil({ nombres: 'Laura María', apellidos: 'Martínez', telefono: null })).nombres).toBe('Laura María');
+    expect(api.ultima().cuerpo).toEqual({ nombres: 'Laura María', apellidos: 'Martínez', telefono: null });
+    await cuentaRepo.cambiarCredenciales({ contrasena: 'NuevaClave2026' });
+    expect(api.ultima().cuerpo).toEqual({ contrasena: 'NuevaClave2026' });
+    await cuentaRepo.cerrarOtrasSesiones();
+    expect(api.ultima().cuerpo).toEqual({ alcance: 'otras' });
+    await cuentaRepo.aceptarPolitica('1.2');
+    expect(api.ultima().cuerpo).toEqual({ versionPolitica: '1.2' });
   });
 });
 
@@ -310,6 +424,8 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
       [`POST /admin/tickets/${ID}/resolver`]: ticket,
       'GET /admin/resenas': ejemploPagina('GET', '/admin/resenas'),
       [`POST /admin/resenas/${ID}/moderar`]: ejemplo('POST', '/admin/resenas/{id}/moderar'),
+      'GET /admin/incidencias': ejemploPagina('GET', '/admin/incidencias'),
+      [`PATCH /admin/incidencias/${ID}`]: ejemplo('PATCH', '/admin/incidencias/{id}', { estado: 'en_revision' }),
     });
     await adminBookingRepo.list({ estado: 'confirmada', codigo: 'POP-1', desde: '2026-03-01', hasta: '2026-03-31' });
     await adminBookingRepo.getById(ID);
@@ -317,8 +433,11 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect(cancelada.refundRD).toBe(2183);
 
     await adminCatalogRepo.listCategories();
-    await adminCatalogRepo.createCategory({ name: 'Limpieza express', code: 'limpieza_express', description: null, referencePriceRD: 1500, referenceMinutes: 120 });
+    await adminCatalogRepo.createCategory({ name: 'Limpieza express', code: 'limpieza_express', active: false, order: 30, description: null, referencePriceRD: 1500, referenceMinutes: 120 });
+    expect(api.ultima().cuerpo).toMatchObject({ codigo: 'limpieza_express', activa: false, orden: 30 });
     await adminCatalogRepo.updateCategory(ID, { referencePriceRD: null });
+    await adminCatalogRepo.updateCategory(ID, { active: false });
+    expect(api.ultima().cuerpo).toEqual({ activa: false });
     await adminCatalogRepo.deleteCategory(ID);
     await adminCatalogRepo.listAddons();
     await adminCatalogRepo.createAddon('Limpieza de horno');
@@ -334,6 +453,24 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
 
     await adminReviewRepo.list({ estadoModeracion: 'reportada' });
     await adminReviewRepo.moderate(ID, 'oculta');
+
+    await adminIncidentRepo.list({ estado: 'abierta', tipo: 'dano_material' });
+    expect(api.ultima().consulta).toMatchObject({ estado: 'abierta', tipo: 'dano_material' });
+    expect((await adminIncidentRepo.setStatus(ID, 'en_revision')).status).toBe('en_revision');
+    expect(api.ultima().cuerpo).toEqual({ estado: 'en_revision' });
+  });
+
+  it('las fechas de los filtros viajan como día de Santo Domingo, con "hasta" incluido (el servidor la excluye)', async () => {
+    api = instalarApiFalsa({ 'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas') });
+    await adminBookingRepo.list({ desde: '2026-03-01', hasta: '2026-03-31', orden: 'total', direccion: 'asc', codigo: '  ' });
+    expect(api.ultima().consulta).toEqual({
+      desde: '2026-03-01T00:00:00-04:00',
+      hasta: '2026-04-01T00:00:00-04:00',
+      orden: 'total',
+      direccion: 'asc',
+      pagina: '1',
+      limite: '25',
+    });
   });
 
   it('pagos, liquidaciones, conciliación, bitácora, reportes y configuración', async () => {

@@ -14,6 +14,7 @@ import { BookingDetailView } from '@/features/bookings/BookingDetailView';
 import { CalendarPageView } from '@/features/calendar/CalendarPageView';
 import { ServicesCatalogView } from '@/features/services/ServicesCatalogView';
 import { StaffListView } from '@/features/staff/StaffListView';
+import { UsuariosPortalView } from '@/features/staff/UsuariosPortalView';
 import { FinancesView } from '@/features/finances/FinancesView';
 import { ReviewsView } from '@/features/reviews/ReviewsView';
 import { CompanyProfileView } from '@/features/company-profile/CompanyProfileView';
@@ -35,6 +36,9 @@ import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
 import { AdminReportsPage } from '@/features/admin/pages/AdminReportsPage';
 import { AdminConfigPage } from '@/features/admin/pages/AdminConfigPage';
 import { AdminFinancesPage } from '@/features/admin/pages/AdminFinancesPage';
+
+// Avisos y Mi cuenta, comunes a los dos portales (X3)
+import { AvisosAdminPage, AvisosEmpresaPage, CuentaAdminPage, CuentaEmpresaPage } from '@/features/cuenta-portal/paginas';
 
 // Landing comercial pública ("/")
 import { LandingPage } from '@/features/landing';
@@ -100,6 +104,8 @@ export const router = createBrowserRouter([
       { path: 'auditoria', element: <AdminAuditPage /> }, // A10
       { path: 'reportes', element: <AdminReportsPage /> }, // A11
       { path: 'configuracion', element: <AdminConfigPage /> }, // A12
+      { path: 'avisos', element: <AvisosAdminPage /> },
+      { path: 'cuenta', element: <CuentaAdminPage /> },
       { path: '*', element: <NotFound /> },
     ],
   },
@@ -149,6 +155,7 @@ export const router = createBrowserRouter([
       { path: 'agenda', element: <CalendarPageView /> }, // W05
       { path: 'servicios', element: <ServicesCatalogView /> }, // W06
       { path: 'personal', element: <StaffListView /> }, // W07
+      { path: 'usuarios', element: <UsuariosPortalView /> }, // Usuarios del portal (X5, DEC-10)
       { path: 'ingresos', element: <FinancesView /> }, // W08
       { path: 'finanzas', element: <FinancesView /> }, // W08 alias
       { path: 'metricas', element: <MetricsView /> }, // Métricas complementarias
@@ -156,6 +163,8 @@ export const router = createBrowserRouter([
       { path: 'tickets', element: <CompanyTicketsView /> }, // Bandeja de tickets empresa
       { path: 'soporte', element: <CompanyTicketsView /> }, // Alias tickets empresa
       { path: 'perfil', element: <CompanyProfileView /> }, // W10
+      { path: 'avisos', element: <AvisosEmpresaPage /> },
+      { path: 'cuenta', element: <CuentaEmpresaPage /> },
       { path: '*', element: <NotFound /> },
     ],
   },

@@ -1,10 +1,34 @@
-import type { CompanyProfile, CompanyZone } from '@/types';
+import type { CompanyDocuments, CompanyProfile, CompanySetupStatus, CompanyVerification, CompanyZone } from '@/types';
 import { CompanyRegistrationInput, ICompanyRepository } from './contracts';
 import { apiClient, construirRuta, RUTAS } from '@/lib/api';
 import type { Peticion, Respuesta } from '@/lib/api/tipos';
 import { validarArchivosPeticion } from '@/config/limites';
+import { addDays, hoyEnSantoDomingo, isoSD, parseLocalDate, toISODate } from '@/utils/dates';
 
 type ApiPerfil = Respuesta<'/empresa/perfil', 'get'>;
+type ApiZona = Respuesta<'/empresa/zonas', 'get'>[number];
+type ApiVerificacion = Respuesta<'/empresa/verificacion', 'get'>;
+
+/** Logo: JPG o PNG (la API quita los metadatos). */
+export const TIPOS_LOGO = ['image/jpeg', 'image/png'];
+
+function mapZona(z: ApiZona): CompanyZone {
+  return { id: z.idZona, zone: z.zona, province: z.provincia, staffCount: z.personal };
+}
+
+function mapVerificacion(v: ApiVerificacion): CompanyVerification {
+  return {
+    companyStatus: v.estado,
+    history: v.historial.map((h) => ({
+      id: h.idVerificacion,
+      status: h.estado,
+      observations: h.observaciones,
+      sentAt: h.fechaEnvio,
+      decidedAt: h.fechaDecision ?? null,
+      documents: h.documentos ?? [],
+    })),
+  };
+}
 
 export function mapPerfil(p: ApiPerfil): CompanyProfile {
   return {
@@ -51,14 +75,90 @@ export class CompanyRepository implements ICompanyRepository {
     return mapPerfil(res);
   }
 
+  /**
+   * Lo que le falta a la empresa para recibir reservas: zonas, servicios activos, personal y cupos de
+   * los próximos 30 días. Cuatro consultas en paralelo; de los cupos solo se pide el `total`.
+   */
+  async getSetupStatus(): Promise<CompanySetupStatus> {
+    const hoy = hoyEnSantoDomingo();
+    const [zonas, servicios, personal, cupos] = await Promise.all([
+      apiClient.get<Respuesta<'/empresa/zonas', 'get'>>(construirRuta(RUTAS.empresaZonas)),
+      apiClient.get<Respuesta<'/empresa/servicios', 'get'>>(construirRuta(RUTAS.empresaServicios)),
+      apiClient.get<Respuesta<'/empresa/personal', 'get'>>(construirRuta(RUTAS.empresaPersonal)),
+      apiClient.get<Respuesta<'/empresa/cupos', 'get'>>(construirRuta(RUTAS.empresaCupos), {
+        query: {
+          desde: isoSD(hoy, '00:00'),
+          hasta: isoSD(toISODate(addDays(parseLocalDate(hoy), 30)), '00:00'),
+          pagina: 1,
+          limite: 1,
+        },
+      }),
+    ]);
+    return {
+      zones: zonas.length,
+      activeServices: servicios.filter((s) => s.activo !== false).length,
+      staff: personal.length,
+      approvedStaff: personal.filter((p) => p.estadoVerificacion === 'aprobada').length,
+      upcomingSlots: cupos.total,
+    };
+  }
+
   async listZones(): Promise<CompanyZone[]> {
     const res = await apiClient.get<Respuesta<'/empresa/zonas', 'get'>>(construirRuta(RUTAS.empresaZonas));
-    return res.map((z) => ({
-      id: z.idZona,
-      zone: z.zona,
-      province: z.provincia,
-      staffCount: z.personal,
-    }));
+    return res.map(mapZona);
+  }
+
+  async uploadLogo(file: File): Promise<CompanyProfile> {
+    if (!TIPOS_LOGO.includes(file.type)) throw new Error('El logo debe ser una imagen JPG o PNG.');
+    const sizeError = validarArchivosPeticion([file]);
+    if (sizeError) throw new Error(sizeError);
+    const formData = new FormData();
+    formData.append('logo', file);
+    const res = await apiClient.put<ApiPerfil>(construirRuta(RUTAS.empresaPerfilLogo), formData);
+    return mapPerfil(res);
+  }
+
+  async createZone(data: { zone: string; province: string }): Promise<CompanyZone> {
+    const body: Peticion<'/empresa/zonas', 'post'> = { zona: data.zone.trim(), provincia: data.province.trim() };
+    const res = await apiClient.post<Respuesta<'/empresa/zonas', 'post'>>(construirRuta(RUTAS.empresaZonaCrear), body);
+    return mapZona(res);
+  }
+
+  async updateZone(id: string, data: { zone?: string; province?: string }): Promise<CompanyZone> {
+    const body: Peticion<'/empresa/zonas/{id}', 'patch'> = {};
+    if (data.zone !== undefined) body.zona = data.zone.trim();
+    if (data.province !== undefined) body.provincia = data.province.trim();
+    const res = await apiClient.patch<Respuesta<'/empresa/zonas/{id}', 'patch'>>(
+      construirRuta(RUTAS.empresaZonaActualizar, { id }),
+      body
+    );
+    return mapZona(res);
+  }
+
+  /** 409 `zone_has_staff` si la zona tiene personal: el mensaje de la API se muestra tal cual. */
+  async deleteZone(id: string): Promise<void> {
+    await apiClient.delete<void>(construirRuta(RUTAS.empresaZonaEliminar, { id }));
+  }
+
+  async getVerification(): Promise<CompanyVerification> {
+    const res = await apiClient.get<ApiVerificacion>(construirRuta(RUTAS.empresaVerificacion));
+    return mapVerificacion(res);
+  }
+
+  /** Reenvío de los tres documentos (solo con la empresa pendiente); cada envío abre una verificación nueva. */
+  async resubmitDocuments(documents: CompanyDocuments): Promise<CompanyVerification> {
+    const sizeError = validarArchivosPeticion([documents.rnc, documents.poliza, documents.representanteLegal]);
+    if (sizeError) throw new Error(sizeError);
+    const formData = new FormData();
+    formData.append('rnc', documents.rnc);
+    formData.append('poliza', documents.poliza);
+    formData.append('representante_legal', documents.representanteLegal);
+    const res = await apiClient.post<Respuesta<'/empresa/verificacion/documentos', 'post'>>(
+      construirRuta(RUTAS.empresaVerificacionDocumentos),
+      formData,
+      { idempotencyKey: true }
+    );
+    return mapVerificacion(res);
   }
 
   async registerCompany(

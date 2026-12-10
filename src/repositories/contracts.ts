@@ -2,12 +2,19 @@ import type {
   Agenda,
   Booking,
   BookingDetail,
-  BookingStatus,
+  BookingFilters,
   CatalogService,
+  CatalogServiceChanges,
+  CompanyAddon,
   CompanyMetrics,
   CompanyProfile,
+  CompanySetupStatus,
   CompanyTicket,
   CompanyZone,
+  CompanyManager,
+  StaffChanges,
+  CompanyDocuments,
+  CompanyVerification,
   FinanceTransaction,
   NewStaffInput,
   Page,
@@ -45,6 +52,7 @@ export interface CompanyRegistrationInput {
 
 export interface ICompanyRepository {
   getProfile(): Promise<CompanyProfile>;
+  getSetupStatus(): Promise<CompanySetupStatus>;
   updateProfile(data: {
     commercialName?: string;
     description?: string | null;
@@ -53,11 +61,17 @@ export interface ICompanyRepository {
     accountNumber?: string;
   }): Promise<CompanyProfile>;
   listZones(): Promise<CompanyZone[]>;
+  uploadLogo(file: File): Promise<CompanyProfile>;
+  createZone(data: { zone: string; province: string }): Promise<CompanyZone>;
+  updateZone(id: string, data: { zone?: string; province?: string }): Promise<CompanyZone>;
+  deleteZone(id: string): Promise<void>;
+  getVerification(): Promise<CompanyVerification>;
+  resubmitDocuments(documents: CompanyDocuments): Promise<CompanyVerification>;
   registerCompany(input: CompanyRegistrationInput): Promise<{ id: string; responsibleId: string }>;
 }
 
 export interface IBookingRepository {
-  list(filters?: { status?: BookingStatus | 'todas'; pagina?: number; limite?: number }): Promise<Page<Booking>>;
+  list(filters?: BookingFilters): Promise<Page<Booking>>;
   getById(id: string): Promise<BookingDetail>;
   assignStaff(bookingId: string, staffId: string): Promise<BookingDetail>;
   reassignStaff(bookingId: string, staffId: string, motivo: string): Promise<BookingDetail>;
@@ -70,12 +84,22 @@ export interface IStaffRepository {
   create(input: NewStaffInput): Promise<StaffDetail>;
   suspend(id: string): Promise<void>;
   reactivate(id: string): Promise<void>;
+  update(id: string, changes: StaffChanges): Promise<StaffDetail>;
+  updateCredentials(id: string, changes: { email?: string; password?: string }): Promise<void>;
+  remove(id: string): Promise<'eliminado' | 'anonimizado'>;
+  uploadPhoto(id: string, file: File): Promise<StaffDetail>;
+  resubmitDocuments(id: string, documents: { idCard: File; criminalRecord: File }): Promise<StaffDetail>;
+  listManagers(): Promise<CompanyManager[]>;
+  inviteManager(input: { firstName: string; lastName: string; email: string; password: string; policyVersion: string }): Promise<CompanyManager>;
 }
 
 export interface ICatalogRepository {
   list(): Promise<CatalogService[]>;
-  save(categoryId: string, data: { price: number; durationMinutes: number }): Promise<CatalogService>;
+  save(categoryId: string, changes: CatalogServiceChanges): Promise<CatalogService>;
   stopOffering(categoryId: string): Promise<void>;
+  listAddons(): Promise<CompanyAddon[]>;
+  saveAddon(addonId: string, changes: { price?: number; paused?: boolean }): Promise<CompanyAddon>;
+  removeAddon(addonId: string): Promise<void>;
 }
 
 export interface IFinanceRepository {

@@ -13,6 +13,8 @@ import { getErrorMessage } from '@/lib/api';
 import { formatCurrencyRD, formatDateShort } from '@/utils/format';
 import { hoyEnSantoDomingo } from '@/utils/dates';
 import { STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
+import { useSoloLectura } from '@/store/authStore';
+import { PrimerosPasos } from './PrimerosPasos';
 
 function porcentaje(tasa: number | null): string {
   return tasa === null ? '—' : `${Math.round(tasa * 1000) / 10} %`;
@@ -20,10 +22,12 @@ function porcentaje(tasa: number | null): string {
 
 /**
  * Panel principal. Los KPI salen de `GET /empresa/metricas` (mes en curso) y la agenda del día de
- * `GET /empresa/agenda?vista=dia`; el navegador no suma ni calcula montos.
+ * `GET /empresa/agenda?vista=dia`; el navegador no suma ni calcula montos. "Requieren revisión" es el
+ * `total` de `GET /empresa/reservas?requiereRevision=true`.
  */
 export const DashboardView: React.FC = () => {
   const navigate = useNavigate();
+  const soloLectura = useSoloLectura();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [today, setToday] = useState('');
@@ -31,23 +35,27 @@ export const DashboardView: React.FC = () => {
   const [agenda, setAgenda] = useState<Agenda | null>(null);
   const [recent, setRecent] = useState<Booking[]>([]);
   const [company, setCompany] = useState<CompanyProfile | null>(null);
+  const [enRevision, setEnRevision] = useState(0);
 
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
       const hoy = hoyEnSantoDomingo();
-      const [m, a, r, c] = await Promise.all([
+      const [m, a, r, c, rev] = await Promise.all([
         financeRepository.getMetrics({ from: `${hoy.slice(0, 8)}01`, to: hoy }),
         availabilityRepository.getAgenda({ from: hoy, to: hoy, view: 'dia' }),
         bookingRepository.list({ limite: 5 }),
         companyRepository.getProfile(),
+        // DEC-06: solo el total de las marcadas para revisión.
+        bookingRepository.list({ requiresReview: true, limite: 1 }),
       ]);
       setToday(hoy);
       setMetrics(m);
       setAgenda(a);
       setRecent(r.items);
       setCompany(c);
+      setEnRevision(rev.total);
     } catch (err) {
       setError(getErrorMessage(err, 'No fue posible cargar el panel.'));
     } finally {
@@ -71,6 +79,7 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="proto-pane">
+      {!soloLectura && <PrimerosPasos />}
       <div className="kpis">
         <div className="kpi c1" onClick={() => navigate('/empresa/agenda')} style={{ cursor: 'pointer' }} title="Ver agenda">
           <div className="lb">Sin personal asignado hoy</div>
@@ -86,6 +95,17 @@ export const DashboardView: React.FC = () => {
           <div className="lb">Ingresos del mes</div>
           <div className="vl">{formatCurrencyRD(metrics.grossIncome)}</div>
           <div className="dl up">Neto {formatCurrencyRD(metrics.netIncome)}</div>
+        </div>
+        <div
+          className="kpi c2"
+          onClick={() => navigate('/empresa/reservas?requiereRevision=true')}
+          style={{ cursor: 'pointer' }}
+          title="Ver reservas que requieren revisión"
+          aria-label={`Requieren revisión: ${enRevision}`}
+        >
+          <div className="lb">Requieren revisión</div>
+          <div className="vl">{enRevision}</div>
+          <div className="dl">Atrasadas o con personal retirado</div>
         </div>
         <div className="kpi c4" onClick={() => navigate('/empresa/resenas')} style={{ cursor: 'pointer' }} title="Ver reseñas">
           <div className="lb">Calificación</div>
