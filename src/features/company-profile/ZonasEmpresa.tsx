@@ -1,39 +1,27 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { companyRepository } from '@/repositories';
-import type { CompanyZone } from '@/types';
+import type { CompanyZone, Sector } from '@/types';
+import { SelectorSector } from '@/features/sectores/SelectorSector';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
 
-const campo: React.CSSProperties = {
-  padding: '8px 12px',
-  borderRadius: '10px',
-  border: '1px solid var(--line)',
-  font: 'inherit',
-  fontSize: '13px',
-  color: 'var(--ink)',
-  minWidth: 0,
-};
-
-const PROVINCIA_INICIAL = 'Distrito Nacional';
-
 /**
  * X4 (WEB-009) · Zonas de cobertura: `GET`, `POST`, `PATCH` y `DELETE /empresa/zonas`. Borrar una zona con
  * personal asignado da 409 `zone_has_staff`: el diálogo muestra el mensaje de la API y no borra nada.
+ *
+ * Y2 (DEC-08): la zona se escoge de la lista de sectores y se envía solo `idSector`; ya no hay texto libre. Una
+ * zona de antes de la lista (sin sector) se puede vincular con "Escoger sector".
  */
 export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }) => {
   const [zonas, setZonas] = useState<CompanyZone[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
 
-  const [zonaNueva, setZonaNueva] = useState('');
-  const [provinciaNueva, setProvinciaNueva] = useState(PROVINCIA_INICIAL);
-
+  const [sectorNuevo, setSectorNuevo] = useState<Sector | null>(null);
   const [editando, setEditando] = useState<string | null>(null);
-  const [zonaEditada, setZonaEditada] = useState('');
-  const [provinciaEditada, setProvinciaEditada] = useState('');
 
   const [aBorrar, setABorrar] = useState<CompanyZone | null>(null);
   const [errorBorrar, setErrorBorrar] = useState<string | null>(null);
@@ -53,15 +41,14 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
 
   const agregar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (zonaNueva.trim().length < 2 || provinciaNueva.trim().length < 2) {
-      showToast('Escribe la zona y la provincia (al menos 2 letras cada una).', 'warning');
+    if (!sectorNuevo) {
+      showToast('Escoge un sector de la lista.', 'warning');
       return;
     }
     setOcupado(true);
     try {
-      const creada = await companyRepository.createZone({ zone: zonaNueva, province: provinciaNueva });
-      setZonaNueva('');
-      setProvinciaNueva(PROVINCIA_INICIAL);
+      const creada = await companyRepository.createZone({ sectorId: sectorNuevo.id });
+      setSectorNuevo(null);
       showToast(`Agregamos la zona ${creada.zone}.`, 'success');
       await cargar();
     } catch (err) {
@@ -71,27 +58,15 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
     }
   };
 
-  const empezarEdicion = (z: CompanyZone) => {
-    setEditando(z.id);
-    setZonaEditada(z.zone);
-    setProvinciaEditada(z.province);
-  };
-
-  const guardarEdicion = async (z: CompanyZone) => {
-    if (zonaEditada.trim().length < 2 || provinciaEditada.trim().length < 2) {
-      showToast('Escribe la zona y la provincia (al menos 2 letras cada una).', 'warning');
-      return;
-    }
-    const cambios: { zone?: string; province?: string } = {};
-    if (zonaEditada.trim() !== z.zone) cambios.zone = zonaEditada;
-    if (provinciaEditada.trim() !== z.province) cambios.province = provinciaEditada;
-    if (!cambios.zone && !cambios.province) {
+  const cambiarSector = async (z: CompanyZone, sector: Sector | null) => {
+    if (!sector) return;
+    if (sector.id === z.sectorId) {
       setEditando(null);
       return;
     }
     setOcupado(true);
     try {
-      await companyRepository.updateZone(z.id, cambios);
+      await companyRepository.updateZone(z.id, { sectorId: sector.id });
       setEditando(null);
       showToast('Guardamos la zona.', 'success');
       await cargar();
@@ -101,6 +76,8 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
       setOcupado(false);
     }
   };
+
+  const ocupados = (zonas ?? []).map((z) => z.sectorId).filter((id): id is string => id !== null);
 
   const borrar = async () => {
     if (!aBorrar) return;
@@ -134,28 +111,33 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
           {zonas.map((z) => (
             <li key={z.id} className="vitem" data-testid="zona" style={{ gap: 8, flexWrap: 'wrap' }}>
               {editando === z.id ? (
-                <>
-                  <input aria-label="Nombre de la zona" value={zonaEditada} maxLength={100} onChange={(e) => setZonaEditada(e.target.value)} style={{ ...campo, flex: 1 }} />
-                  <input aria-label="Provincia de la zona" value={provinciaEditada} maxLength={100} onChange={(e) => setProvinciaEditada(e.target.value)} style={{ ...campo, flex: 1 }} />
-                  <button type="button" className="tbtn pri" disabled={ocupado} onClick={() => guardarEdicion(z)}>
-                    Guardar
-                  </button>
-                  <button type="button" className="tbtn" disabled={ocupado} onClick={() => setEditando(null)}>
-                    Cancelar
-                  </button>
-                </>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <SelectorSector
+                    id={`zona-${z.id}`}
+                    etiqueta={`Sector nuevo para ${z.zone}`}
+                    valor={null}
+                    ocupados={ocupados.filter((id) => id !== z.sectorId)}
+                    onCambiar={(sector) => void cambiarSector(z, sector)}
+                  />
+                  <div>
+                    <button type="button" className="tbtn" disabled={ocupado} onClick={() => setEditando(null)}>
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <>
                   <div className="info" style={{ flex: 1 }}>
                     <div className="nm">{z.zone}</div>
                     <div className="proto-muted">
                       {z.province} · {z.staffCount} {z.staffCount === 1 ? 'persona asignada' : 'personas asignadas'}
+                      {z.sectorId === null && ' · Escrita a mano: escoge su sector de la lista'}
                     </div>
                   </div>
                   {!soloLectura && (
                     <>
-                      <button type="button" className="tbtn" disabled={ocupado} onClick={() => empezarEdicion(z)}>
-                        Editar
+                      <button type="button" className="tbtn" disabled={ocupado} onClick={() => setEditando(z.id)}>
+                        {z.sectorId === null ? 'Escoger sector' : 'Cambiar sector'}
                       </button>
                       <button
                         type="button"
@@ -178,12 +160,13 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
       )}
 
       {!soloLectura && (
-        <form onSubmit={agregar} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} aria-label="Agregar zona">
-          <input aria-label="Zona nueva" placeholder="Zona o sector (p. ej. Naco)" value={zonaNueva} maxLength={100} onChange={(e) => setZonaNueva(e.target.value)} style={{ ...campo, flex: 2 }} />
-          <input aria-label="Provincia" value={provinciaNueva} maxLength={100} onChange={(e) => setProvinciaNueva(e.target.value)} style={{ ...campo, flex: 1 }} />
-          <button type="submit" className="tbtn pri" disabled={ocupado}>
-            Agregar zona
-          </button>
+        <form onSubmit={agregar} style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label="Agregar zona">
+          <SelectorSector id="zona-nueva" etiqueta="Zona nueva" valor={sectorNuevo} onCambiar={setSectorNuevo} ocupados={ocupados} />
+          <div>
+            <button type="submit" className="tbtn pri" disabled={ocupado || !sectorNuevo}>
+              Agregar zona
+            </button>
+          </div>
         </form>
       )}
 

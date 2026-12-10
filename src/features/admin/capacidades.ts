@@ -24,7 +24,14 @@ export type Capacidad =
   | 'view_audit_log'
   | 'view_bookings'
   | 'view_settings'
-  | 'edit_settings';
+  | 'edit_settings'
+  // ORDEN-CC-BACKEND-3 (backend 665f222): gestión total, siempre con motivo.
+  | 'manage_households'
+  | 'manage_companies'
+  | 'manage_staff'
+  | 'manage_sectors'
+  | 'send_notifications'
+  | 'finance_adjustments';
 
 /** Texto para la persona de cada capacidad que devuelve la API (pantalla de configuración). */
 export const CAPACIDAD_ETIQUETA: Record<Capacidad, string> = {
@@ -44,6 +51,12 @@ export const CAPACIDAD_ETIQUETA: Record<Capacidad, string> = {
   view_bookings: 'Consultar reservas',
   view_settings: 'Consultar la configuración',
   edit_settings: 'Cambiar la configuración',
+  manage_households: 'Dar de alta y corregir hogares',
+  manage_companies: 'Dar de alta y corregir empresas y responsables',
+  manage_staff: 'Dar de alta y corregir al personal',
+  manage_sectors: 'Administrar los sectores',
+  send_notifications: 'Enviar avisos',
+  finance_adjustments: 'Cargos y abonos a empresas',
 };
 
 /** Capacidad que pide cada sección del backoffice para mostrarse (la misma que exige su `GET`). */

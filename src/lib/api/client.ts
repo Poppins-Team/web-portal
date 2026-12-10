@@ -204,6 +204,7 @@ export const apiClient = {
     performRequest<T>('PATCH', path, body, options, 'json'),
   put: <T>(path: string, body?: unknown, options?: RequestOptions) =>
     performRequest<T>('PUT', path, body, options, 'json'),
-  delete: <T>(path: string, options?: RequestOptions) =>
-    performRequest<T>('DELETE', path, undefined, options, 'json'),
+  /** `body`: las escrituras del administrador llevan `motivo` también al borrar (BACKEND-3, G1). */
+  delete: <T>(path: string, options?: RequestOptions, body?: unknown) =>
+    performRequest<T>('DELETE', path, body, options, 'json'),
 };
