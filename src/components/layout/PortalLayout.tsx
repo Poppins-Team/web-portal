@@ -8,6 +8,8 @@ import { estadoEmpresa, useAuthStore } from '@/store/authStore';
 import { addDays, hoyEnSantoDomingo, parseLocalDate, toISODate } from '@/utils/dates';
 import { entorno } from '@/config/entorno';
 import { NotConfiguredScreen } from './NotConfiguredScreen';
+import { BotonMenu, FondoMenu } from './BotonMenu';
+import { useMenuMovil } from '@/hooks/useMenuMovil';
 import { Campana } from '@/features/cuenta-portal/Campana';
 import { AceptarPolitica } from '@/features/cuenta-portal/AceptarPolitica';
 import { debeAceptarPolitica } from '@/features/cuenta-portal/servicios';
@@ -99,6 +101,7 @@ const ROUTE_META: Record<string, { title: string; crumb: string }> = {
 export const PortalLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const menu = useMenuMovil();
   const { initialized, isAuthenticated, user, hydrate, logout, aplicarYo } = useAuthStore();
 
   const currentPath = location.pathname;
@@ -190,7 +193,8 @@ export const PortalLayout: React.FC = () => {
 
   return (
     <div className="app-layout">
-      <aside className="app-sidebar" aria-label="Navegación principal">
+      <FondoMenu abierto={menu.abierto} onCerrar={menu.cerrar} />
+      <aside id="menu-portal" className={`app-sidebar${menu.abierto ? ' open' : ''}`} aria-label="Navegación principal">
         <div className="sb-brand">
           <BrandLogo variant="dark" size="md" />
         </div>
@@ -267,6 +271,7 @@ export const PortalLayout: React.FC = () => {
 
       <div className="app-main">
         <header className="appbar">
+          <BotonMenu abierto={menu.abierto} controla="menu-portal" onAlternar={menu.alternar} />
           <div>
             <h1 className="ttl">{activeMeta.title}</h1>
             <div className="crumb">{activeMeta.crumb}</div>

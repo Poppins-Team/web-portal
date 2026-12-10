@@ -318,3 +318,52 @@ describe('X3 · Incidencias en Soporte (WEB-014)', () => {
     expect(ubicacion()).toBe('/admin/soporte');
   });
 });
+
+describe('PW-20 · Menú lateral en pantallas pequeñas', () => {
+  it('empresa: el botón abre el menú, que se cierra al navegar, con Escape y tocando el fondo', async () => {
+    sesionEmpresa();
+    api = instalarApiFalsa({ ...bandejaFalsa(), 'GET /empresa/agenda': ejemplo('GET', '/empresa/agenda') });
+    const { container } = portalEmpresa('/empresa/dashboard');
+    const boton = await screen.findByRole('button', { name: 'Abrir menú' });
+    const menu = screen.getByRole('complementary', { name: 'Navegación principal' });
+    expect(boton).toHaveAttribute('aria-controls', menu.id);
+    expect(boton).toHaveAttribute('aria-expanded', 'false');
+    expect(menu).not.toHaveClass('open');
+
+    fireEvent.click(boton);
+    expect(screen.getByRole('button', { name: 'Cerrar menú' })).toHaveAttribute('aria-expanded', 'true');
+    expect(menu).toHaveClass('open');
+    fireEvent.click(within(menu).getByRole('button', { name: /Reservas/ }));
+    expect(ubicacion()).toBe('/empresa/reservas');
+    expect(menu).not.toHaveClass('open');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir menú' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(menu).not.toHaveClass('open');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir menú' }));
+    fireEvent.click(container.querySelector('.sb-fondo')!);
+    expect(menu).not.toHaveClass('open');
+    // En el menú también está "Cerrar sesión", que en el portal de empresa no está en la barra superior.
+    expect(within(menu).getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
+  });
+
+  it('backoffice: el mismo botón abre la navegación de administración', async () => {
+    sesionAdmin('soporte');
+    api = instalarApiFalsa(bandejaFalsa());
+    render(
+      <MemoryRouter initialEntries={['/admin/avisos']}>
+        <Routes>
+          <Route path="/admin" element={<AdminLayout />}>
+            <Route path="avisos" element={<AvisosAdminPage />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    );
+    const menu = screen.getByRole('complementary', { name: 'Navegación de administración' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Abrir menú' }));
+    expect(menu).toHaveClass('open');
+    expect(screen.getByRole('button', { name: 'Cerrar menú' })).toHaveAttribute('aria-controls', menu.id);
+    await screen.findAllByTestId('aviso');
+  });
+});

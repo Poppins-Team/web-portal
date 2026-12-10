@@ -8,6 +8,8 @@ import { CAPACIDAD_DE_SECCION, NIVEL_ETIQUETA, puedeEntrar, tieneCapacidad } fro
 import { AccessDenied } from './components/AccessDenied';
 import { entorno } from '@/config/entorno';
 import { NotConfiguredScreen } from '@/components/layout/NotConfiguredScreen';
+import { BotonMenu, FondoMenu } from '@/components/layout/BotonMenu';
+import { useMenuMovil } from '@/hooks/useMenuMovil';
 import { Campana } from '@/features/cuenta-portal/Campana';
 import { AceptarPolitica } from '@/features/cuenta-portal/AceptarPolitica';
 import { debeAceptarPolitica } from '@/features/cuenta-portal/servicios';
@@ -133,6 +135,7 @@ const META_CUENTA: Record<string, { title: string; crumb: string }> = {
 export const AdminLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const menu = useMenuMovil();
   const { initialized, isAuthenticated, aal, user, hydrate, logout, aplicarYo } = useAdminAuthStore();
 
   useEffect(() => {
@@ -183,7 +186,8 @@ export const AdminLayout: React.FC = () => {
 
   return (
     <div className="app-layout">
-      <aside className="app-sidebar" aria-label="Navegación de administración">
+      <FondoMenu abierto={menu.abierto} onCerrar={menu.cerrar} />
+      <aside id="menu-admin" className={`app-sidebar${menu.abierto ? ' open' : ''}`} aria-label="Navegación de administración">
         <div className="sb-brand">
           <BrandLogo variant="dark" size="md" />
         </div>
@@ -232,6 +236,7 @@ export const AdminLayout: React.FC = () => {
 
       <div className="app-main">
         <header className="appbar">
+          <BotonMenu abierto={menu.abierto} controla="menu-admin" onAlternar={menu.alternar} />
           <div>
             <h1 className="ttl">{activeMeta.title}</h1>
             <div className="crumb">{activeMeta.crumb}</div>

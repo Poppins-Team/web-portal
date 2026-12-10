@@ -27,7 +27,7 @@ Resultado de la última corrida local (2026-12-06): `npm test` → 9 archivos, 7
 | PW-17 | unitaria | Cero datos de prueba, mocks, seeds, `DEMO_TODAY`, `localStorage.setItem` ni textos «demo» en código publicado (ampliada en WEB-3) | PASS (`vercelAndContract.test.ts`) | 2026-12-06 |
 | PW-18 | unitaria | Todas las rutas de `src/lib/api/rutas.ts` existen en `contrato/openapi.yaml` | PASS (`vercelAndContract.test.ts`, `operaciones.test.ts`) | 2026-12-06 |
 | PW-19 | unitaria | `scripts/probar-api.mjs` detecta salud caída y URL con `/api/v1` contra servidor local | PASS (`vercelAndContract.test.ts`) | 2026-12-04 |
-| PW-20 | manual | Revisión visual a 390 px y 1280 px de pantallas de auth, 2FA, configuración y registro | **No ejecutada** (requiere navegador y backend publicado) | 2026-12-06 |
+| PW-20 | manual | Revisión visual a 390 px y 1280 px de pantallas de auth, 2FA, configuración y registro | PASS con API de ejemplo validada contra el contrato (capturas en `docs/capturas/pw-20/`). Se corrigió el menú lateral, que no se podía abrir en el teléfono (`cuenta.test.tsx`) | 2026-12-10 |
 | PW-21 | unitaria | `/cuenta/restablecer` y `/cuenta/recuperar` funcionan sin sesión y sin `VITE_API_URL` | PASS (`accountReset.test.tsx`, `vercelAndContract.test.ts`) | 2026-12-04 |
 
 ## WEB-3 (alineación con el contrato)
@@ -64,8 +64,8 @@ Resultado de la última corrida local (2026-12-06): `npm test` → 9 archivos, 7
 
 ## Lo que NO se pudo comprobar
 
-- **PW-13 y PW-20** (login real y revisión visual) y el recorrido de `docs/prueba-de-humo.md` contra el backend publicado: no hay credenciales ni acceso al backend desde este entorno. Las pruebas automáticas usan una API falsa validada contra el contrato, así que garantizan que el portal cumple el contrato, no que el backend publicado lo cumpla.
-- La pantalla de **Verificación de la empresa pendiente** y los filtros de búsqueda/servicio/personal de la lista de reservas de la empresa quedan para WEB-4 (D-6).
+- **PW-13** (login real), la revisión visual con datos reales del backend y el recorrido de `docs/prueba-de-humo.md` contra el backend publicado: no hay credenciales ni acceso al backend desde este entorno. Las pruebas automáticas usan una API falsa validada contra el contrato, así que garantizan que el portal cumple el contrato, no que el backend publicado lo cumpla.
+- La pantalla de **Verificación de la empresa pendiente** y los filtros de búsqueda/servicio/personal de la lista de reservas de la empresa quedaron hechos en WEB-4 (X4 y X8).
 
 ## Consultas para Randy
 

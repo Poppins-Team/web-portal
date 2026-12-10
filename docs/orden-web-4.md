@@ -364,10 +364,37 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
   - Se ajustaron las pruebas que ahora ven las consultas de los filtros.
 - `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes de esta orden.
 
+## PW-20 — Revisión visual a 390 px y 1280 px
+
+- **Cómo se hicieron las capturas:**
+  - Se abrieron las pantallas reales del portal (`vite` en local) en Edge sin ventana, manejado por su protocolo de depuración. Así el ancho es exacto: con `--headless --screenshot` la ventana no baja de unos 500 px y la captura de 390 px salía recortada.
+  - La sesión y las respuestas de la API se pusieron con datos de ejemplo validados contra el contrato (`validarContrato`), porque no hay backend publicado ni credenciales.
+  - El arnés era temporal y no queda en el repositorio.
+  - Cada captura es de la página completa. En ninguna el contenido es más ancho que la pantalla.
+- **Capturas en `docs/capturas/pw-20/`:**
+
+| Pantalla | 390 px | 1280 px |
+|---|---|---|
+| Entrada de la empresa | `empresa-login-390.png` | `empresa-login-1280.png` |
+| Entrada del backoffice | `admin-login-390.png` | `admin-login-1280.png` |
+| 2FA: código | `admin-2fa-390.png` | `admin-2fa-1280.png` |
+| 2FA: alta del segundo factor (QR de muestra) | `admin-2fa-alta-390.png` | `admin-2fa-alta-1280.png` |
+| Registro de empresa | `empresa-registro-390.png` | `empresa-registro-1280.png` |
+| Configuración general (superadmin) | `admin-config-390.png` y `admin-config-menu-390.png` | `admin-config-1280.png` |
+| Mi cuenta de la empresa | `empresa-cuenta-390.png` y `empresa-cuenta-menu-390.png` | `empresa-cuenta-1280.png` |
+
+- **Corregido:** a 960 px o menos el menú lateral se escondía y nada lo abría. Los componentes `Header.tsx` y `Sidebar.tsx`, que tenían el botón, no se usan desde hace tiempo. En el teléfono no se podía navegar en ninguno de los dos portales, y en el de empresa tampoco cerrar sesión, que solo está en el menú.
+  - Ahora la barra superior trae un botón "Abrir menú" (`BotonMenu.tsx`, con `aria-expanded` y `aria-controls`) que solo se ve en pantallas pequeñas.
+  - El menú se cierra al navegar, con Escape o tocando el fondo (`useMenuMovil`).
+  - La barra superior usa menos relleno en el teléfono.
+  - Prueba: "PW-20 · Menú lateral en pantallas pequeñas" en `cuenta.test.tsx` (2 casos).
+- **Quedan, sin corregir (detalles menores):**
+  - Los campos de archivo del registro son los del navegador, así que su texto sale en el idioma del navegador ("Choose File" en el Edge de prueba). A 1280 px el nombre del archivo se recorta.
+  - A 390 px la provincia de "Zonas de cobertura" se corta ("Distrito Naciona…").
+  - "Código TOTP (6 dígitos)" en el 2FA y "SLA" en configuración son términos técnicos; quien los lee es el equipo de administración.
+
 ## Estado actual (10-dic-2026) — para continuar
 
-- Hechos y con commit en `feature/parte2`: X0, X1, dashboard (menos peticiones), X2, X3, X4, X5, X6, X7 y X8. No hay push ni PR: falta la autorización de Randy y gh no está instalado. Cada sección de este archivo sirve de descripción del PR.
-- Pendientes, en este orden:
-  1. **PW-20:** capturas a 390 px y 1280 px de las pantallas de entrada, 2FA, configuración y registro. Se puede usar Edge con `--headless --screenshot`.
-  2. Al terminar: preguntar a Randy si se hace push y se abren los PR.
-- Línea base tras X8: tsc 0 errores; lint 0 errores y 2 avisos (en `Lista.tsx`, de antes); 18 archivos y 154 pruebas; `npm run build` compila.
+- Hechos y con commit en `feature/parte2`: X0, X1, dashboard (menos peticiones), X2, X3, X4, X5, X6, X7, X8 y PW-20. No hay push ni PR: falta la autorización de Randy y gh no está instalado. Cada sección de este archivo sirve de descripción del PR.
+- Pendiente: preguntar a Randy si se hace push y se abren los PR.
+- Línea base tras PW-20: tsc 0 errores; lint 0 errores y 2 avisos (en `Lista.tsx`, de antes); 18 archivos y 156 pruebas; `npm run build` compila.
