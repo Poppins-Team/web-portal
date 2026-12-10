@@ -4,6 +4,7 @@
  * errores de la API suban hasta la pantalla (nada se convierte en 0 ni en lista vacía).
  */
 import type {
+  AdminSector,
   AccountRole,
   AccountStatus,
   AdminIncident,
@@ -562,6 +563,44 @@ function cuerpoCategoria(input: Partial<CategoryInput>) {
   };
 }
 
+/* ============================== Sectores (Y2, DEC-08) ============================== */
+type ApiSector = Respuesta<'/admin/sectores/{id}', 'get'>;
+
+function mapSector(s: ApiSector): AdminSector {
+  return { id: s.idSector, name: s.nombre, province: s.provincia, active: s.activo, createdAt: s.fechaCreacion };
+}
+
+/**
+ * Catálogo de sectores (`manage_sectors`: superadmin y operaciones). Toda escritura lleva `motivo` (G1); borrar un
+ * sector con zonas o direcciones vinculadas responde 409 `has_history` y la alternativa es desactivarlo.
+ */
+export const adminSectorRepo = {
+  async list(filtros: Filtros<Consulta<'/admin/sectores', 'get'>> = {}): Promise<Page<AdminSector>> {
+    const query = armarConsulta<Consulta<'/admin/sectores', 'get'>>(filtros);
+    const res = await apiClient.get<Respuesta<'/admin/sectores', 'get'>>(construirRuta(RUTAS.adminSectores), { query });
+    return pagina(res, res.elementos.map(mapSector));
+  },
+
+  async get(id: string): Promise<AdminSector> {
+    return mapSector(await apiClient.get<ApiSector>(construirRuta(RUTAS.adminSector, { id })));
+  },
+
+  async create(cuerpo: Peticion<'/admin/sectores', 'post'>): Promise<AdminSector> {
+    return mapSector(await apiClient.post<Respuesta<'/admin/sectores', 'post'>>(construirRuta(RUTAS.adminSectorCrear), cuerpo));
+  },
+
+  async update(id: string, cuerpo: Peticion<'/admin/sectores/{id}', 'patch'>): Promise<AdminSector> {
+    return mapSector(
+      await apiClient.patch<Respuesta<'/admin/sectores/{id}', 'patch'>>(construirRuta(RUTAS.adminSectorActualizar, { id }), cuerpo)
+    );
+  },
+
+  async remove(id: string, motivo: string): Promise<void> {
+    const cuerpo: Peticion<'/admin/sectores/{id}', 'delete'> = { motivo };
+    await apiClient.delete<void>(construirRuta(RUTAS.adminSectorEliminar, { id }), undefined, cuerpo);
+  },
+};
+
 export const adminCatalogRepo = {
   /** Categorías activas del catálogo público, para el filtro de reservas (no exige `manage_catalog`). */
   async listActiveForFilter(): Promise<{ id: string; name: string }[]> {
@@ -927,6 +966,7 @@ export const adminAuditRepo = {
         date: e.fecha,
         before: e.valorAnterior,
         after: e.valorNuevo,
+        reason: e.motivo ?? null,
       }))
     );
   },

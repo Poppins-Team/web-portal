@@ -238,6 +238,15 @@ export interface CompanyZone {
   zone: string;
   province: string;
   staffCount: number;
+  /** Sector del catálogo (DEC-08); `null` si la zona es solo texto, de antes de la lista. */
+  sectorId: string | null;
+}
+
+/** Un sector de la lista pública (`GET /catalogo/sectores`). */
+export interface Sector {
+  id: string;
+  name: string;
+  province: string;
 }
 
 /** Un envío de documentos de la empresa y su decisión (`GET /empresa/verificacion`). */

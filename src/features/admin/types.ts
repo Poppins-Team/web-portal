@@ -321,6 +321,15 @@ export interface AdminConfigParams {
   updatedAt: string | null;
 }
 
+/** Sector del catálogo en el backoffice (`/admin/sectores`, DEC-08). */
+export interface AdminSector {
+  id: string;
+  name: string;
+  province: string;
+  active: boolean;
+  createdAt: string;
+}
+
 export interface AuditEvent {
   id: string;
   adminId: string;
@@ -331,6 +340,8 @@ export interface AuditEvent {
   date: string;
   before: string | null;
   after: string | null;
+  /** Por qué lo hizo (BACKEND-3, G1); las acciones anteriores no lo tienen. */
+  reason: string | null;
 }
 
 export type ReportType = 'ingresos' | 'reservas' | 'calificaciones' | 'empresas';

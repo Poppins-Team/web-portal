@@ -8,6 +8,8 @@ import { useUIStore } from '@/store/uiStore';
 import { companyRepository } from '@/repositories';
 import { getErrorMessage } from '@/lib/api';
 import { VERSION_POLITICA } from '@/config/politica';
+import { SelectorSector } from '@/features/sectores/SelectorSector';
+import type { Sector } from '@/types';
 import {
   Building2,
   Mail,
@@ -40,7 +42,8 @@ export const CompanyRegisterView: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [description, setDescription] = useState('');
-  const [zonas, setZonas] = useState<{ zona: string; provincia: string }[]>([{ zona: '', provincia: 'Distrito Nacional' }]);
+  // Y2 (DEC-08): cada zona es un sector de la lista; no hay texto libre.
+  const [zonas, setZonas] = useState<(Sector | null)[]>([null]);
 
   // Datos del responsable principal
   const [respNombres, setRespNombres] = useState('');
@@ -84,9 +87,9 @@ export const CompanyRegisterView: React.FC = () => {
       return;
     }
 
-    const zonasValidas = zonas.map((z) => ({ zona: z.zona.trim(), provincia: z.provincia.trim() })).filter((z) => z.zona && z.provincia);
+    const zonasValidas = zonas.filter((z): z is Sector => z !== null).map((z) => ({ idSector: z.id }));
     if (zonasValidas.length === 0) {
-      setError('Agrega al menos una zona de cobertura.');
+      setError('Escoge al menos una zona de cobertura de la lista de sectores.');
       return;
     }
 
@@ -246,24 +249,16 @@ export const CompanyRegisterView: React.FC = () => {
         <div className="space-y-2">
           <label className="block text-xs font-semibold text-[#4F000B]">Zonas de cobertura</label>
           {zonas.map((z, i) => (
-            <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center">
-              <input
-                type="text"
-                value={z.zona}
-                onChange={(e) => setZonas((prev) => prev.map((p, j) => (j === i ? { ...p, zona: e.target.value } : p)))}
-                placeholder="Sector o zona (ej. Naco)"
-                aria-label={`Zona ${i + 1}`}
-                className="w-full px-3 py-2.5 rounded-xl border border-[#EBDCDC] text-xs bg-white text-[#2B1D1A]"
-              />
-              <select
-                value={z.provincia}
-                onChange={(e) => setZonas((prev) => prev.map((p, j) => (j === i ? { ...p, provincia: e.target.value } : p)))}
-                aria-label={`Provincia de la zona ${i + 1}`}
-                className="w-full px-3 py-2.5 rounded-xl border border-[#EBDCDC] text-xs bg-white text-[#2B1D1A]"
-              >
-                <option value="Distrito Nacional">Distrito Nacional</option>
-                <option value="Santo Domingo">Santo Domingo</option>
-              </select>
+            <div key={i} className="flex gap-2 items-start">
+              <div className="flex-1 min-w-0">
+                <SelectorSector
+                  id={`zona-registro-${i}`}
+                  etiqueta={`Zona ${i + 1}`}
+                  valor={z}
+                  ocupados={zonas.filter((o, j): o is Sector => o !== null && j !== i).map((o) => o.id)}
+                  onCambiar={(sector) => setZonas((prev) => prev.map((p, j) => (j === i ? sector : p)))}
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => setZonas((prev) => prev.filter((_, j) => j !== i))}
@@ -277,7 +272,7 @@ export const CompanyRegisterView: React.FC = () => {
           ))}
           <button
             type="button"
-            onClick={() => setZonas((prev) => [...prev, { zona: '', provincia: 'Distrito Nacional' }])}
+            onClick={() => setZonas((prev) => [...prev, null])}
             className="text-xs font-semibold text-[#720026] flex items-center gap-1 hover:underline"
           >
             <Plus className="w-3.5 h-3.5" /> Agregar otra zona

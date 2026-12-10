@@ -13,7 +13,7 @@ type ApiVerificacion = Respuesta<'/empresa/verificacion', 'get'>;
 export const TIPOS_LOGO = ['image/jpeg', 'image/png'];
 
 function mapZona(z: ApiZona): CompanyZone {
-  return { id: z.idZona, zone: z.zona, province: z.provincia, staffCount: z.personal };
+  return { id: z.idZona, zone: z.zona, province: z.provincia, staffCount: z.personal, sectorId: z.idSector ?? null };
 }
 
 function mapVerificacion(v: ApiVerificacion): CompanyVerification {
@@ -118,16 +118,16 @@ export class CompanyRepository implements ICompanyRepository {
     return mapPerfil(res);
   }
 
-  async createZone(data: { zone: string; province: string }): Promise<CompanyZone> {
-    const body: Peticion<'/empresa/zonas', 'post'> = { zona: data.zone.trim(), provincia: data.province.trim() };
+  /** DEC-08 (Y2): la zona se escoge de la lista de sectores; el nombre y la provincia los pone el servidor. */
+  async createZone(data: { sectorId: string }): Promise<CompanyZone> {
+    const body: Peticion<'/empresa/zonas', 'post'> = { idSector: data.sectorId };
     const res = await apiClient.post<Respuesta<'/empresa/zonas', 'post'>>(construirRuta(RUTAS.empresaZonaCrear), body);
     return mapZona(res);
   }
 
-  async updateZone(id: string, data: { zone?: string; province?: string }): Promise<CompanyZone> {
-    const body: Peticion<'/empresa/zonas/{id}', 'patch'> = {};
-    if (data.zone !== undefined) body.zona = data.zone.trim();
-    if (data.province !== undefined) body.provincia = data.province.trim();
+  /** Cambia el sector de la zona (también para vincular una zona de texto libre de antes de la lista). */
+  async updateZone(id: string, data: { sectorId: string }): Promise<CompanyZone> {
+    const body: Peticion<'/empresa/zonas/{id}', 'patch'> = { idSector: data.sectorId };
     const res = await apiClient.patch<Respuesta<'/empresa/zonas/{id}', 'patch'>>(
       construirRuta(RUTAS.empresaZonaActualizar, { id }),
       body

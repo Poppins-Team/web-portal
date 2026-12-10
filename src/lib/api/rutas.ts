@@ -23,6 +23,7 @@ export const RUTAS = {
   registroEmpresa: { metodo: 'POST', plantilla: '/registro/empresa' },
   catalogoCategorias: { metodo: 'GET', plantilla: '/catalogo/categorias' },
   catalogoAdicionales: { metodo: 'GET', plantilla: '/catalogo/servicios-adicionales' },
+  catalogoSectores: { metodo: 'GET', plantilla: '/catalogo/sectores' },
 
   // Portal de empresa
   empresaPerfil: { metodo: 'GET', plantilla: '/empresa/perfil' },
@@ -95,6 +96,11 @@ export const RUTAS = {
   adminReservas: { metodo: 'GET', plantilla: '/admin/reservas' },
   adminReservaDetalle: { metodo: 'GET', plantilla: '/admin/reservas/{id}' },
   adminReservaCancelar: { metodo: 'POST', plantilla: '/admin/reservas/{id}/cancelar' },
+  adminSectores: { metodo: 'GET', plantilla: '/admin/sectores' },
+  adminSectorCrear: { metodo: 'POST', plantilla: '/admin/sectores' },
+  adminSector: { metodo: 'GET', plantilla: '/admin/sectores/{id}' },
+  adminSectorActualizar: { metodo: 'PATCH', plantilla: '/admin/sectores/{id}' },
+  adminSectorEliminar: { metodo: 'DELETE', plantilla: '/admin/sectores/{id}' },
   adminCategorias: { metodo: 'GET', plantilla: '/admin/categorias' },
   adminCategoriaCrear: { metodo: 'POST', plantilla: '/admin/categorias' },
   adminCategoriaActualizar: { metodo: 'PATCH', plantilla: '/admin/categorias/{id}' },

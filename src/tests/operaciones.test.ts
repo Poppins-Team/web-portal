@@ -12,6 +12,7 @@ import {
   companyTicketRepository,
   financeRepository,
   reviewRepository,
+  sectorRepository,
   staffRepository,
 } from '@/repositories';
 import {
@@ -24,6 +25,7 @@ import {
   adminIncidentRepo,
   adminReportRepo,
   adminReviewRepo,
+  adminSectorRepo,
   adminTicketRepo,
   adminUserRepo,
   adminVerificationRepo,
@@ -69,8 +71,8 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
   it('X4 · logo, zonas (alta, edición y borrado) y verificación de la empresa', async () => {
     api = instalarApiFalsa({
       'PUT /empresa/perfil/logo': ejemplo('PUT', '/empresa/perfil/logo', { logoUrl: 'https://cdn.poppins.do/logo.png' }),
-      'POST /empresa/zonas': ejemplo('POST', '/empresa/zonas', { idZona: ID, zona: 'Naco', provincia: 'Distrito Nacional', personal: 0 }),
-      [`PATCH /empresa/zonas/${ID}`]: ejemplo('PATCH', '/empresa/zonas/{id}', { idZona: ID, zona: 'Naco Norte' }),
+      'POST /empresa/zonas': ejemplo('POST', '/empresa/zonas', { idZona: ID, zona: 'Naco', provincia: 'Distrito Nacional', personal: 0, idSector: ID2 }),
+      [`PATCH /empresa/zonas/${ID}`]: ejemplo('PATCH', '/empresa/zonas/{id}', { idZona: ID, zona: 'Naco Norte', idSector: ID }),
       [`DELETE /empresa/zonas/${ID}`]: undefined,
       'GET /empresa/verificacion': ejemplo('GET', '/empresa/verificacion'),
       'POST /empresa/verificacion/documentos': ejemplo('POST', '/empresa/verificacion/documentos'),
@@ -80,10 +82,11 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
     expect(api.ultima().formData?.get('logo')).toBeInstanceOf(File);
     await expect(companyRepository.uploadLogo(new File(['gif'], 'logo.gif', { type: 'image/gif' }))).rejects.toThrow('JPG o PNG');
 
-    expect((await companyRepository.createZone({ zone: ' Naco ', province: 'Distrito Nacional' })).zone).toBe('Naco');
-    expect(api.ultima().cuerpo).toEqual({ zona: 'Naco', provincia: 'Distrito Nacional' });
-    await companyRepository.updateZone(ID, { zone: 'Naco Norte' });
-    expect(api.ultima().cuerpo).toEqual({ zona: 'Naco Norte' });
+    // Y2 (DEC-08): las zonas se escogen de la lista de sectores; solo viaja idSector.
+    expect(await companyRepository.createZone({ sectorId: ID2 })).toMatchObject({ zone: 'Naco', sectorId: ID2 });
+    expect(api.ultima().cuerpo).toEqual({ idSector: ID2 });
+    await companyRepository.updateZone(ID, { sectorId: ID });
+    expect(api.ultima().cuerpo).toEqual({ idSector: ID });
     await companyRepository.deleteZone(ID);
     expect(api.ultima().metodo).toBe('DELETE');
 
@@ -285,10 +288,7 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
         telefono: '809-555-0100',
         direccionFiscal: 'Calle Principal 10, Santo Domingo',
       },
-      zonas: [
-        { zona: 'Naco', provincia: 'Distrito Nacional' },
-        { zona: 'Piantini', provincia: 'Distrito Nacional' },
-      ],
+      zonas: [{ idSector: ID }, { idSector: ID2 }],
       responsable: {
         nombres: 'Laura',
         apellidos: 'Martínez',
@@ -303,6 +303,7 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
       },
     });
     expect(registro.id).toBeTruthy();
+    expect(JSON.parse(api.ultima().formData!.get('datos') as string).zonas).toEqual([{ idSector: ID }, { idSector: ID2 }]);
     await apiClient.get(construirRuta(RUTAS.yo));
   });
 
@@ -335,6 +336,31 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
 });
 
 describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
+  it('Y2 · sectores: lista pública y gestión con motivo', async () => {
+    const sector = ejemplo('GET', '/admin/sectores/{id}', { idSector: ID, nombre: 'Naco', provincia: 'Distrito Nacional', activo: true, fechaCreacion: '2026-12-01T10:00:00.000Z' });
+    api = instalarApiFalsa({
+      'GET /catalogo/sectores': { elementos: [{ idSector: ID, nombre: 'Naco', provincia: 'Distrito Nacional' }] },
+      'GET /admin/sectores': { elementos: [sector], pagina: 2, limite: 25, total: 26 },
+      'POST /admin/sectores': sector,
+      [`GET /admin/sectores/${ID}`]: sector,
+      [`PATCH /admin/sectores/${ID}`]: { ...sector, activo: false },
+      [`DELETE /admin/sectores/${ID}`]: undefined,
+    });
+    expect(await sectorRepository.buscar({ q: ' na ', provincia: 'Distrito Nacional' })).toEqual([{ id: ID, name: 'Naco', province: 'Distrito Nacional' }]);
+    expect(api.ultima().consulta).toEqual({ q: 'na', provincia: 'Distrito Nacional' });
+    expect(api.ultima().cabeceras.Authorization).toBeUndefined();
+
+    const pagina = await adminSectorRepo.list({ q: 'na', provincia: 'Distrito Nacional', activo: 'true', pagina: 2 });
+    expect(pagina).toMatchObject({ page: 2, total: 26, items: [{ id: ID, name: 'Naco', active: true }] });
+    expect(api.ultima().consulta).toEqual({ q: 'na', provincia: 'Distrito Nacional', activo: 'true', pagina: '2', limite: '25' });
+    await adminSectorRepo.create({ nombre: 'Naco', provincia: 'Distrito Nacional', motivo: 'Lo piden las empresas' });
+    expect(api.ultima().cuerpo).toEqual({ nombre: 'Naco', provincia: 'Distrito Nacional', motivo: 'Lo piden las empresas' });
+    expect((await adminSectorRepo.get(ID)).createdAt).toBe('2026-12-01T10:00:00.000Z');
+    expect((await adminSectorRepo.update(ID, { activo: false, motivo: 'Duplicado de Naco' })).active).toBe(false);
+    await adminSectorRepo.remove(ID, 'Creado por error');
+    expect(api.ultima()).toMatchObject({ metodo: 'DELETE', cuerpo: { motivo: 'Creado por error' } });
+  });
+
   it('cuentas y administradores', async () => {
     const cuenta = ejemplo('GET', '/admin/cuentas/{rol}/{id}', { id: ID });
     api = instalarApiFalsa({

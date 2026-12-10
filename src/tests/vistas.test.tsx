@@ -95,8 +95,19 @@ describe('PW-25 · Las pantallas usan la fecha real (Santo Domingo), no una fech
   });
 });
 
-describe('PW-26 · Registro de empresa', () => {
-  async function llenarFormulario() {
+describe('PW-26 y PW-56 · Registro de empresa', () => {
+  const S_NACO = uuid(71);
+  const S_PIANTINI = uuid(70);
+  const SECTORES = {
+    'GET /catalogo/sectores': {
+      elementos: [
+        { idSector: S_NACO, nombre: 'Naco', provincia: 'Distrito Nacional' },
+        { idSector: S_PIANTINI, nombre: 'Piantini', provincia: 'Distrito Nacional' },
+      ],
+    },
+  };
+
+  async function llenarFormulario(conZona = true) {
     const escribir = (etiqueta: RegExp | string, valor: string) =>
       fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
     escribir('Razón social', 'Limpieza Brillante SRL');
@@ -109,7 +120,8 @@ describe('PW-26 · Registro de empresa', () => {
     escribir('Apellidos', 'Martínez');
     escribir('Correo del responsable', 'laura@brillante.do');
     escribir('Contraseña de acceso', 'Contrasena123');
-    fireEvent.change(screen.getByLabelText('Zona 1'), { target: { value: 'Naco' } });
+    // Y2 (DEC-08): la zona se escoge de la lista de sectores.
+    if (conZona) fireEvent.click(await screen.findByRole('button', { name: 'Naco · Distrito Nacional' }));
     const archivos = Array.from(document.querySelectorAll('input[type="file"]'));
     archivos.forEach((input, i) => {
       const archivo = new File(['x'], `doc${i}.pdf`, { type: 'application/pdf' });
@@ -118,36 +130,48 @@ describe('PW-26 · Registro de empresa', () => {
   }
 
   it('la política llega sin marcar, es obligatoria y no se envía nada si no se acepta', async () => {
-    api = instalarApiFalsa({});
+    api = instalarApiFalsa(SECTORES);
     irA(<CompanyRegisterView />);
     const politica = screen.getByRole('checkbox') as HTMLInputElement;
     expect(politica.checked).toBe(false);
     await llenarFormulario();
     fireEvent.click(screen.getByRole('button', { name: /Enviar solicitud/i }));
     expect(await screen.findByText(/Debes aceptar las políticas/i)).toBeInTheDocument();
-    expect(api.peticiones).toHaveLength(0);
+    expect(api.peticiones.filter((p) => p.metodo === 'POST')).toHaveLength(0);
+  });
+
+  it('PW-56: sin escoger un sector de la lista no se envía; no hay campo de texto libre para la zona', async () => {
+    api = instalarApiFalsa(SECTORES);
+    irA(<CompanyRegisterView />);
+    await llenarFormulario(false);
+    expect(screen.getByLabelText('Zona 1')).toHaveAttribute('type', 'search');
+    expect(screen.queryByPlaceholderText('Sector o zona (ej. Naco)')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Acepto/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Enviar solicitud/i }));
+    expect(await screen.findByText('Escoge al menos una zona de cobertura de la lista de sectores.')).toBeInTheDocument();
+    expect(api.peticiones.filter((p) => p.metodo === 'POST')).toHaveLength(0);
   });
 
   it('envía varias zonas, la versión de la política y muestra el expediente con el idEmpresa', async () => {
     api = instalarApiFalsa(
-      { 'POST /registro/empresa': ejemplo('POST', '/registro/empresa', { idEmpresa: ID2 }) },
+      { ...SECTORES, 'POST /registro/empresa': ejemplo('POST', '/registro/empresa', { idEmpresa: ID2 }) },
       { datos: { 'POST /registro/empresa': 'RegistroEmpresa' } }
     );
     irA(<CompanyRegisterView />);
     await llenarFormulario();
     fireEvent.click(screen.getByText(/Agregar otra zona/i));
-    fireEvent.change(screen.getByLabelText('Zona 2'), { target: { value: 'Piantini' } });
+    // En la zona 2, Naco ya está escogido y no se puede repetir.
+    expect(await screen.findByRole('button', { name: /Naco · Distrito Nacional \(ya agregado\)/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Piantini · Distrito Nacional' }));
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: /Enviar solicitud/i }));
 
     expect(await screen.findByText(ID2)).toBeInTheDocument();
-    const datos = JSON.parse(String(api.peticiones[0].formData!.get('datos')));
-    expect(datos.zonas).toEqual([
-      { zona: 'Naco', provincia: 'Distrito Nacional' },
-      { zona: 'Piantini', provincia: 'Distrito Nacional' },
-    ]);
+    const datos = JSON.parse(String(api.peticiones.find((p) => p.metodo === 'POST')!.formData!.get('datos')));
+    expect(datos.zonas).toEqual([{ idSector: S_NACO }, { idSector: S_PIANTINI }]);
     expect(datos.versionPolitica).toBe('1.0');
-    expect(JSON.stringify(datos)).not.toContain('Piantini","provincia":"Distrito Nacional"},{"zona":"Piantini');
+    // El registro es público: la lista de sectores se pide sin sesión.
+    expect(api.peticiones.find((p) => p.ruta === '/catalogo/sectores')!.cabeceras.Authorization).toBeUndefined();
   });
 });
 

@@ -93,20 +93,44 @@ describe('PW-43 · Empresa rechazada ve las observaciones y reenvía los documen
   });
 });
 
-describe('PW-44 · Zonas: alta, edición y el 409 al borrar una zona con personal', () => {
-  it('agrega y edita zonas; borrar una zona con personal muestra el 409 y no la quita', async () => {
+describe('PW-44 y PW-56 · Zonas: solo sectores de la lista, cambio de sector y el 409 al borrar', () => {
+  const S_PIANTINI = uuid(70);
+  const S_NACO = uuid(71);
+  const S_BELLA = uuid(72);
+  const CATALOGO = [
+    { idSector: S_BELLA, nombre: 'Bella Vista', provincia: 'Distrito Nacional' },
+    { idSector: S_NACO, nombre: 'Naco', provincia: 'Distrito Nacional' },
+    { idSector: S_PIANTINI, nombre: 'Piantini', provincia: 'Distrito Nacional' },
+    { idSector: uuid(73), nombre: 'Los Jardines', provincia: 'Santiago' },
+  ];
+
+  it('agrega una zona escogiendo un sector (envía solo idSector), vincula una zona escrita a mano y no borra con personal', async () => {
     sesion('certificada');
-    const zonas = [{ idZona: uuid(60), zona: 'Piantini', provincia: 'Distrito Nacional', personal: 2 }];
+    const zonas: { idZona: string; zona: string; provincia: string; personal: number; idSector: string | null }[] = [
+      { idZona: uuid(60), zona: 'Piantini', provincia: 'Distrito Nacional', personal: 2, idSector: S_PIANTINI },
+      { idZona: uuid(62), zona: 'Bella vista (escrita)', provincia: 'Distrito Nacional', personal: 0, idSector: null },
+    ];
+    const deCatalogo = (id: string) => CATALOGO.find((c) => c.idSector === id)!;
     api = instalarApiFalsa({
       'GET /empresa/perfil': perfil('certificada'),
       'GET /empresa/zonas': () => zonas.map((z) => ({ ...z })),
+      // El servidor filtra; la prueba imita ese filtro para ver qué consulta llega.
+      'GET /catalogo/sectores': (p: PeticionRegistrada) => ({
+        elementos: CATALOGO.filter(
+          (c) =>
+            (!p.consulta.q || c.nombre.toLowerCase().includes(p.consulta.q.toLowerCase())) &&
+            (!p.consulta.provincia || c.provincia === p.consulta.provincia)
+        ),
+      }),
       'POST /empresa/zonas': (p: PeticionRegistrada) => {
-        const z = { idZona: uuid(61), personal: 0, ...(p.cuerpo as { zona: string; provincia: string }) };
+        const c = deCatalogo((p.cuerpo as { idSector: string }).idSector);
+        const z = { idZona: uuid(61), zona: c.nombre, provincia: c.provincia, personal: 0, idSector: c.idSector };
         zonas.push(z);
         return z;
       },
-      [`PATCH /empresa/zonas/${uuid(61)}`]: (p: PeticionRegistrada) => {
-        Object.assign(zonas[1], p.cuerpo);
+      [`PATCH /empresa/zonas/${uuid(62)}`]: (p: PeticionRegistrada) => {
+        const c = deCatalogo((p.cuerpo as { idSector: string }).idSector);
+        Object.assign(zonas[1], { zona: c.nombre, provincia: c.provincia, idSector: c.idSector });
         return zonas[1];
       },
       [`DELETE /empresa/zonas/${uuid(60)}`]: new ErrorFalso(
@@ -122,18 +146,31 @@ describe('PW-44 · Zonas: alta, edición y el 409 al borrar una zona con persona
     );
     const seccion = await screen.findByRole('region', { name: 'Zonas de cobertura' });
     expect(await within(seccion).findByText('Piantini')).toBeInTheDocument();
+    const agregar = within(seccion).getByRole('form', { name: 'Agregar zona' });
 
-    fireEvent.change(within(seccion).getByLabelText('Zona nueva'), { target: { value: 'Naco' } });
-    fireEvent.click(within(seccion).getByRole('button', { name: 'Agregar zona' }));
+    // No hay texto libre: la zona nueva solo se escoge de la lista; sin escoger, no se puede agregar.
+    expect(within(agregar).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(agregar).getByRole('button', { name: 'Agregar zona' })).toBeDisabled();
+    const lista = await within(agregar).findByRole('list', { name: 'Sectores encontrados' });
+    expect(within(lista).getByRole('button', { name: /Piantini · Distrito Nacional \(ya agregado\)/ })).toBeDisabled();
+    expect(within(agregar).getByRole('combobox', { name: 'Provincia del sector' })).toHaveTextContent('Santiago');
+
+    fireEvent.change(within(agregar).getByLabelText('Zona nueva'), { target: { value: 'nac' } });
+    await waitFor(() => expect(api!.ultima().consulta).toEqual({ q: 'nac' }));
+    fireEvent.click(await within(agregar).findByRole('button', { name: 'Naco · Distrito Nacional' }));
+    expect(within(agregar).getByText('Naco · Distrito Nacional')).toBeInTheDocument();
+    fireEvent.click(within(agregar).getByRole('button', { name: 'Agregar zona' }));
     expect(await within(seccion).findByText('Naco')).toBeInTheDocument();
-    expect(api.peticiones.find((p) => p.metodo === 'POST')!.cuerpo).toEqual({ zona: 'Naco', provincia: 'Distrito Nacional' });
+    expect(api.peticiones.find((p) => p.metodo === 'POST')!.cuerpo).toEqual({ idSector: S_NACO });
 
-    const naco = within(seccion).getAllByTestId('zona')[1];
-    fireEvent.click(within(naco).getByRole('button', { name: 'Editar' }));
-    fireEvent.change(within(seccion).getByLabelText('Nombre de la zona'), { target: { value: 'Naco Norte' } });
-    fireEvent.click(within(seccion).getByRole('button', { name: 'Guardar' }));
-    expect(await within(seccion).findByText('Naco Norte')).toBeInTheDocument();
-    expect(api.peticiones.find((p) => p.metodo === 'PATCH')!.cuerpo).toEqual({ zona: 'Naco Norte' });
+    // La zona de antes de la lista se vincula a un sector.
+    const escrita = within(seccion).getAllByTestId('zona')[1];
+    expect(escrita).toHaveTextContent('Escrita a mano');
+    fireEvent.click(within(escrita).getByRole('button', { name: 'Escoger sector' }));
+    fireEvent.change(within(seccion).getByLabelText('Sector nuevo para Bella vista (escrita)'), { target: { value: 'bella' } });
+    fireEvent.click(await within(seccion).findByRole('button', { name: 'Bella Vista · Distrito Nacional' }));
+    expect(await within(seccion).findByText('Bella Vista')).toBeInTheDocument();
+    expect(api.peticiones.find((p) => p.metodo === 'PATCH')!.cuerpo).toEqual({ idSector: S_BELLA });
 
     const piantini = within(seccion).getAllByTestId('zona')[0];
     fireEvent.click(within(piantini).getByRole('button', { name: 'Borrar' }));

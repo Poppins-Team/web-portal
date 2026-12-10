@@ -4357,6 +4357,542 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/sectores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sectores, activos y desactivados, con filtros y paginado (superadmin y operaciones; aal2) */
+        get: {
+            parameters: {
+                query?: {
+                    provincia?: string;
+                    q?: string;
+                    activo?: "true" | "false";
+                    pagina?: number;
+                    limite?: number;
+                };
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Página de sectores */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PaginaSectores"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Crear un sector (con motivo; queda en la bitácora) (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "nombre": "Naco",
+                     *       "provincia": "Distrito Nacional",
+                     *       "motivo": "Lo piden las empresas de la zona"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevoSector"];
+                };
+            };
+            responses: {
+                /** @description Sector creado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SectorAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Ya existe un sector con ese nombre en esa provincia (sector_name_taken) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/sectores/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Un sector (superadmin y operaciones; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sector */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SectorAdmin"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sector no encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Borrar un sector que no usa ninguna zona ni dirección (con motivo); en uso: 409 has_history, se desactiva (superadmin y operaciones; aal2) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "Creado por error"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Sector borrado */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sector no encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description El sector está en uso: desactívelo (has_history) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Editar, activar o desactivar un sector (con motivo; un sector desactivado sale de la lista pública) (superadmin y operaciones; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "activo": false,
+                     *       "motivo": "Sector duplicado: se usa Naco"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioSector"];
+                };
+            };
+            responses: {
+                /** @description Sector */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SectorAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sector no encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nombre repetido en la provincia (sector_name_taken) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/servicios-adicionales": {
         parameters: {
             query?: never;
@@ -5949,6 +6485,101 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Categorias"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalogo/sectores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sectores activos del catálogo, por nombre (público; BACKEND-3, DEC-08) */
+        get: {
+            parameters: {
+                query?: {
+                    provincia?: string;
+                    q?: string;
+                };
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sectores */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Sectores"];
                     };
                 };
                 /** @description Petición inválida */
@@ -18570,6 +19201,11 @@ export interface components {
             /** @description null borra las coordenadas (va junto con longitud: null) */
             latitud?: number | null;
             longitud?: number | null;
+            /**
+             * Format: uuid
+             * @description Sector del catálogo (GET /catalogo/sectores); con él, `sector` toma el nombre del catálogo
+             */
+            idSector?: string;
         };
         CambioDisponibilidad: {
             /** @enum {string} */
@@ -18625,6 +19261,14 @@ export interface components {
                 activo: boolean;
             }[];
         };
+        CambioSector: {
+            nombre?: string;
+            provincia?: string;
+            /** @description false: deja de salir en la lista pública */
+            activo?: boolean;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         CambioTelefono: {
             numero?: string;
             /** @enum {string} */
@@ -18635,6 +19279,11 @@ export interface components {
         CambioZona: {
             zona?: string;
             provincia?: string;
+            /**
+             * Format: uuid
+             * @description Sector del catálogo (GET /catalogo/sectores); con él, zona y provincia toman sus valores
+             */
+            idSector?: string;
         };
         CancelarReserva: {
             motivo: string;
@@ -18847,6 +19496,8 @@ export interface components {
             /** @description Pin del hogar o geocodificación del servidor; nulo si no hay */
             latitud: number | null;
             longitud: number | null;
+            /** @description Sector del catálogo; nulo si la dirección es solo texto (D-4) */
+            idSector?: string | null;
         };
         /** @description Todo nulo si el servicio de mapas no está configurado o no encontró nada: el hogar escribe la dirección */
         DireccionSugerida: {
@@ -19155,6 +19806,10 @@ export interface components {
             /** @enum {string} */
             estado: "visible" | "oculta";
         };
+        MotivoAdministrador: {
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         MotivoSuspension: {
             motivo: string;
             /**
@@ -19189,13 +19844,19 @@ export interface components {
         NuevaDireccion: {
             alias?: string | null;
             calle: string;
-            sector: string;
+            /** @description Obligatorio si no llega idSector (texto libre mientras los clientes pasan a la lista, D-4) */
+            sector?: string;
             ciudad: string;
             principal?: boolean;
             /** @description Latitud del pin, entre 17.3 y 20.0 */
             latitud?: number;
             /** @description Longitud del pin, entre -72.1 y -68.2 */
             longitud?: number;
+            /**
+             * Format: uuid
+             * @description Sector del catálogo (GET /catalogo/sectores); con él, `sector` toma el nombre del catálogo
+             */
+            idSector?: string;
         };
         NuevaIncidencia: {
             /** @enum {string} */
@@ -19223,8 +19884,15 @@ export interface components {
             notas?: string;
         };
         NuevaZona: {
-            zona: string;
-            provincia: string;
+            /** @description Obligatoria si no llega idSector (texto libre mientras los clientes pasan a la lista, D-4) */
+            zona?: string;
+            /** @description Obligatoria si no llega idSector */
+            provincia?: string;
+            /**
+             * Format: uuid
+             * @description Sector del catálogo (GET /catalogo/sectores); con él, zona y provincia toman sus valores
+             */
+            idSector?: string;
         };
         NuevoAdministrador: {
             nombres: string;
@@ -19277,6 +19945,12 @@ export interface components {
                 horaInicio: string;
                 horaFin: string;
             }[];
+        };
+        NuevoSector: {
+            nombre: string;
+            provincia: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         NuevoTelefono: {
             numero: string;
@@ -19333,6 +20007,8 @@ export interface components {
                 valorAnterior: string | null;
                 /** @description Valor de configuración después del cambio */
                 valorNuevo: string | null;
+                /** @description BACKEND-3: el motivo que escribió el administrador (nulo en las acciones que no lo piden) */
+                motivo?: string | null;
             }[];
             pagina: number;
             limite: number;
@@ -19660,6 +20336,12 @@ export interface components {
             limite: number;
             total: number;
         };
+        PaginaSectores: {
+            elementos: components["schemas"]["SectorAdmin"][];
+            pagina: number;
+            limite: number;
+            total: number;
+        };
         PaginaTickets: {
             elementos: components["schemas"]["TicketResumen"][];
             pagina: number;
@@ -19929,8 +20611,15 @@ export interface components {
                 descripcion?: string;
             };
             zonas: {
-                zona: string;
-                provincia: string;
+                /** @description Obligatoria si no llega idSector (D-4) */
+                zona?: string;
+                /** @description Obligatoria si no llega idSector */
+                provincia?: string;
+                /**
+                 * Format: uuid
+                 * @description BACKEND-3: sector del catálogo (GET /catalogo/sectores); con él, zona y provincia salen del catálogo
+                 */
+                idSector?: string;
             }[];
             responsable: {
                 nombres: string;
@@ -20310,6 +20999,23 @@ export interface components {
         ResultadoLiquidacion: {
             liquidados: number;
         };
+        SectorAdmin: {
+            /** Format: uuid */
+            idSector: string;
+            nombre: string;
+            provincia: string;
+            activo: boolean;
+            /** @description Fecha ISO 8601 */
+            fechaCreacion: string;
+        };
+        Sectores: {
+            elementos: {
+                /** Format: uuid */
+                idSector: string;
+                nombre: string;
+                provincia: string;
+            }[];
+        };
         Seguimiento: {
             /** Format: uuid */
             idReserva: string;
@@ -20529,6 +21235,8 @@ export interface components {
             provincia: string;
             /** @description Personal en la zona: si hay, no se borra */
             personal: number;
+            /** @description Sector del catálogo; nulo si la zona es solo texto (D-4) */
+            idSector?: string | null;
         };
     };
     responses: never;
