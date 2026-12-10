@@ -18,7 +18,9 @@ import { ErrorDetalle } from '@/components/ui/ErrorDetalle';
  * - El avance operativo (en camino, en ejecución, completada) lo registra el personal en la app móvil.
  * - El selector de personal ofrece solo `personalSugerido` (verificado, activo, disponible y libre).
  * - Subtotal, ITBIS, comisión y neto vienen de la API; el portal no calcula montos.
- * - Reasignar solo se ofrece cuando la trabajadora ya confirmó la recepción (regla vigente de la API).
+ * - Reasignar se ofrece mientras la reserva siga confirmada, haya confirmado o no la recepción el
+ *   personal (DEC-03). Si la API la rechaza (409), se muestra su motivo.
+ * - Una reserva marcada por el servidor para revisión (DEC-06) muestra el aviso con el motivo.
  */
 export const BookingDetailView: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -80,9 +82,8 @@ export const BookingDetailView: React.FC = () => {
   }
 
   const reassigning = Boolean(booking.assignedStaffId);
-  // La API solo permite reasignar una vez que la trabajadora confirmó la recepción (409 si no).
-  const canReassign = reassigning && Boolean(booking.receptionConfirmedAt);
-  const canAssign = booking.status === 'confirmada' && !soloLectura && (!reassigning || canReassign);
+  // DEC-03: se asigna o reasigna mientras la reserva siga confirmada (antes de que el personal salga).
+  const canAssign = booking.status === 'confirmada' && !soloLectura;
 
   const handleAssignStaff = async () => {
     if (!selectedStaffId) {
@@ -107,8 +108,10 @@ export const BookingDetailView: React.FC = () => {
         type: 'success',
       });
     } catch (err: unknown) {
-      const msg = getErrorMessage(err, 'Error al asignar personal');
-      setErrorMsg(msg);
+      // El 409 trae el motivo en español (p. ej. "Solo se reasigna una reserva confirmada…").
+      const msg = getErrorMessage(err, reassigning ? 'No se pudo reasignar el personal.' : 'No se pudo asignar el personal.');
+      setErrorMsg(reassigning ? `No se pudo reasignar: ${msg}` : msg);
+      void loadDetail(true);
       addToast({ title: 'Error de asignación', description: msg, type: 'error' });
     } finally {
       setAssigning(false);
@@ -194,8 +197,18 @@ export const BookingDetailView: React.FC = () => {
         </div>
       </div>
 
+      {booking.requiresReview && (
+        <div
+          role="status"
+          style={{ padding: '12px 16px', background: '#fdf3e0', color: 'var(--warn)', borderRadius: '12px', fontSize: '12px', border: '1px solid #f9e2b8' }}
+        >
+          <b>Requiere revisión.</b> {booking.reviewReason ?? 'Poppins marcó esta reserva para revisión.'}
+        </div>
+      )}
+
       {errorMsg && (
         <div
+          role="alert"
           style={{
             padding: '12px 16px',
             background: '#fbe7e7',
@@ -346,9 +359,10 @@ export const BookingDetailView: React.FC = () => {
                   Especialista asignado:
                 </span>
                 <b style={{ color: 'var(--ink)', fontSize: '14px' }}>{booking.assignedStaffName}</b>
-                {!booking.receptionConfirmedAt && booking.status === 'confirmada' && (
+                {booking.status === 'confirmada' && (
                   <span className="proto-muted" style={{ display: 'block', marginTop: 4 }}>
-                    Aún no confirma la recepción. Podrás reasignar cuando lo haga.
+                    {booking.receptionConfirmedAt ? 'Confirmó la recepción.' : 'Aún no confirma la recepción.'} Puedes
+                    reasignarla mientras la reserva siga confirmada.
                   </span>
                 )}
               </div>

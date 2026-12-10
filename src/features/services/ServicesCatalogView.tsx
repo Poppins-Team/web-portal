@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { catalogRepository } from '@/repositories';
+import { catalogRepository, MAX_DESCRIPCION_OFERTA } from '@/repositories';
 import type { CatalogService } from '@/types';
 import { formatCurrencyRD } from '@/utils/format';
 import { getErrorMessage } from '@/lib/api';
@@ -9,12 +9,34 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Drawer } from '@/components/ui/Drawer';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { AdicionalesEmpresa } from './AdicionalesEmpresa';
+import { SolicitarCategoria } from './SolicitarCategoria';
+
+const campo: React.CSSProperties = {
+  width: '100%',
+  padding: '9px 12px',
+  borderRadius: '10px',
+  border: '1px solid var(--line)',
+  font: 'inherit',
+  fontSize: '12.5px',
+};
+const etiqueta: React.CSSProperties = { fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' };
+
+function EstadoOferta({ s }: { s: CatalogService }) {
+  if (s.retired) return <span className="proto-badge b-gray">Retirada del catálogo</span>;
+  if (!s.offered) return <span className="proto-badge b-gray">No ofrecido</span>;
+  if (s.paused) return <span className="proto-badge b-warn">Pausado</span>;
+  return <span className="proto-badge b-ok">Ofrecido</span>;
+}
 
 /**
- * Servicios de la empresa: todas las categorías del catálogo con su estado en la empresa
- * (ofrecida con precio y duración, o no ofrecida). La empresa fija su precio y su duración; el
- * catálogo no muestra valores de referencia (DEC-17). Los adicionales y la pausa llegan con la
- * ORDEN-ALAN-WEB-4.
+ * Servicios de la empresa: las categorías del catálogo con su estado en la empresa (ofrecida, pausada
+ * o no ofrecida), con precio, duración y una descripción propia de la oferta. La empresa fija su precio
+ * y su duración; el catálogo no muestra valores de referencia (DEC-17).
+ *
+ * Una categoría retirada del catálogo que la empresa todavía ofrece sale al final como "Retirada del
+ * catálogo": no se puede editar ni volver a ofrecer, solo dejar de ofrecer. Debajo van los servicios
+ * adicionales y el botón para pedir una categoría nueva (ticket `solicitud_categoria`).
  */
 export const ServicesCatalogView: React.FC = () => {
   const { addToast } = useUIStore();
@@ -25,10 +47,13 @@ export const ServicesCatalogView: React.FC = () => {
   const [editing, setEditing] = useState<CatalogService | null>(null);
   const [price, setPrice] = useState('');
   const [minutes, setMinutes] = useState('');
+  const [ownDescription, setOwnDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [toRemove, setToRemove] = useState<CatalogService | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [pausing, setPausing] = useState<string | null>(null);
+  const [requesting, setRequesting] = useState(false);
 
   const fetchServices = async () => {
     try {
@@ -50,11 +75,12 @@ export const ServicesCatalogView: React.FC = () => {
     setEditing(service);
     setPrice(service.price === null ? '' : String(service.price));
     setMinutes(service.durationMinutes === null ? '' : String(service.durationMinutes));
+    setOwnDescription(service.ownDescription ?? '');
     setFormError(null);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!editing) return;
     const priceValue = Number(price);
     const minutesValue = Number(minutes);
@@ -66,10 +92,18 @@ export const ServicesCatalogView: React.FC = () => {
       setFormError('La duración debe ser de 15 minutos o más.');
       return;
     }
+    if (ownDescription.trim().length > MAX_DESCRIPCION_OFERTA) {
+      setFormError(`La descripción admite hasta ${MAX_DESCRIPCION_OFERTA} caracteres.`);
+      return;
+    }
     setSaving(true);
     setFormError(null);
     try {
-      await catalogRepository.save(editing.id, { price: priceValue, durationMinutes: minutesValue });
+      await catalogRepository.save(editing.id, {
+        price: priceValue,
+        durationMinutes: minutesValue,
+        ownDescription: ownDescription.trim() || null,
+      });
       addToast({
         title: editing.offered ? 'Servicio actualizado' : 'Servicio ofrecido',
         description: `"${editing.name}" quedó en tu catálogo. Las reservas existentes conservan su precio.`,
@@ -81,6 +115,25 @@ export const ServicesCatalogView: React.FC = () => {
       setFormError(getErrorMessage(err, 'No se pudo guardar el servicio.'));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const togglePause = async (s: CatalogService) => {
+    setPausing(s.id);
+    try {
+      await catalogRepository.save(s.id, { paused: !s.paused });
+      addToast({
+        title: s.paused ? 'Servicio reanudado' : 'Servicio pausado',
+        description: s.paused
+          ? `Los hogares vuelven a ver "${s.name}".`
+          : `"${s.name}" no recibe reservas nuevas hasta que lo reanudes. Las reservas existentes siguen igual.`,
+        type: 'success',
+      });
+      await fetchServices();
+    } catch (err) {
+      addToast({ title: 'No se pudo cambiar la pausa', description: getErrorMessage(err), type: 'error' });
+    } finally {
+      setPausing(null);
     }
   };
 
@@ -106,10 +159,15 @@ export const ServicesCatalogView: React.FC = () => {
 
   return (
     <div className="proto-pane">
-      <div style={{ marginBottom: '16px' }}>
+      <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <span className="proto-muted" style={{ fontSize: '12px' }}>
           Elige qué servicios del catálogo de Poppins ofreces y a qué precio. Tú fijas el precio y la duración.
         </span>
+        {!soloLectura && (
+          <button className="tbtn" onClick={() => setRequesting(true)}>
+            Solicitar una categoría
+          </button>
+        )}
       </div>
 
       <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
@@ -121,13 +179,14 @@ export const ServicesCatalogView: React.FC = () => {
               <th>Estado</th>
               <th>Duración</th>
               <th>Precio base</th>
+              <th>Pausado</th>
               <th>Acción</th>
             </tr>
           </thead>
           <tbody>
             {services.length === 0 && (
               <tr>
-                <td colSpan={6} className="proto-muted" style={{ textAlign: 'center', padding: 24 }}>
+                <td colSpan={7} className="proto-muted" style={{ textAlign: 'center', padding: 24 }}>
                   El catálogo todavía no tiene servicios.
                 </td>
               </tr>
@@ -139,15 +198,16 @@ export const ServicesCatalogView: React.FC = () => {
                 </td>
                 <td>
                   <span className="proto-muted" style={{ fontSize: '12px', display: 'block', maxWidth: '340px' }}>
-                    {s.description ?? '—'}
+                    {s.ownDescription ?? s.description ?? '—'}
                   </span>
+                  {s.ownDescription && (
+                    <span className="proto-muted" style={{ fontSize: 10.5 }}>
+                      Tu descripción
+                    </span>
+                  )}
                 </td>
                 <td>
-                  {s.offered ? (
-                    <span className="proto-badge b-ok">Ofrecido</span>
-                  ) : (
-                    <span className="proto-badge b-gray">No ofrecido</span>
-                  )}
+                  <EstadoOferta s={s} />
                 </td>
                 <td>{s.durationMinutes === null ? '—' : `${s.durationMinutes} min`}</td>
                 <td>
@@ -159,8 +219,22 @@ export const ServicesCatalogView: React.FC = () => {
                     </b>
                   )}
                 </td>
+                <td>
+                  {s.offered && !s.retired ? (
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-label={`Pausado: ${s.name}`}
+                      checked={s.paused}
+                      disabled={soloLectura || pausing === s.id}
+                      onChange={() => void togglePause(s)}
+                    />
+                  ) : (
+                    '—'
+                  )}
+                </td>
                 <td style={{ display: 'flex', gap: 6 }}>
-                  {!soloLectura && (
+                  {!soloLectura && !s.retired && (
                     <button className={`tbtn ${s.offered ? '' : 'pri'}`} onClick={() => openForm(s)}>
                       {s.offered ? 'Editar' : 'Ofrecer'}
                     </button>
@@ -177,6 +251,8 @@ export const ServicesCatalogView: React.FC = () => {
         </table>
       </div>
 
+      <AdicionalesEmpresa soloLectura={soloLectura} />
+
       <Drawer
         isOpen={editing !== null}
         onClose={() => setEditing(null)}
@@ -187,7 +263,7 @@ export const ServicesCatalogView: React.FC = () => {
             <button className="tbtn" onClick={() => setEditing(null)}>
               Cancelar
             </button>
-            <button className="tbtn pri" onClick={handleSave} disabled={saving}>
+            <button className="tbtn pri" onClick={() => void handleSave()} disabled={saving}>
               {saving ? 'Guardando…' : 'Guardar'}
             </button>
           </>
@@ -200,34 +276,33 @@ export const ServicesCatalogView: React.FC = () => {
             </div>
           )}
           <div>
-            <label htmlFor="srv-price" style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+            <label htmlFor="srv-price" style={etiqueta}>
               Precio base (RD$, sin ITBIS)
             </label>
-            <input
-              id="srv-price"
-              type="number"
-              min={0}
-              step="0.01"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              required
-              style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid var(--line)', font: 'inherit', fontSize: '12.5px' }}
-            />
+            <input id="srv-price" type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} required style={campo} />
           </div>
           <div>
-            <label htmlFor="srv-min" style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+            <label htmlFor="srv-min" style={etiqueta}>
               Duración (minutos, mínimo 15)
             </label>
-            <input
-              id="srv-min"
-              type="number"
-              min={15}
-              step={5}
-              value={minutes}
-              onChange={(e) => setMinutes(e.target.value)}
-              required
-              style={{ width: '100%', padding: '9px 12px', borderRadius: '10px', border: '1px solid var(--line)', font: 'inherit', fontSize: '12.5px' }}
+            <input id="srv-min" type="number" min={15} step={5} value={minutes} onChange={(e) => setMinutes(e.target.value)} required style={campo} />
+          </div>
+          <div>
+            <label htmlFor="srv-desc" style={etiqueta}>
+              Tu descripción del servicio (opcional)
+            </label>
+            <textarea
+              id="srv-desc"
+              rows={4}
+              value={ownDescription}
+              onChange={(e) => setOwnDescription(e.target.value)}
+              maxLength={MAX_DESCRIPCION_OFERTA}
+              placeholder={editing?.description ?? 'Qué incluye tu servicio'}
+              style={campo}
             />
+            <span className="proto-muted" style={{ fontSize: 11 }}>
+              Los hogares la ven en tu ficha. Si la dejas vacía, se muestra la del catálogo. {ownDescription.trim().length}/{MAX_DESCRIPCION_OFERTA}
+            </span>
           </div>
         </form>
       </Drawer>
@@ -237,12 +312,18 @@ export const ServicesCatalogView: React.FC = () => {
         onCancel={() => setToRemove(null)}
         onConfirm={handleRemove}
         title="¿Dejar de ofrecer este servicio?"
-        description={`"${toRemove?.name ?? ''}" dejará de aparecer para los hogares. Si tiene reservas pendientes, la API no lo permitirá.`}
+        description={
+          toRemove?.retired
+            ? `"${toRemove.name}" ya no está en el catálogo de Poppins: si dejas de ofrecerlo, no podrás volver a agregarlo. Si tiene reservas pendientes, la API no lo permitirá.`
+            : `"${toRemove?.name ?? ''}" dejará de aparecer para los hogares. Si tiene reservas pendientes, la API no lo permitirá.`
+        }
         confirmLabel="Sí, dejar de ofrecer"
         cancelLabel="Volver"
         variant="danger"
         isLoading={removing}
       />
+
+      <SolicitarCategoria isOpen={requesting} onClose={() => setRequesting(false)} />
     </div>
   );
 };

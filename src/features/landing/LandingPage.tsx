@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import html from './landing.html?raw';
 import './landing.css';
 import { initLanding, shouldPlayIntro, type LandingOptions } from './landing';
+import { URL_APK_ANDROID } from '@/config/descargas';
 
 export type LandingPageProps = Pick<LandingOptions, 'routes' | 'intro' | 'scrollOffset' | 'onReady'>;
 
@@ -24,7 +25,8 @@ export default function LandingPage({ routes, intro, scrollOffset, onReady }: La
     const el = rootRef.current;
     if (!el) return;
     return initLanding(el, {
-      routes,
+      // El botón de Android descarga el APK piloto; iOS no tiene enlace ("Próximamente").
+      routes: { playStore: URL_APK_ANDROID, ...routes },
       intro,
       scrollOffset,
       onReady,

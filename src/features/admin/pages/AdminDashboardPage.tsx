@@ -4,47 +4,60 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import {
   adminBookingRepo,
   adminCompanyRepo,
+  adminReportRepo,
   adminReviewRepo,
   adminTicketRepo,
   adminVerificationRepo,
 } from '../services';
 import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
+import { tieneCapacidad, type Capacidad } from '../capacidades';
 import { STATUS_LABELS } from '@/utils/metrics';
+import { addDays, hoyEnSantoDomingo, parseLocalDate, toISODate } from '@/utils/dates';
 import { mensajeError } from '../components/Lista';
+import { enTandas } from '@/utils/enTandas';
 import type { AdminBookingStatus, Page } from '../types';
 
-/** Resultado de un indicador: el total que reporta la API o el error de esa consulta. */
-type Indicador = { ok: true; total: number } | { ok: false; error: unknown };
+/** Resultado de un indicador: el valor que reporta la API o el error de esa consulta. */
+type Resultado<T> = { ok: true; valor: T } | { ok: false; error: unknown };
+type Indicador = Resultado<number>;
 
-async function contar<T>(consulta: () => Promise<Page<T>>): Promise<Indicador> {
+async function intentar<T>(consulta: () => Promise<T>): Promise<Resultado<T>> {
   try {
-    return { ok: true, total: (await consulta()).total };
+    return { ok: true, valor: await consulta() };
   } catch (error) {
     return { ok: false, error };
   }
 }
 
+const total = <T,>(consulta: () => Promise<Page<T>>) => () => intentar(async () => (await consulta()).total);
+
 const ESTADOS_RESERVA: AdminBookingStatus[] = ['agendada', 'confirmada', 'en_camino', 'en_ejecucion', 'completada', 'cancelada'];
 
+type ClaveIndicador =
+  | 'reservas'
+  | 'revision'
+  | 'certificadas'
+  | 'pendientes'
+  | 'verificaciones'
+  | 'ticketsAbiertos'
+  | 'ticketsVencidos'
+  | 'resenasReportadas';
+
 interface Datos {
-  reservas: Indicador;
-  porEstado: Record<AdminBookingStatus, Indicador>;
-  certificadas?: Indicador;
-  pendientes?: Indicador;
-  verificaciones?: Indicador;
-  ticketsAbiertos?: Indicador;
-  ticketsVencidos?: Indicador;
-  resenasReportadas?: Indicador;
+  indicadores: Partial<Record<ClaveIndicador, Indicador>>;
+  /** Reservas creadas en los últimos 12 meses por estado (`GET /admin/reportes/reservas`). */
+  porEstado?: Resultado<Record<string, number>>;
 }
 
-const valor = (i: Indicador | undefined): string => (i && i.ok ? String(i.total) : '—');
-const fallo = (i: Indicador | undefined): string | null => (i && !i.ok ? mensajeError(i.error, 'No se pudo consultar.') : null);
+const valor = (i: Indicador | undefined): string => (i && i.ok ? String(i.valor) : '—');
+const fallo = (i: Resultado<unknown> | undefined): string | null =>
+  i && !i.ok ? mensajeError(i.error, 'No se pudo consultar.') : null;
 
 /**
  * A02 · Dashboard global (/admin/dashboard). Cada tarjeta es el `total` que devuelve la API con el
- * filtro correspondiente (limite=1); si una consulta falla, esa tarjeta muestra el error y las demás
- * siguen funcionando. Las cifras no se calculan en el navegador.
+ * filtro correspondiente (limite=1), incluida "Requieren revisión" (`requiereRevision=true`, DEC-06), y el gráfico por estado sale de un solo reporte del servidor.
+ * Solo se piden los indicadores que permiten las capacidades de `GET /yo`, y como mucho tres a la vez.
+ * Si una consulta falla, esa tarjeta muestra el error y las demás siguen funcionando.
  */
 export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -56,24 +69,42 @@ export const AdminDashboardPage: React.FC = () => {
     if (!user) return;
     setLoading(true);
     const uno = { pagina: 1, limite: 1 };
-    const puede = (p: Parameters<typeof hasPermission>[1]) => hasPermission(user.role, p);
+    const puede = (c: Capacidad) => tieneCapacidad(user, c);
+    const hoy = hoyEnSantoDomingo();
+    const haceUnAno = toISODate(addDays(parseLocalDate(hoy), -364));
 
-    const [reservas, ...estados] = await Promise.all([
-      contar(() => adminBookingRepo.list(uno)),
-      ...ESTADOS_RESERVA.map((estado) => contar(() => adminBookingRepo.list({ ...uno, estado }))),
-    ]);
-    const porEstado = Object.fromEntries(ESTADOS_RESERVA.map((e, i) => [e, estados[i]])) as Datos['porEstado'];
+    const consultas: [ClaveIndicador, () => Promise<Indicador>][] = [];
+    if (puede('view_bookings')) {
+      consultas.push(['reservas', total(() => adminBookingRepo.list(uno))]);
+      consultas.push(['revision', total(() => adminBookingRepo.list({ ...uno, requiereRevision: 'true' }))]);
+    }
+    if (puede('view_companies')) {
+      consultas.push(['certificadas', total(() => adminCompanyRepo.list({ ...uno, estado: 'certificada' }))]);
+      consultas.push(['pendientes', total(() => adminCompanyRepo.list({ ...uno, estado: 'pendiente' }))]);
+    }
+    if (puede('certify_companies')) {
+      consultas.push(['verificaciones', total(() => adminVerificationRepo.list({ ...uno, estado: 'pendiente' }))]);
+    }
+    if (puede('support_operations')) {
+      consultas.push(['ticketsAbiertos', total(() => adminTicketRepo.list({ ...uno, estado: 'abierto' }))]);
+      consultas.push(['ticketsVencidos', total(() => adminTicketRepo.list({ ...uno, sla: 'vencido' }))]);
+      consultas.push(['resenasReportadas', total(() => adminReviewRepo.list({ ...uno, estadoModeracion: 'reportada' }))]);
+    }
+    const conGrafico = puede('view_bookings') && puede('view_reports');
+    const tareas: (() => Promise<Resultado<unknown>>)[] = consultas.map(([, tarea]) => tarea);
+    if (conGrafico) {
+      tareas.push(() =>
+        intentar(async () => {
+          const reporte = await adminReportRepo.get('reservas', { desde: haceUnAno, hasta: hoy });
+          return Object.fromEntries(reporte.rows.map((f) => [f.key, f.count]));
+        })
+      );
+    }
 
-    const [certificadas, pendientes, verificaciones, ticketsAbiertos, ticketsVencidos, resenasReportadas] = await Promise.all([
-      puede('companies:view') ? contar(() => adminCompanyRepo.list({ ...uno, estado: 'certificada' })) : undefined,
-      puede('companies:view') ? contar(() => adminCompanyRepo.list({ ...uno, estado: 'pendiente' })) : undefined,
-      puede('verifications:review') ? contar(() => adminVerificationRepo.list({ ...uno, estado: 'pendiente' })) : undefined,
-      puede('tickets:manage') ? contar(() => adminTicketRepo.list({ ...uno, estado: 'abierto' })) : undefined,
-      puede('tickets:manage') ? contar(() => adminTicketRepo.list({ ...uno, sla: 'vencido' })) : undefined,
-      puede('reviews:moderate') ? contar(() => adminReviewRepo.list({ ...uno, estadoModeracion: 'reportada' })) : undefined,
-    ]);
-
-    setData({ reservas, porEstado, certificadas, pendientes, verificaciones, ticketsAbiertos, ticketsVencidos, resenasReportadas });
+    const resultados = await enTandas(tareas);
+    const indicadores = Object.fromEntries(consultas.map(([clave], i) => [clave, resultados[i] as Indicador]));
+    const porEstado = conGrafico ? (resultados[consultas.length] as Resultado<Record<string, number>>) : undefined;
+    setData({ indicadores, porEstado });
     setLoading(false);
   }, [user]);
 
@@ -83,10 +114,11 @@ export const AdminDashboardPage: React.FC = () => {
 
   if (loading || !user || !data) return <LoadingSkeleton rows={5} />;
 
-  const maxEstado = Math.max(1, ...ESTADOS_RESERVA.map((e) => (data.porEstado[e].ok ? (data.porEstado[e] as { total: number }).total : 0)));
-  const errores = [data.reservas, data.certificadas, data.pendientes, data.verificaciones, data.ticketsAbiertos, data.ticketsVencidos, data.resenasReportadas]
-    .map(fallo)
-    .filter((e): e is string => e !== null);
+  const ind = data.indicadores;
+  const conteo = (estado: string): number | null =>
+    data.porEstado?.ok ? data.porEstado.valor[estado] ?? 0 : null;
+  const maxEstado = Math.max(1, ...ESTADOS_RESERVA.map((e) => conteo(e) ?? 0));
+  const errores = [...Object.values(ind), data.porEstado].map(fallo).filter((e): e is string => e !== null);
 
   return (
     <div className="proto-pane">
@@ -102,62 +134,75 @@ export const AdminDashboardPage: React.FC = () => {
       )}
 
       <div className="kpis">
-        {hasPermission(user.role, 'bookings:view') && (
+        {ind.reservas && (
           <div className="kpi c1" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/reservas')}>
             <div className="lb">Reservas totales</div>
-            <div className="vl">{valor(data.reservas)}</div>
-            <div className="dl">{valor(data.porEstado.confirmada)} confirmadas</div>
+            <div className="vl">{valor(ind.reservas)}</div>
+            <div className="dl">
+              {conteo('confirmada') === null ? 'Todas las reservas' : `${conteo('confirmada')} confirmadas en los últimos 12 meses`}
+            </div>
           </div>
         )}
-        {data.certificadas && (
+        {ind.revision && (
+          <div
+            className="kpi c3"
+            style={{ cursor: 'pointer' }}
+            onClick={() => navigate('/admin/reservas?requiereRevision=true')}
+            aria-label={`Requieren revisión: ${valor(ind.revision)}`}
+          >
+            <div className="lb">Requieren revisión</div>
+            <div className="vl">{valor(ind.revision)}</div>
+            <div className="dl">Reservas atrasadas o con personal retirado</div>
+          </div>
+        )}
+        {ind.certificadas && (
           <div className="kpi c2" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/empresas')}>
             <div className="lb">Empresas certificadas</div>
-            <div className="vl">{valor(data.certificadas)}</div>
-            <div className="dl">{valor(data.pendientes)} pendientes</div>
+            <div className="vl">{valor(ind.certificadas)}</div>
+            <div className="dl">{valor(ind.pendientes)} pendientes</div>
           </div>
         )}
-        {data.verificaciones && (
+        {ind.verificaciones && (
           <div className="kpi c3" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/verificaciones?estado=pendiente')}>
             <div className="lb">Verificaciones pendientes</div>
-            <div className="vl">{valor(data.verificaciones)}</div>
+            <div className="vl">{valor(ind.verificaciones)}</div>
             <div className="dl">Personal y empresas por revisar</div>
           </div>
         )}
-        {data.ticketsAbiertos && (
+        {ind.ticketsAbiertos && (
           <div className="kpi c4" style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/soporte?estado=abierto')}>
             <div className="lb">Tickets abiertos</div>
-            <div className="vl">{valor(data.ticketsAbiertos)}</div>
+            <div className="vl">{valor(ind.ticketsAbiertos)}</div>
             <div className="dl">
-              {valor(data.ticketsVencidos)} con SLA vencido
-              {data.resenasReportadas ? ` · ${valor(data.resenasReportadas)} reseñas reportadas` : ''}
+              {valor(ind.ticketsVencidos)} con SLA vencido
+              {ind.resenasReportadas ? ` · ${valor(ind.resenasReportadas)} reseñas reportadas` : ''}
             </div>
           </div>
         )}
       </div>
 
-      {hasPermission(user.role, 'bookings:view') && (
+      {data.porEstado && (
         <div className="proto-card" style={{ marginTop: 16 }}>
           <div className="cardhead">
-            <div className="t">Reservas por estado · {valor(data.reservas)} en total</div>
+            <div className="t">Reservas por estado · creadas en los últimos 12 meses</div>
             <div className="a" onClick={() => navigate('/admin/reservas')} role="button" tabIndex={0}>
               Supervisar reservas
             </div>
           </div>
           <div className="bars">
             {ESTADOS_RESERVA.map((estado) => {
-              const ind = data.porEstado[estado];
-              const total = ind.ok ? ind.total : 0;
+              const n = conteo(estado);
               return (
                 <div
                   key={estado}
                   className={`bar ${estado === 'confirmada' ? 'hl' : ''}`}
-                  title={`${STATUS_LABELS[estado]}: ${valor(ind)}`}
+                  title={`${STATUS_LABELS[estado]}: ${n ?? '—'}`}
                   style={{ cursor: 'pointer' }}
                   onClick={() => navigate(`/admin/reservas?estado=${estado}`)}
                 >
-                  <div className="col" style={{ height: `${Math.max(8, Math.round((total / maxEstado) * 100))}%` }} />
+                  <div className="col" style={{ height: `${Math.max(8, Math.round(((n ?? 0) / maxEstado) * 100))}%` }} />
                   <div className="lb">
-                    {STATUS_LABELS[estado]} ({valor(ind)})
+                    {STATUS_LABELS[estado]} ({n ?? '—'})
                   </div>
                 </div>
               );

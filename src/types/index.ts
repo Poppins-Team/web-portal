@@ -54,6 +54,23 @@ export interface Booking {
   totalAmount: number;
   assignedStaffId: string | null;
   assignedStaffName: string | null;
+  /** DEC-06: el servidor la marcó para revisión (atraso o personal retirado); no cambia el estado. */
+  requiresReview: boolean;
+  reviewReason: string | null;
+}
+
+/** Filtros de `GET /empresa/reservas`; el servidor filtra y pagina. */
+export interface BookingFilters {
+  status?: BookingStatus | 'todas';
+  requiresReview?: boolean;
+  /** Código de la reserva o nombre del cliente (`q`). */
+  q?: string;
+  /** Servicio (`idCategoria`). */
+  categoryId?: string;
+  /** Personal asignado (`idPersonal`). */
+  staffId?: string;
+  pagina?: number;
+  limite?: number;
 }
 
 export interface BookingAddress {
@@ -132,6 +149,28 @@ export interface StaffDetail extends Staff {
   verifications: StaffVerification[];
 }
 
+/** Cambios de la ficha del personal (`PATCH /empresa/personal/{id}`): solo se envía lo indicado. */
+export interface StaffChanges {
+  firstName?: string;
+  lastName?: string;
+  zoneId?: string;
+  availability?: StaffAvailability;
+  categoryIds?: string[];
+  schedule?: StaffSchedule[];
+}
+
+/** Responsable del portal de la empresa (`GET /empresa/responsables`). */
+export interface CompanyManager {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string | null;
+  status: 'invitado' | 'activo' | 'suspendido';
+  invitedAt: string;
+  activatedAt: string | null;
+}
+
 export interface NewStaffInput {
   firstName: string;
   lastName: string;
@@ -149,11 +188,49 @@ export interface NewStaffInput {
 export interface CatalogService {
   id: string;
   name: string;
+  /** Descripción del catálogo general (la escribe Poppins). */
   description: string | null;
+  /** Descripción propia de la empresa para su oferta; los hogares la ven en su ficha. */
+  ownDescription: string | null;
   offered: boolean;
+  /** La empresa la pausó (`activo: false`): conserva precio y duración, pero no se reserva. */
+  paused: boolean;
+  /** La categoría salió del catálogo: la empresa la conserva, pero no puede ofrecerla ni editarla. */
+  retired: boolean;
   /** RD$; `null` si la empresa no la ofrece. */
   price: number | null;
   durationMinutes: number | null;
+}
+
+/** Cambios a la oferta de una categoría (`PUT /empresa/servicios/{id}`). Al ofrecerla, precio y duración son obligatorios. */
+export interface CatalogServiceChanges {
+  price?: number;
+  durationMinutes?: number;
+  ownDescription?: string | null;
+  paused?: boolean;
+}
+
+/** Servicio adicional del catálogo con su estado en la empresa. */
+export interface CompanyAddon {
+  id: string;
+  name: string;
+  offered: boolean;
+  paused: boolean;
+  /** RD$; `null` si la empresa no lo ofrece. */
+  price: number | null;
+}
+
+/** Primera configuración de una empresa recién certificada (X8): qué le falta para recibir reservas. */
+export interface CompanySetupStatus {
+  /** Zonas donde trabaja (`GET /empresa/zonas`). */
+  zones: number;
+  /** Servicios ofrecidos y no pausados, con su precio (`GET /empresa/servicios`). */
+  activeServices: number;
+  /** Personal registrado y personal ya aprobado (`GET /empresa/personal`). */
+  staff: number;
+  approvedStaff: number;
+  /** Cupos de hoy a 30 días (`total` de `GET /empresa/cupos`). */
+  upcomingSlots: number;
 }
 
 export interface CompanyZone {
@@ -161,6 +238,28 @@ export interface CompanyZone {
   zone: string;
   province: string;
   staffCount: number;
+}
+
+/** Un envío de documentos de la empresa y su decisión (`GET /empresa/verificacion`). */
+export interface CompanyVerificationRecord {
+  id: string;
+  status: 'pendiente' | 'aprobada' | 'rechazada';
+  observations: string | null;
+  sentAt: string;
+  decidedAt: string | null;
+  /** Solo los tipos (rnc, poliza, representante_legal): la API no expone las rutas. */
+  documents: string[];
+}
+
+export interface CompanyVerification {
+  companyStatus: CompanyStatus;
+  history: CompanyVerificationRecord[];
+}
+
+export interface CompanyDocuments {
+  rnc: File;
+  poliza: File;
+  representanteLegal: File;
 }
 
 export interface CompanyProfile {

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { adminReviewRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { useAdminAuthStore } from '../store';
-import { hasPermission } from '../permissions';
+import { usePuede } from '../capacidades';
 import type { AdminReview, ReviewModerationStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista } from '../components/Lista';
-import { formatDateShort } from '@/utils/format';
+import { FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
+import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
+import { formatDateShort, formatDateTime } from '@/utils/format';
 import { fechaSD } from '@/utils/dates';
 import { getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
@@ -29,21 +30,49 @@ const FILTROS: { valor: '' | ReviewModerationStatus; etiqueta: string }[] = [
   { valor: 'oculta', etiqueta: 'Ocultas' },
 ];
 
+const ORDEN = [
+  { valor: 'fechaCreacion', etiqueta: 'Fecha' },
+  { valor: 'calificacion', etiqueta: 'Calificación' },
+];
+
+const CALIFICACIONES = [5, 4, 3, 2, 1].map((n) => ({ valor: String(n), etiqueta: `${n} ★` }));
+
 /**
- * A09 · Moderación de reseñas (/admin/resenas). Filtro `estadoModeracion` y paginación del servidor.
- * Moderar envía `{ estado: 'visible' | 'oculta' }`. El contrato no trae el autor ni el motivo del reporte.
+ * A09 · Moderación de reseñas (/admin/resenas). Estado, calificación, empresa, fechas, orden y página
+ * van al servidor y quedan en la URL. Cada reseña reportada muestra el motivo que escribió la empresa
+ * (BE-008). El detalle se abre en un panel lateral (`?id=`) con el historial de la bitácora; el
+ * contrato no tiene `GET` de una reseña, así que el panel usa la fila de la página actual.
+ * Moderar envía `{ estado: 'visible' | 'oculta' }`. El contrato no trae el autor.
  */
 export const AdminReviewsPage: React.FC = () => {
-  const { user: actor } = useAdminAuthStore();
+  const puede = usePuede();
   const url = useParamsUrl();
   const estado = url.get('estadoModeracion') as '' | ReviewModerationStatus;
+  const calificacion = url.get('calificacion');
+  const idEmpresa = url.get('idEmpresa');
+  const desde = url.get('desde');
+  const hasta = url.get('hasta');
+  const orden = url.get('orden');
+  const direccion = url.get('direccion');
   const [savingId, setSavingId] = useState<string | null>(null);
-  const canModerate = actor ? hasPermission(actor.role, 'reviews:moderate') : false;
+  const canModerate = puede('support_operations');
 
   const lista = useListaServidor(
-    () => adminReviewRepo.list({ estadoModeracion: estado || undefined, pagina: url.pagina, limite: TAMANO_PAGINA_ADMIN }),
-    `${estado}|${url.pagina}`
+    () =>
+      adminReviewRepo.list({
+        estadoModeracion: estado || undefined,
+        calificacion: calificacion ? Number(calificacion) : undefined,
+        idEmpresa,
+        desde,
+        hasta,
+        orden: (orden || undefined) as 'calificacion' | undefined,
+        direccion: (direccion || undefined) as 'asc' | undefined,
+        pagina: url.pagina,
+        limite: TAMANO_PAGINA_ADMIN,
+      }),
+    [estado, calificacion, idEmpresa, desde, hasta, orden, direccion, url.pagina].join('|')
   );
+  const abierta = lista.data?.items.find((r) => r.id === url.abierto) ?? null;
 
   const handleModerate = async (review: AdminReview, nuevo: 'visible' | 'oculta') => {
     setSavingId(review.id);
@@ -62,6 +91,12 @@ export const AdminReviewsPage: React.FC = () => {
     <div className="proto-pane">
       <div className="filterbar">
         <Chips opciones={FILTROS} valor={estado} onCambiar={(v) => url.set({ estadoModeracion: v || undefined })} />
+      </div>
+      <div className="filterbar" style={{ alignItems: 'center' }}>
+        <FiltroSelect etiqueta="Calificación" valor={calificacion} opciones={CALIFICACIONES} onCambiar={(v) => url.set({ calificacion: v })} todos="Todas" />
+        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
+        <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
+        {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
       </div>
 
       <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
@@ -88,7 +123,7 @@ export const AdminReviewsPage: React.FC = () => {
               </thead>
               <tbody>
                 {items.map((r) => (
-                  <tr key={r.id}>
+                  <tr key={r.id} className="clickable" onClick={() => url.abrir(r.id)}>
                     <td>
                       <b>{r.companyName}</b>
                     </td>
@@ -105,12 +140,15 @@ export const AdminReviewsPage: React.FC = () => {
                           {r.tags.join(' · ')}
                         </div>
                       )}
+                      {r.reportReason && (
+                        <div style={{ fontSize: 11, color: 'var(--red)', marginTop: 4 }}>Motivo del reporte: {r.reportReason}</div>
+                      )}
                     </td>
                     <td>
                       <span className={`proto-badge ${BADGE[r.status]}`}>{ETIQUETA[r.status]}</span>
                     </td>
                     {canModerate && (
-                      <td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <div style={{ display: 'flex', gap: 6 }}>
                           {r.status !== 'oculta' && (
                             <button className="tbtn dg" disabled={savingId === r.id} onClick={() => handleModerate(r, 'oculta')}>
@@ -132,6 +170,40 @@ export const AdminReviewsPage: React.FC = () => {
           )}
         </EstadoLista>
       </div>
+
+      <PanelDetalle abierto={Boolean(url.abierto)} onCerrar={url.cerrar} titulo={abierta ? `Reseña de ${abierta.companyName}` : 'Reseña'} descripcion="Detalle de la reseña">
+        {!abierta ? (
+          <p className="proto-muted">Esta reseña no está en la página actual de la lista.</p>
+        ) : (
+          <>
+            <div style={{ fontSize: 12.5, lineHeight: 1.7 }}>
+              <span className={`proto-badge ${BADGE[abierta.status]}`}>{ETIQUETA[abierta.status]}</span>{' '}
+              <span className="proto-rating">{'★'.repeat(abierta.rating)}</span> · {formatDateTime(abierta.createdAt)}
+              <div>{abierta.comment ?? <span className="proto-muted">Sin comentario</span>}</div>
+              {abierta.tags.length > 0 && <div className="proto-muted">{abierta.tags.join(' · ')}</div>}
+            </div>
+            {abierta.reportReason && (
+              <div style={{ padding: '10px 12px', borderRadius: 10, background: '#fff0f2', border: '1px solid #f2b8c2', fontSize: 12.5 }}>
+                <b>Motivo del reporte de la empresa:</b> {abierta.reportReason}
+                {abierta.reportedAt && <div className="proto-muted">Reportada el {formatDateTime(abierta.reportedAt)}</div>}
+              </div>
+            )}
+            <EspacioAcciones>
+              {canModerate && abierta.status !== 'oculta' && (
+                <button className="tbtn dg" style={{ alignSelf: 'flex-start' }} disabled={savingId === abierta.id} onClick={() => handleModerate(abierta, 'oculta')}>
+                  Ocultar reseña
+                </button>
+              )}
+              {canModerate && abierta.status !== 'visible' && (
+                <button className="tbtn pri" style={{ alignSelf: 'flex-start' }} disabled={savingId === abierta.id} onClick={() => handleModerate(abierta, 'visible')}>
+                  Dejar visible
+                </button>
+              )}
+            </EspacioAcciones>
+            <HistorialBitacora entidad="resena" idEntidad={abierta.id} />
+          </>
+        )}
+      </PanelDetalle>
     </div>
   );
 };

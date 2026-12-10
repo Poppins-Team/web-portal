@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminConfigRepo } from '../services';
 import type { AdminConfigParams } from '../types';
-import { PERMISSION_MATRIX_ROWS } from '../permissions';
+import { CAPACIDAD_ETIQUETA, NIVEL_ETIQUETA, usePuede, type Capacidad } from '../capacidades';
+import { useAdminAuthStore } from '../store';
 import { estiloCampo, mensajeError } from '../components/Lista';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -36,14 +37,17 @@ const CampoNumero: React.FC<CampoNumeroProps> = ({ etiqueta, valor, min = 0, max
 );
 
 /**
- * A12 · Configuración global (/admin/configuracion). Solo `superadmin`. Los valores se leen de
- * `GET /admin/configuracion`; si la consulta falla se muestra el error (no se rellenan valores).
+ * A12 · Configuración global (/admin/configuracion). La lee quien tenga `view_settings` y la cambia
+ * quien tenga `edit_settings` (capacidades de `GET /yo`). Si la consulta falla se muestra el error.
  */
 export const AdminConfigPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<AdminConfigParams | null>(null);
+  const user = useAdminAuthStore((st) => st.user);
+  const puede = usePuede();
+  const editable = puede('edit_settings');
 
   const load = useCallback(async () => {
     try {
@@ -87,7 +91,7 @@ export const AdminConfigPage: React.FC = () => {
       <div className="proto-card">
         <div className="cardhead">
           <div className="t">Parámetros globales de la plataforma</div>
-          <span className="proto-badge b-wine">Solo Superadmin</span>
+          {!editable && <span className="proto-badge b-wine">Solo lectura</span>}
         </div>
         {form.updatedAt && (
           <div className="proto-muted" style={{ marginBottom: 10 }}>
@@ -96,6 +100,7 @@ export const AdminConfigPage: React.FC = () => {
         )}
 
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <fieldset disabled={!editable} style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
             <CampoNumero
               etiqueta="Comisión general (%)"
@@ -143,43 +148,32 @@ export const AdminConfigPage: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="submit" className="tbtn pri" disabled={saving}>
-              {saving ? 'Guardando…' : 'Guardar configuración'}
-            </button>
-          </div>
+          </fieldset>
+          {editable && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" className="tbtn pri" disabled={saving}>
+                {saving ? 'Guardando…' : 'Guardar configuración'}
+              </button>
+            </div>
+          )}
         </form>
       </div>
 
-      <div className="proto-card" style={{ padding: '12px 14px', overflowX: 'auto' }}>
-        <div className="cardhead">
-          <div className="t">Matriz de permisos por nivel administrativo</div>
-        </div>
-        <table className="proto-table">
-          <thead>
-            <tr>
-              <th>Operación</th>
-              <th>Soporte</th>
-              <th>Operaciones</th>
-              <th>Finanzas</th>
-              <th>Superadmin</th>
-            </tr>
-          </thead>
-          <tbody>
-            {PERMISSION_MATRIX_ROWS.map((row) => (
-              <tr key={row.operation}>
-                <td>
-                  <b>{row.operation}</b>
-                </td>
-                <td>{row.soporte}</td>
-                <td>{row.operaciones}</td>
-                <td>{row.finanzas}</td>
-                <td>{row.superadmin}</td>
-              </tr>
+      {user && (
+        <div className="proto-card">
+          <div className="cardhead">
+            <div className="t">Lo que puede hacer tu nivel ({NIVEL_ETIQUETA[user.role]})</div>
+          </div>
+          <p className="proto-muted" style={{ marginBottom: 8 }}>
+            Estas capacidades las define el servidor para tu nivel; el portal muestra u oculta cada pantalla y botón según esta lista.
+          </p>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.7 }}>
+            {user.capacidades.map((c) => (
+              <li key={c}>{CAPACIDAD_ETIQUETA[c as Capacidad] ?? c}</li>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </ul>
+        </div>
+      )}
     </div>
   );
 };

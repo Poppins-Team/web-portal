@@ -114,14 +114,23 @@ export const AdminReportsPage: React.FC = () => {
           )}
 
           {[
-            { titulo: 'Por categoría', filas: report.byCategory },
-            { titulo: 'Por método de pago', filas: report.byMethod },
+            {
+              titulo: 'Por categoría',
+              filas: report.byCategory,
+              nota: 'Cada reserva cuenta con el nombre que tenía la categoría al reservarse, aunque después se haya renombrado o retirado.',
+            },
+            { titulo: 'Por método de pago', filas: report.byMethod, nota: null },
           ]
             .filter((g) => g.filas.length > 0)
             .map((g) => (
               <div key={g.titulo} className="proto-card" style={{ marginTop: 16, overflowX: 'auto' }}>
                 <div className="cardhead">
                   <div className="t">{g.titulo}</div>
+                  {g.nota && (
+                    <span className="proto-muted" style={{ fontSize: 11 }}>
+                      {g.nota}
+                    </span>
+                  )}
                 </div>
                 <table className="proto-table">
                   <thead>
