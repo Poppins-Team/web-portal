@@ -28,6 +28,10 @@ export interface CampoFormulario {
   soloLectura?: boolean;
   /** Control propio (por ejemplo, el selector de sectores). */
   control?: (props: PropsControl) => React.ReactNode;
+  /** Lo que viaja en el cuerpo a partir del valor del control (por ejemplo, el `id` del sector escogido). */
+  aCuerpo?: (valor: unknown) => unknown;
+  /** Obligatorio en el formulario aunque el esquema no lo exija (por ejemplo, el sector de una dirección nueva). */
+  obligatorio?: boolean;
 }
 
 export interface FormularioEntidadProps<R> {
@@ -45,21 +49,27 @@ export interface FormularioEntidadProps<R> {
   conMotivo?: boolean;
   /** Errores de negocio de la API que se muestran junto a un campo (por ejemplo, un 409 de nombre repetido). */
   erroresPorCodigo?: Record<string, { campo: string; mensaje: string }>;
+  /** Valores que viajan siempre en el cuerpo y no se editan (por ejemplo, `versionPolitica`). */
+  fijos?: Valores;
   etiquetaEnviar?: string;
   enviar: (cuerpo: Valores) => Promise<R>;
   onHecho: (resultado: R) => void;
   onCancelar: () => void;
 }
 
+function valorDeCuerpo(c: CampoFormulario, valor: unknown): unknown {
+  if (c.aCuerpo) return c.aCuerpo(valor);
+  return typeof valor === 'string' ? valor.trim() : valor;
+}
+
 function cuerpoDe(campos: CampoFormulario[], valores: Valores, iniciales: Valores, modo: 'crear' | 'editar'): Valores {
   const cuerpo: Valores = {};
   for (const c of campos) {
     if (c.soloLectura) continue;
-    let valor = valores[c.nombre];
-    if (typeof valor === 'string') valor = valor.trim();
+    const valor = valorDeCuerpo(c, valores[c.nombre]);
     if (modo === 'editar') {
-      const inicial = typeof iniciales[c.nombre] === 'string' ? (iniciales[c.nombre] as string).trim() : iniciales[c.nombre];
-      if (valor !== inicial) cuerpo[c.nombre] = valor === '' ? null : valor;
+      const inicial = valorDeCuerpo(c, iniciales[c.nombre]);
+      if (valor !== inicial) cuerpo[c.nombre] = valor === '' || valor === undefined ? null : valor;
     } else if (valor !== undefined && valor !== '' && valor !== null) {
       cuerpo[c.nombre] = valor;
     }
@@ -84,6 +94,7 @@ export function FormularioEntidad<R>({
   modo,
   conMotivo = true,
   erroresPorCodigo = {},
+  fijos = {},
   etiquetaEnviar,
   enviar,
   onHecho,
@@ -108,8 +119,13 @@ export function FormularioEntidad<R>({
       setGeneral('No hay cambios que guardar.');
       return;
     }
-    const conElMotivo = conMotivo ? { ...cuerpo, motivo: motivo.trim() } : cuerpo;
+    const conFijos = { ...cuerpo, ...fijos };
+    const conElMotivo = conMotivo ? { ...conFijos, motivo: motivo.trim() } : conFijos;
     const encontrados = validarCuerpo(operacion, conElMotivo);
+    for (const c of campos) {
+      const falta = modo === 'crear' ? !(c.nombre in cuerpo) : cuerpo[c.nombre] === null;
+      if (c.obligatorio && falta && !encontrados[c.nombre]) encontrados[c.nombre] = 'Obligatorio.';
+    }
     if (conMotivo) {
       const delMotivo = errorMotivo(motivo);
       if (delMotivo) encontrados.motivo = delMotivo;

@@ -110,3 +110,51 @@ Rama `feature/gestion-backoffice-y2`, que sale de la de Y1.
   - PW-56: zonas de la empresa en `perfilEmpresa.test.tsx` y registro en `vistas.test.tsx` (sin campo de texto libre; sin sector no se envía; el cuerpo lleva `idSector`).
   - `operaciones.test.ts` cubre las seis rutas nuevas; la lista pública se pide sin sesión.
 - **Números:** tsc 0 errores; lint 0 errores y 2 avisos (los de `Lista.tsx`, de antes); 20 archivos y 172 pruebas; `npm run build` compila.
+
+## Y3 — Hogares (G3)
+
+Rama `feature/gestion-backoffice-y3`, que sale de `main` (`ed3bbfd`, con Y0 a Y2 ya integrados).
+
+### Contrato y línea base
+
+- `contrato/openapi.yaml` copiado del backend `1913594` (G3 en `main`); `contrato/ORIGEN.md` actualizado. `client-guide.md` no cambió.
+- `npm run contrato:tipos` regeneró `esquema.d.ts` y `restricciones.ts`.
+- Rutas nuevas, todas bajo `/admin/cuentas/hogar`: `POST` (alta), `PATCH /{id}`, `GET`, `POST`, `PATCH` y `DELETE` de `direcciones` y de `telefonos`, y `GET` y `DELETE` de `metodos-pago`. El detalle `Cuenta` de un hogar trae además `direcciones` y `telefonos`.
+- **Capacidades nuevas: ninguna.** `ADMIN_CAPABILITIES` no cambió en `1913594`. Las escrituras piden `manage_households` (superadmin y operaciones) y las lecturas `view_accounts` (superadmin, operaciones y soporte).
+- Línea base con el contrato nuevo, antes de tocar código: tsc 0 errores; lint 0 errores y 2 avisos (los de `Lista.tsx`); 20 archivos y 172 pruebas; `npm run build` compila.
+
+### Qué trae
+
+Todo sobre el patrón de Y1 (`FormularioEntidad` y `AccionAdministrativa`), siempre con motivo. Vive en `src/features/admin/hogares/` y se ve en Usuarios.
+
+- **Alta de hogar** ("+ Nuevo hogar", con `manage_households`): nombres, apellidos, correo y teléfono opcional. `versionPolitica` viaja fija con la política vigente. Al crear, abre el hogar nuevo.
+  - Si la respuesta trae `correoEnviado: false`, el detalle muestra: "La cuenta se creó, pero el correo no salió. Pídele que use «Olvidé mi contraseña»".
+  - Un `409 account_not_created` sale junto al correo.
+- **Edición del hogar** ("Editar datos del hogar"): nombres, apellidos, teléfono principal y correo. Solo viaja lo que cambió; vaciar el teléfono lo borra (`null`). Un `409 email_not_changed` sale junto al correo.
+- **Direcciones:** listar, agregar, editar, hacer principal y borrar. El sector se escoge con `SelectorSector` y viaja `idSector`; sin sector no se envía. Las direcciones escritas a mano antes muestran "Sin sector del catálogo" y se corrigen con Editar. El diálogo de borrar avisa que es para siempre y que las reservas guardan su propia copia.
+- **Teléfonos:** listar ("N de 5"), agregar, editar, hacer principal y borrar. Con 5 ya no se ofrece agregar; un `409 phone_limit` sale junto al número.
+- **Métodos de pago:** solo listar, tal como llegan enmascarados (tipo, marca, últimos 4 dígitos y vencimiento), y borrar. No hay botón de agregar.
+- **Permisos:** las secciones se ven con `view_accounts`; cada botón aparece con `manage_households`.
+- **Bitácora:** el historial y la página de auditoría reconocen las acciones de G3 (`crear_cuenta`, `editar_perfil`, `crear_direccion`, `editar_direccion`, `eliminar_direccion`, `crear_telefono`, `editar_telefono`, `eliminar_telefono` y `eliminar_metodo_pago`). La auditoría agrega los filtros "Dirección de hogar", "Teléfono de hogar" y "Método de pago", porque el backend anota esos cambios con su propia entidad.
+- **Patrón común:** `FormularioEntidad` acepta valores fijos (`fijos`), campos cuyo control guarda un objeto y envía otra cosa (`aCuerpo`) y campos obligatorios que el esquema no exige (`obligatorio`).
+- **Pruebas sin red:** la API falsa resuelve la plantilla del contrato también por método, como el servidor. Sin eso, `GET /admin/cuentas/hogar/{id}` caía en `/admin/cuentas/hogar/{id}`, que solo tiene `PATCH`, en lugar de `/admin/cuentas/{rol}/{id}`.
+
+### Pruebas
+
+En `src/tests/hogares.test.tsx` (9 casos), todo por `validarContrato`:
+
+- **PW-57 Hogares:** alta (validación, `409` junto al correo, cuerpo con `versionPolitica` y sin teléfono vacío, aviso con `correoEnviado: false`); alta con `correoEnviado: true` sin aviso; edición que solo envía lo cambiado; soporte ve sin botones y finanzas no ve ni pide las secciones.
+- **PW-58 Direcciones:** agregar exige un sector de la lista y envía `idSector`; editar una dirección escrita a mano le pone sector; borrar avisa, lleva el motivo y la quita de la lista.
+- **PW-59 Teléfonos:** agregar, hacer principal y borrar con motivo; `409 phone_limit` junto al número; con 5 no se ofrece agregar.
+- **PW-60 Métodos de pago:** lista enmascarada, sin agregar, borrar con motivo.
+
+Además, `operaciones.test.ts` cubre las 12 rutas nuevas.
+
+### Números
+
+tsc 0 errores; lint 0 errores y 2 avisos (los de `Lista.tsx`, de antes); 21 archivos y 182 pruebas; `npm run build` compila.
+
+### Consultas para Randy
+
+1. **Finanzas y `view_accounts`.** La orden de Y3 dice que soporte y finanzas solo ven, con `view_accounts`. En el backend `1913594`, `view_accounts` es de superadmin, operaciones y soporte, no de finanzas, y las lecturas de G3 la exigen. El portal sigue a `GET /yo`: hoy finanzas no ve direcciones, teléfonos ni métodos de pago del hogar. Si debe verlos, el cambio va en el backend.
+2. **Apellidos en la edición.** La orden nombra "nombres, teléfono y correo"; el contrato también acepta `apellidos` y el formulario lo incluye. Si no debe editarse, se quita.

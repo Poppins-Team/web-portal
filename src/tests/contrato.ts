@@ -63,14 +63,20 @@ const PLANTILLAS = Object.keys(documento.paths)
   }))
   .sort((a, b) => a.parametros - b.parametros);
 
-/** La plantilla del contrato para una ruta concreta (`/empresa/reservas/abc` → `/empresa/reservas/{id}`). */
-export function plantillaDe(ruta: string): string | null {
+/**
+ * La plantilla del contrato para una ruta concreta (`/empresa/reservas/abc` → `/empresa/reservas/{id}`). Con el método,
+ * como el servidor: entre las que encajan, la primera que tiene ese método (`GET /admin/cuentas/hogar/abc` es
+ * `/admin/cuentas/{rol}/{id}`, porque `/admin/cuentas/hogar/{id}` solo tiene `PATCH`).
+ */
+export function plantillaDe(ruta: string, metodo?: string): string | null {
   const sinConsulta = ruta.split('?')[0];
-  return PLANTILLAS.find(({ expresion }) => expresion.test(sinConsulta))?.plantilla ?? null;
+  const encajan = PLANTILLAS.filter(({ expresion }) => expresion.test(sinConsulta));
+  const conMetodo = metodo ? encajan.find(({ plantilla }) => documento.paths[plantilla][metodo.toLowerCase()]) : encajan[0];
+  return conMetodo?.plantilla ?? null;
 }
 
 function operacion(metodo: string, ruta: string): { plantilla: string; op: Operacion } {
-  const plantilla = plantillaDe(ruta);
+  const plantilla = plantillaDe(ruta, metodo);
   const op = plantilla ? documento.paths[plantilla][metodo.toLowerCase()] : undefined;
   if (!plantilla || !op) throw new Error(`El contrato no tiene ${metodo} ${ruta}.`);
   return { plantilla, op };

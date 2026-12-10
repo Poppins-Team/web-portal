@@ -41,10 +41,43 @@ export interface UserAccount {
 }
 
 export interface UserAccountDetail extends UserAccount {
+  firstNames: string;
+  lastNames: string;
   phone: string | null;
   totalBookings: number;
   tickets: { id: string; code: string; type: string; priority: string; status: string; bookingId: string | null; createdAt: string }[];
   incidents: { id: string; bookingId: string; type: string; status: string; createdAt: string }[];
+}
+
+/* ----------------------------- Hogares (Y3, G3) ----------------------------- */
+export interface HouseholdAddress {
+  id: string;
+  alias: string | null;
+  street: string;
+  sector: string;
+  city: string;
+  main: boolean;
+  /** Nulo si la dirección es solo texto (D-4). */
+  sectorId: string | null;
+}
+
+export type PhoneType = 'movil' | 'casa' | 'trabajo';
+
+export interface HouseholdPhone {
+  id: string;
+  number: string;
+  type: PhoneType;
+  main: boolean;
+}
+
+/** Enmascarado por el servidor: nunca llega el token ni el número completo. */
+export interface HouseholdPaymentMethod {
+  id: string;
+  type: 'tarjeta_credito' | 'tarjeta_debito' | 'transferencia';
+  brand: string | null;
+  lastDigits: string | null;
+  expiry: string | null;
+  isDefault: boolean;
 }
 
 /* ---------------------------------- Empresas ---------------------------------- */
