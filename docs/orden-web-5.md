@@ -62,7 +62,7 @@ En `665f222` no hay ninguna ruta de G3 a G8: el contrato solo agrega las de sect
 ### Consultas para Randy
 
 1. **Anexo B de la ORDEN-CC-BACKEND-3.** No está en ningún repositorio. La lista de arriba sale del contrato y conviene compararla con el anexo.
-2. **Sectores para soporte y finanzas.** El Anexo A de esta orden les da "Ver" en "Sectores y catálogo", pero `GET /admin/sectores` pide `manage_sectors` (solo superadmin y operaciones). Por ahora la pantalla de sectores se muestra solo con esa capacidad. Soporte y finanzas pueden ver los activos en los selectores, que usan la lista pública.
+2. **Sectores para soporte y finanzas (decidido el 10-dic-2026).** El Anexo A de esta orden les da "Ver" en "Sectores y catálogo", pero `GET /admin/sectores` pide `manage_sectors` (solo superadmin y operaciones). Decisión: se queda así. La pantalla de sectores se muestra solo con `manage_sectors`; soporte y finanzas ven los sectores activos en los selectores, que usan la lista pública.
 
 ## Y1 — Patrón común (G1)
 
@@ -95,7 +95,7 @@ Rama `feature/gestion-backoffice-y1`, que sale de la de Y0.
 Rama `feature/gestion-backoffice-y2`, que sale de la de Y1.
 
 - **Backoffice → Catálogo → Sectores** (`AdminSectores`):
-  - pestaña propia que pide `manage_sectors`; la vista queda en la URL (`?vista=sectores`). Soporte y finanzas no la ven (ver la consulta de Y0);
+  - pestaña propia que pide `manage_sectors`; la vista queda en la URL (`?vista=sectores`). Soporte y finanzas no la ven, según lo decidido (consulta 2 de Y0);
   - lista del servidor con búsqueda, provincia y estado en la URL y en la consulta; nada se filtra en el navegador. Las provincias del filtro salen de `GET /catalogo/sectores`;
   - "+ Nuevo sector" abre `FormularioEntidad` con `POST /admin/sectores`; el `409 sector_name_taken` sale junto al nombre; al crear, abre el sector nuevo;
   - en el panel de detalle: editar (solo viaja lo cambiado), desactivar o reactivar, y eliminar. Todo con motivo. Si el sector tiene zonas o direcciones (`409 has_history`), ofrece desactivarlo en su lugar;
