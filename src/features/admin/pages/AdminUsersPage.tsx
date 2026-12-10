@@ -17,6 +17,7 @@ import { VERSION_POLITICA } from '@/config/politica';
 import { showToast } from '@/utils/toast';
 import { formatDateShort } from '@/utils/format';
 import { fechaSD } from '@/utils/dates';
+import { BotonNuevo } from '../gestion/BotonNuevo';
 
 type NivelAsignable = Exclude<AdminRole, 'superadmin'>;
 
@@ -267,11 +268,7 @@ export const AdminUsersPage: React.FC = () => {
           ))}
         </select>
         <CampoBusqueda valor={q} onCambiar={(v) => url.set({ q: v })} placeholder="Buscar por nombre o correo…" etiqueta="Buscar cuentas" />
-        {canManageAdmins && (
-          <button className="tbtn pri" onClick={() => setCreateOpen(true)}>
-            + Nuevo administrador
-          </button>
-        )}
+        <BotonNuevo capacidad="manage_admins" etiqueta="Nuevo administrador" onClick={() => setCreateOpen(true)} />
       </div>
 
       <div className="filterbar" style={{ alignItems: 'center' }}>

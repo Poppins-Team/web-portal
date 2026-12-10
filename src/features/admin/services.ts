@@ -927,6 +927,7 @@ export const adminAuditRepo = {
         date: e.fecha,
         before: e.valorAnterior,
         after: e.valorNuevo,
+        reason: e.motivo ?? null,
       }))
     );
   },

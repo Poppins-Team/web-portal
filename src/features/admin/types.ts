@@ -331,6 +331,8 @@ export interface AuditEvent {
   date: string;
   before: string | null;
   after: string | null;
+  /** Por qué lo hizo (BACKEND-3, G1); las acciones anteriores no lo tienen. */
+  reason: string | null;
 }
 
 export type ReportType = 'ingresos' | 'reservas' | 'calificaciones' | 'empresas';

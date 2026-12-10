@@ -114,6 +114,7 @@ export const AdminAuditPage: React.FC = () => {
                   <th>Acción</th>
                   <th>Entidad</th>
                   <th>Anterior → Nuevo</th>
+                  <th>Motivo</th>
                 </tr>
               </thead>
               <tbody>
@@ -132,6 +133,7 @@ export const AdminAuditPage: React.FC = () => {
                       {e.before ? `${e.before} → ` : ''}
                       <b>{e.after ?? '—'}</b>
                     </td>
+                    <td style={{ fontSize: 11.5 }}>{e.reason ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

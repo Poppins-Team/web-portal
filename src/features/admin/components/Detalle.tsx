@@ -112,6 +112,11 @@ export function HistorialBitacora({ entidad, idEntidad }: HistorialProps) {
           {eventos.map((e) => (
             <li key={e.id}>
               <b>{ACCION[e.action] ?? e.action}</b> · {e.adminName} · {formatDateTime(e.date)}
+              {e.reason && (
+                <div style={{ fontSize: 11.5 }}>
+                  Motivo: {e.reason}
+                </div>
+              )}
               {(e.before || e.after) && (
                 <div className="proto-muted" style={{ fontSize: 11 }}>
                   {e.before ? `Antes: ${e.before}` : ''}

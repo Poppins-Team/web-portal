@@ -63,3 +63,29 @@ En `665f222` no hay ninguna ruta de G3 a G8: el contrato solo agrega las de sect
 
 1. **Anexo B de la ORDEN-CC-BACKEND-3.** No está en ningún repositorio. La lista de arriba sale del contrato y conviene compararla con el anexo.
 2. **Sectores para soporte y finanzas.** El Anexo A de esta orden les da "Ver" en "Sectores y catálogo", pero `GET /admin/sectores` pide `manage_sectors` (solo superadmin y operaciones). Por ahora la pantalla de sectores se muestra solo con esa capacidad. Soporte y finanzas pueden ver los activos en los selectores, que usan la lista pública.
+
+## Y1 — Patrón común (G1)
+
+Rama `feature/gestion-backoffice-y1`, que sale de la de Y0.
+
+- **`AccionAdministrativa`** (`src/features/admin/gestion/`):
+  - el botón aparece solo con la capacidad de `GET /yo`;
+  - el diálogo lista "Qué va a pasar" en palabras simples y pide el motivo, de 5 a 500 caracteres, con contador;
+  - sin motivo válido no se envía nada;
+  - al terminar, avisa del resultado y refresca el detalle (`onHecho`);
+  - un 400 sobre el `motivo` queda junto al campo; cualquier otro error, en un aviso dentro del diálogo;
+  - un `409 has_history` ofrece "Desactivar en su lugar" con el mismo motivo (§3.4).
+- **`FormularioEntidad`:**
+  - valida el cuerpo con las reglas del contrato de su operación ("MÉTODO /plantilla") antes de enviarlo;
+  - pone junto a cada campo los errores de un 400 (`error.detalles.campos`) y los de negocio que se le indiquen (por ejemplo, el 409 de nombre repetido);
+  - en "editar" solo envía lo que cambió;
+  - los campos de solo lectura no tienen control de edición (§3.5).
+- **Reglas del contrato:**
+  - `npm run contrato:tipos` genera también `src/lib/api/restricciones.ts`: tipo, obligatorio, largos, rangos y opciones de cada campo de los cuerpos JSON (unos 25 KB sin comprimir). Así el portal valida sin cargar el contrato entero.
+  - Una prueba comprueba que el archivo coincide con `contrato/openapi.yaml`.
+- **`BotonNuevo`:** botón "Nuevo" según la capacidad de la ruta de alta. Ya lo usa "Nuevo administrador". En el resto de las listas llega con la pantalla de cada entidad: sectores en Y2; hogares, empresas, personal, reservas, tickets, avisos y ajustes cuando el backend publique sus rutas.
+- **Otros cambios:**
+  - `apiClient.delete` acepta cuerpo, porque el motivo también viaja al borrar.
+  - La bitácora muestra el `motivo`, tanto en el historial del panel de detalle como en la página de auditoría.
+- **Pruebas:** PW-54 en `src/tests/gestion.test.tsx` (10 casos), con las rutas de sectores ya publicadas y todo por `validarContrato`.
+- **Números:** tsc 0 errores; lint 0 errores y 2 avisos (los de `Lista.tsx`, de antes); 19 archivos y 166 pruebas; `npm run build` compila.
