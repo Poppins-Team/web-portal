@@ -8,6 +8,8 @@ import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
 import { CampoBusqueda, FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
 import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
+import { ReservasEnConflicto } from '../components/ReservasEnConflicto';
+import { reservasDelConflicto, type ReservaAsignada } from '@/features/staff/conflictos';
 import { Drawer } from '@/components/ui/Drawer';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { getErrorMessage } from '@/lib/api';
@@ -98,6 +100,8 @@ export const AdminUsersPage: React.FC = () => {
   const [credPassword, setCredPassword] = useState('');
 
   const [deleteTarget, setDeleteTarget] = useState<UserAccount | null>(null);
+  /** DEC-05: el 409 `staff_has_assignments` abre este diálogo, que ofrece forzar la acción. */
+  const [forzar, setForzar] = useState<{ target: UserAccount; accion: 'suspender' | 'eliminar'; reservas: ReservaAsignada[] } | null>(null);
   const [detail, setDetail] = useState<UserAccountDetail | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
@@ -168,7 +172,35 @@ export const AdminUsersPage: React.FC = () => {
       showToast(`Cuenta de ${target.name} ${suspender ? 'suspendida' : 'reactivada'}.`, 'success');
       await Promise.all([lista.recargar(), idAbierto ? loadDetail(rolAbierto, idAbierto) : undefined]);
     } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo cambiar el estado.'), 'error');
+      const reservas = suspender ? reservasDelConflicto(err) : null;
+      if (reservas) setForzar({ target, accion: 'suspender', reservas });
+      else showToast(getErrorMessage(err, 'No se pudo cambiar el estado.'), 'error');
+    }
+  };
+
+  /** Repite la acción con `forzar`: el servidor marca las reservas confirmadas del personal para revisión. */
+  const handleForzar = async () => {
+    if (!forzar) return;
+    const { target, accion } = forzar;
+    setSaving(true);
+    try {
+      if (accion === 'suspender') {
+        await adminUserRepo.suspend(target.role, target.id, { forzar: true });
+        showToast(`Cuenta de ${target.name} suspendida. Sus reservas confirmadas quedaron marcadas para revisión.`, 'warning');
+      } else {
+        const resultado = await adminUserRepo.remove(target.role, target.id, { forzar: true });
+        showToast(
+          `${resultado === 'anonimizado' ? 'Se anonimizaron los datos de la cuenta' : 'Cuenta eliminada'}. Sus reservas confirmadas quedaron marcadas para revisión.`,
+          'warning'
+        );
+      }
+      setForzar(null);
+      await Promise.all([lista.recargar(), idAbierto ? loadDetail(rolAbierto, idAbierto) : undefined]);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'No se pudo completar la acción.'), 'error');
+      setForzar(null);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -206,7 +238,13 @@ export const AdminUsersPage: React.FC = () => {
       );
       await lista.recargar();
     } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo eliminar la cuenta.'), 'error');
+      const reservas = reservasDelConflicto(err);
+      if (reservas) {
+        setForzar({ target: deleteTarget, accion: 'eliminar', reservas });
+        setDeleteTarget(null);
+      } else {
+        showToast(getErrorMessage(err, 'No se pudo eliminar la cuenta.'), 'error');
+      }
     } finally {
       setSaving(false);
     }
@@ -470,6 +508,32 @@ export const AdminUsersPage: React.FC = () => {
         variant="danger"
         isLoading={saving}
       />
+
+      <ConfirmDialog
+        isOpen={forzar !== null}
+        onCancel={() => setForzar(null)}
+        onConfirm={() => void handleForzar()}
+        title={`${forzar?.target.name ?? ''} tiene reservas asignadas`}
+        description={`No se ${forzar?.accion === 'eliminar' ? 'eliminó' : 'suspendió'} la cuenta. Puedes pedir a la empresa que reasigne estas reservas o forzar la acción: sus reservas confirmadas quedan marcadas para revisión y la empresa debe reasignarlas.`}
+        confirmLabel={forzar?.accion === 'eliminar' ? 'Forzar y eliminar' : 'Forzar y suspender'}
+        cancelLabel="Volver"
+        variant="danger"
+        isLoading={saving}
+      >
+        {forzar && (
+          <>
+            <ReservasEnConflicto
+              reservas={forzar.reservas}
+              titulo={forzar.reservas.length === 1 ? '1 reserva asignada:' : `${forzar.reservas.length} reservas asignadas:`}
+            />
+            {puede('view_bookings') && (
+              <button type="button" className="tbtn" onClick={() => navigate(`/admin/reservas?idPersonal=${forzar.target.id}`)}>
+                Ver sus reservas →
+              </button>
+            )}
+          </>
+        )}
+      </ConfirmDialog>
     </div>
   );
 };

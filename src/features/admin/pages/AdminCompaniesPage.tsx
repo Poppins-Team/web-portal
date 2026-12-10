@@ -6,6 +6,9 @@ import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
 import { CampoBusqueda, RangoFechas, SelectorOrden } from '../components/Filtros';
 import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
+import { ReservasEnConflicto } from '../components/ReservasEnConflicto';
+import { reservasDelConflicto, type ReservaAsignada } from '@/features/staff/conflictos';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useNavigate } from 'react-router-dom';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -77,6 +80,10 @@ export const AdminCompaniesPage: React.FC = () => {
   const [note, setNote] = useState('');
   const [commissionInput, setCommissionInput] = useState('');
   const [saving, setSaving] = useState(false);
+  /** DEC-04: reservas activas que devolvió el 409 al suspender; abre el diálogo para elegir la política. */
+  const [activas, setActivas] = useState<ReservaAsignada[] | null>(null);
+  const [politica, setPolitica] = useState<'' | 'mantener' | 'cancelar'>('');
+  const [errorPolitica, setErrorPolitica] = useState<string | null>(null);
 
   const canCertify = puede('certify_companies');
   const canEditCommission = puede('finance_operations');
@@ -120,7 +127,40 @@ export const AdminCompaniesPage: React.FC = () => {
       setNote('');
       await Promise.all([lista.recargar(), loadDetail(detail.id)]);
     } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo completar la acción.'), 'error');
+      const reservas = action === 'suspend' ? reservasDelConflicto(err, 'company_has_active_bookings') : null;
+      if (reservas) {
+        setPolitica('');
+        setErrorPolitica(null);
+        setActivas(reservas);
+      } else {
+        showToast(getErrorMessage(err, 'No se pudo completar la acción.'), 'error');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /** Segunda vuelta de la suspensión, con la política que eligió el administrador. */
+  const suspenderConPolitica = async () => {
+    if (!detail) return;
+    if (!politica) {
+      setErrorPolitica('Elige qué pasa con las reservas activas.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await adminCompanyRepo.suspend(detail.id, note, politica);
+      showToast(
+        politica === 'cancelar'
+          ? `${detail.name} suspendida. Sus reservas confirmadas se cancelaron y se reembolsan.`
+          : `${detail.name} suspendida. Sus reservas activas se mantienen.`,
+        'warning'
+      );
+      setActivas(null);
+      setNote('');
+      await Promise.all([lista.recargar(), loadDetail(detail.id)]);
+    } catch (err) {
+      setErrorPolitica(getErrorMessage(err, 'No se pudo suspender la empresa.'));
     } finally {
       setSaving(false);
     }
@@ -361,6 +401,45 @@ export const AdminCompaniesPage: React.FC = () => {
           )}
         </PanelDetalle>
       </div>
+
+      <ConfirmDialog
+        isOpen={activas !== null}
+        title="La empresa tiene reservas activas"
+        description="Para suspenderla, decide qué pasa con las reservas que ya tiene. La suspensión no se aplicó todavía."
+        confirmLabel="Suspender empresa"
+        cancelLabel="Volver"
+        variant="danger"
+        isLoading={saving}
+        onConfirm={() => void suspenderConPolitica()}
+        onCancel={() => setActivas(null)}
+      >
+        {activas && (
+          <ReservasEnConflicto
+            reservas={activas}
+            titulo={activas.length === 1 ? 'Tiene 1 reserva activa:' : `Tiene ${activas.length} reservas activas:`}
+          />
+        )}
+        <fieldset style={{ border: 'none', padding: 0, margin: '10px 0 0', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
+          <legend style={{ fontWeight: 600, marginBottom: 4 }}>¿Qué pasa con estas reservas?</legend>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+            <input type="radio" name="politicaReservas" value="mantener" checked={politica === 'mantener'} onChange={() => setPolitica('mantener')} />
+            <span>
+              <b>Mantener</b>: la empresa atiende las reservas ya hechas, pero no recibe nuevas.
+            </span>
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+            <input type="radio" name="politicaReservas" value="cancelar" checked={politica === 'cancelar'} onChange={() => setPolitica('cancelar')} />
+            <span>
+              <b>Cancelarlas y reembolsar</b>: se cancelan las confirmadas y el hogar recibe su reembolso.
+            </span>
+          </label>
+        </fieldset>
+        {errorPolitica && (
+          <div role="alert" style={{ marginTop: 8, color: '#a8071a', fontSize: 12.5 }}>
+            {errorPolitica}
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import type { Booking, BookingDetail, BookingStatus, Page } from '@/types';
+import type { Booking, BookingDetail, BookingFilters, Page } from '@/types';
 import { IBookingRepository } from './contracts';
 import {
   apiClient,
@@ -29,6 +29,8 @@ export function mapResumenReserva(r: ApiResumen): Booking {
     totalAmount: centavosToRD(r.totalCentavos),
     assignedStaffId: personal?.id ?? null,
     assignedStaffName: personal?.name ?? null,
+    requiresReview: r.requiereRevision ?? false,
+    reviewReason: r.motivoRevision ?? null,
   };
 }
 
@@ -76,14 +78,11 @@ export function mapDetalleReserva(r: ApiReservaDetalle): BookingDetail {
 }
 
 export class BookingRepository implements IBookingRepository {
-  async list(filters?: {
-    status?: BookingStatus | 'todas';
-    pagina?: number;
-    limite?: number;
-  }): Promise<Page<Booking>> {
+  async list(filters?: BookingFilters): Promise<Page<Booking>> {
     const res = await apiClient.get<ApiLista>(construirRuta(RUTAS.empresaReservas), {
       query: {
         estado: filters?.status && filters.status !== 'todas' ? filters.status : undefined,
+        requiereRevision: filters?.requiresReview ? 'true' : undefined,
         pagina: filters?.pagina ?? 1,
         limite: clampPageLimit(filters?.limite),
       },

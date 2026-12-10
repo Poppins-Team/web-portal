@@ -359,7 +359,7 @@ describe('PW-34 · Errores visibles (nunca ceros ni listas vacías)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/no se pudieron cargar/i);
   });
 
-  it('reducción de peticiones: superadmin hace 8 consultas (antes 13) y las reservas por estado salen de un solo reporte', async () => {
+  it('reducción de peticiones: superadmin hace 9 consultas (antes 13) y las reservas por estado salen de un solo reporte', async () => {
     sesionAdmin('superadmin');
     api = instalarApiFalsa({
       'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', {}, 12),
@@ -371,8 +371,10 @@ describe('PW-34 · Errores visibles (nunca ceros ni listas vacías)', () => {
     });
     irA(<AdminDashboardPage />);
     expect(await screen.findByText('Reservas totales')).toBeInTheDocument();
-    expect(api.peticiones).toHaveLength(8);
-    expect(api.peticiones.filter((p) => p.ruta === '/admin/reservas')).toHaveLength(1);
+    expect(api.peticiones).toHaveLength(9);
+    // Una para el total y otra para "Requieren revisión" (X7); ninguna por estado.
+    const reservas = api.peticiones.filter((p) => p.ruta === '/admin/reservas');
+    expect(reservas.map((p) => p.consulta.requiereRevision)).toEqual([undefined, 'true']);
   });
 
   it('finanzas solo pide lo que sus capacidades permiten (reservas, empresas y el reporte)', async () => {
@@ -384,7 +386,13 @@ describe('PW-34 · Errores visibles (nunca ceros ni listas vacías)', () => {
     });
     irA(<AdminDashboardPage />);
     expect(await screen.findByText('Reservas totales')).toBeInTheDocument();
-    expect(api.peticiones.map((p) => p.ruta).sort()).toEqual(['/admin/empresas', '/admin/empresas', '/admin/reportes/reservas', '/admin/reservas']);
+    expect(api.peticiones.map((p) => p.ruta).sort()).toEqual([
+      '/admin/empresas',
+      '/admin/empresas',
+      '/admin/reportes/reservas',
+      '/admin/reservas',
+      '/admin/reservas',
+    ]);
     expect(screen.queryByText('Tickets abiertos')).not.toBeInTheDocument();
   });
 

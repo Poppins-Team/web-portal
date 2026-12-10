@@ -35,6 +35,7 @@ const ESTADOS_RESERVA: AdminBookingStatus[] = ['agendada', 'confirmada', 'en_cam
 
 type ClaveIndicador =
   | 'reservas'
+  | 'revision'
   | 'certificadas'
   | 'pendientes'
   | 'verificaciones'
@@ -54,7 +55,7 @@ const fallo = (i: Resultado<unknown> | undefined): string | null =>
 
 /**
  * A02 · Dashboard global (/admin/dashboard). Cada tarjeta es el `total` que devuelve la API con el
- * filtro correspondiente (limite=1) y el gráfico por estado sale de un solo reporte del servidor.
+ * filtro correspondiente (limite=1), incluida "Requieren revisión" (`requiereRevision=true`, DEC-06), y el gráfico por estado sale de un solo reporte del servidor.
  * Solo se piden los indicadores que permiten las capacidades de `GET /yo`, y como mucho tres a la vez.
  * Si una consulta falla, esa tarjeta muestra el error y las demás siguen funcionando.
  */
@@ -73,7 +74,10 @@ export const AdminDashboardPage: React.FC = () => {
     const haceUnAno = toISODate(addDays(parseLocalDate(hoy), -364));
 
     const consultas: [ClaveIndicador, () => Promise<Indicador>][] = [];
-    if (puede('view_bookings')) consultas.push(['reservas', total(() => adminBookingRepo.list(uno))]);
+    if (puede('view_bookings')) {
+      consultas.push(['reservas', total(() => adminBookingRepo.list(uno))]);
+      consultas.push(['revision', total(() => adminBookingRepo.list({ ...uno, requiereRevision: 'true' }))]);
+    }
     if (puede('view_companies')) {
       consultas.push(['certificadas', total(() => adminCompanyRepo.list({ ...uno, estado: 'certificada' }))]);
       consultas.push(['pendientes', total(() => adminCompanyRepo.list({ ...uno, estado: 'pendiente' }))]);
@@ -137,6 +141,18 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="dl">
               {conteo('confirmada') === null ? 'Todas las reservas' : `${conteo('confirmada')} confirmadas en los últimos 12 meses`}
             </div>
+          </div>
+        )}
+        {ind.revision && (
+          <div
+            className="kpi c3"
+            style={{ cursor: 'pointer' }}
+            onClick={() => navigate('/admin/reservas?requiereRevision=true')}
+            aria-label={`Requieren revisión: ${valor(ind.revision)}`}
+          >
+            <div className="lb">Requieren revisión</div>
+            <div className="vl">{valor(ind.revision)}</div>
+            <div className="dl">Reservas atrasadas o con personal retirado</div>
           </div>
         )}
         {ind.certificadas && (

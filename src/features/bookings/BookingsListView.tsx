@@ -20,7 +20,8 @@ const STATUS_CHIPS: { value: BookingStatus | 'todas'; label: string }[] = [
 ];
 
 /**
- * Reservas recibidas. El estado y la página se piden a la API (`estado`, `pagina`, `limite`); la
+ * Reservas recibidas. El estado, "Requieren revisión" y la página se piden a la API (`estado`,
+ * `requiereRevision`, `pagina`, `limite`); la
  * búsqueda y los filtros por servicio y personal llegan con la ORDEN-ALAN-WEB-4 (D-6).
  */
 export const BookingsListView: React.FC = () => {
@@ -35,20 +36,24 @@ export const BookingsListView: React.FC = () => {
     ? (statusParam as BookingStatus)
     : 'todas';
   const pagina = Math.max(1, Number(searchParams.get('pagina')) || 1);
+  /** DEC-06: solo las reservas que el servidor marcó para revisión. */
+  const revision = searchParams.get('requiereRevision') === 'true';
 
   const load = useCallback(
     async (silencioso = false) => {
       try {
         if (!silencioso) setLoading(true);
         setError(null);
-        setResult(await bookingRepository.list({ status: statusFilter, pagina, limite: TAMANO_PAGINA }));
+        setResult(
+          await bookingRepository.list({ status: statusFilter, requiresReview: revision, pagina, limite: TAMANO_PAGINA })
+        );
       } catch (err) {
         if (!silencioso) setError(getErrorMessage(err, 'No fue posible cargar las reservas.'));
       } finally {
         setLoading(false);
       }
     },
-    [statusFilter, pagina]
+    [statusFilter, revision, pagina]
   );
 
   useEffect(() => {
@@ -83,6 +88,14 @@ export const BookingsListView: React.FC = () => {
             {chip.label}
           </div>
         ))}
+        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 8 }}>
+          <input
+            type="checkbox"
+            checked={revision}
+            onChange={(e) => updateParams({ requiereRevision: e.target.checked ? 'true' : null, pagina: null })}
+          />
+          Requieren revisión
+        </label>
       </div>
 
       <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
@@ -126,6 +139,11 @@ export const BookingsListView: React.FC = () => {
                   </td>
                   <td>
                     <span className={`proto-badge ${STATUS_BADGE[b.status]}`}>{STATUS_LABELS[b.status]}</span>
+                    {b.requiresReview && (
+                      <span className="proto-badge b-warn" style={{ marginLeft: 4 }} title={b.reviewReason ?? undefined}>
+                        Revisar
+                      </span>
+                    )}
                   </td>
                   <td>
                     {b.assignedStaffName ? (

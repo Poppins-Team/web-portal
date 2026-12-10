@@ -321,21 +321,33 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
   - PW-47 (4 casos), PW-48 (4) y PW-49 (3) en `catalogo.test.tsx`.
   - Las 3 operaciones nuevas de adicionales en `operaciones.test.ts`, más descripción, pausa, estado y orden.
 
+## X7 — Ciclo de vida (WEB-013, TRANS-006, DEC-03 a DEC-06)
+
+- **Reasignar (DEC-03).** La empresa puede reasignar mientras la reserva siga confirmada, haya confirmado o no la recepción el personal. Antes el portal esperaba la confirmación, y el backend ya no la pide. Si la API responde 409 (por ejemplo `reassignment_not_allowed` porque el personal ya salió), el detalle muestra "No se pudo reasignar:" con el motivo de la API y vuelve a leer la reserva. En camino o después, no se ofrece.
+- **Suspender una empresa con reservas activas (DEC-04).** Con 409 `company_has_active_bookings`, la empresa no se suspende y se abre un diálogo con las reservas (código, estado y fecha) y dos opciones, sin ninguna marcada:
+  - "Mantener": la empresa atiende lo ya reservado y no recibe nuevas.
+  - "Cancelarlas y reembolsar": se cancelan las confirmadas y el hogar recibe su reembolso.
+  Al confirmar, se vuelve a enviar con el mismo motivo y `politicaReservas`. Sin elegir, el diálogo lo pide y no envía nada.
+- **Forzar en el backoffice (DEC-05).** Suspender o eliminar personal con reservas asignadas da 409 `staff_has_assignments`. Ahora se abre un diálogo con la lista, un enlace a sus reservas y "Forzar y suspender" (`forzar: true` en el cuerpo) o "Forzar y eliminar" (`?forzar=true`). El aviso explica que sus reservas confirmadas quedan marcadas para revisión.
+  - `reservasDelConflicto` (de X5) ahora acepta los dos códigos; la lista va en `ReservasEnConflicto.tsx`.
+- **Requieren revisión (DEC-06):**
+  - Backoffice: tarjeta "Requieren revisión" en el dashboard (`total` de `GET /admin/reservas?requiereRevision=true&limite=1`) que lleva a Reservas filtradas; casilla "Requieren revisión" en Reservas (en la URL); marca "Revisar" en la fila con el motivo; aviso con el motivo en el detalle.
+  - Empresa: la misma tarjeta en el panel (`GET /empresa/reservas?requiereRevision=true&limite=1`), la casilla en Reservas, la marca en la fila y el aviso en el detalle.
+  - El dashboard del backoffice hace una consulta más: superadmin 9 (antes 8) y finanzas 5. Siguen como mucho 3 a la vez.
+  - La grilla de indicadores pasa de 4 columnas fijas a `auto-fit`, para que la quinta tarjeta quepa en la misma fila. En móvil siguen las 2 columnas.
+- **Pruebas:**
+  - PW-50 (3 casos), PW-51 (3) y PW-52 (3) en `cicloDeVida.test.tsx`.
+  - En `vistas.test.tsx` se actualizaron los conteos del dashboard.
+
 ## Estado actual (10-dic-2026) — para continuar
 
-- Hechos y con commit en `feature/parte2`: X0, X1, dashboard (menos peticiones), X2, X3, X4, X5 y X6. No hay push ni PR: falta la autorización de Randy y gh no está instalado. Cada sección de este archivo sirve de descripción del PR.
+- Hechos y con commit en `feature/parte2`: X0, X1, dashboard (menos peticiones), X2, X3, X4, X5, X6 y X7. No hay push ni PR: falta la autorización de Randy y gh no está instalado. Cada sección de este archivo sirve de descripción del PR.
 - Pendientes, en este orden:
-  1. **X7 — Ciclo de vida.**
-     - Reasignar mientras la reserva está confirmada, con el motivo del 409.
-     - Suspender una empresa con `company_has_active_bookings`: diálogo con la lista y "Mantener" o "Cancelarlas y reembolsar" (`politicaReservas`).
-     - "Forzar" en el backoffice: `forzar` en el cuerpo al suspender y en la consulta al eliminar.
-     - Filtro y tarjeta "Requieren revisión" (`requiereRevision=true`) en los dos dashboards. Pruebas PW-50 a PW-52.
-     - Ya hecho en X5: el diálogo DEC-05 de la empresa, con la lista de `staff_has_assignments` (`src/features/staff/conflictos.ts`, `DialogoCuentaPersonal.tsx`); se puede reutilizar.
-  2. **X8 — Landing y entrega.**
+  1. **X8 — Landing y entrega.**
      - Landing: APK de Android (el enlace lo da Randy), iOS "Próximamente" sin enlace, "Precios de ejemplo".
      - Reservas de la empresa: búsqueda `q` y filtros `idCategoria` e `idPersonal`.
      - Lista de primera configuración: zonas, servicios con precio, personal y cupos.
      - Ampliar `docs/prueba-de-humo.md` por rol y nivel. Prueba PW-53.
-  3. **PW-20:** capturas a 390 px y 1280 px de las pantallas de entrada, 2FA, configuración y registro. Se puede usar Edge con `--headless --screenshot`.
-  4. Al terminar: preguntar a Randy si se hace push y se abren los PR.
-- Línea base tras X6: tsc 0 errores; lint 0 errores y 2 avisos (en `Lista.tsx`, de antes); 16 archivos y 138 pruebas.
+  2. **PW-20:** capturas a 390 px y 1280 px de las pantallas de entrada, 2FA, configuración y registro. Se puede usar Edge con `--headless --screenshot`.
+  3. Al terminar: preguntar a Randy si se hace push y se abren los PR.
+- Línea base tras X7: tsc 0 errores; lint 0 errores y 2 avisos (en `Lista.tsx`, de antes); 17 archivos y 147 pruebas.

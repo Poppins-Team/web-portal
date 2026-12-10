@@ -189,8 +189,13 @@ export const adminUserRepo = {
   },
 
   /** El contrato no define cuerpo para suspender/reactivar; el servidor exige un objeto JSON vacío. */
-  async suspend(rol: AccountRole, id: string): Promise<UserAccountDetail> {
-    const res = await apiClient.post<ApiCuentaDetalle>(construirRuta(RUTAS.adminCuentaSuspender, { rol, id }), {});
+  /**
+   * Con `forzar`, un personal con reservas asignadas se suspende igual: el servidor marca sus reservas
+   * confirmadas para revisión (DEC-05). Sin `forzar`, responde 409 `staff_has_assignments` con la lista.
+   */
+  async suspend(rol: AccountRole, id: string, opciones: { forzar?: boolean } = {}): Promise<UserAccountDetail> {
+    const body: Peticion<'/admin/cuentas/{rol}/{id}/suspender', 'post'> = opciones.forzar ? { forzar: true } : {};
+    const res = await apiClient.post<ApiCuentaDetalle>(construirRuta(RUTAS.adminCuentaSuspender, { rol, id }), body);
     return mapCuentaDetalle(res);
   },
 
@@ -199,9 +204,11 @@ export const adminUserRepo = {
     return mapCuentaDetalle(res);
   },
 
-  async remove(rol: AccountRole, id: string): Promise<'eliminado' | 'anonimizado'> {
+  /** `forzar` viaja en la consulta (`?forzar=true`), con el mismo efecto que al suspender. */
+  async remove(rol: AccountRole, id: string, opciones: { forzar?: boolean } = {}): Promise<'eliminado' | 'anonimizado'> {
     const res = await apiClient.delete<Respuesta<'/admin/cuentas/{rol}/{id}', 'delete'>>(
-      construirRuta(RUTAS.adminCuentaEliminar, { rol, id })
+      construirRuta(RUTAS.adminCuentaEliminar, { rol, id }),
+      opciones.forzar ? { query: { forzar: 'true' } } : undefined
     );
     return res.resultado;
   },
@@ -279,10 +286,18 @@ export const adminCompanyRepo = {
     return mapEmpresaDetalle(res);
   },
 
-  async suspend(id: string, motivo: string): Promise<AdminCompanyDetail> {
+  /**
+   * DEC-04: si la empresa tiene reservas activas y no se indica `politicaReservas`, el servidor responde
+   * 409 `company_has_active_bookings` con la lista y no cambia nada. `mantener` deja operar lo ya
+   * reservado; `cancelar` cancela y reembolsa las confirmadas.
+   */
+  async suspend(id: string, motivo: string, politicaReservas?: 'mantener' | 'cancelar'): Promise<AdminCompanyDetail> {
     const clean = motivo.trim();
     if (!clean) throw new Error('Debes indicar el motivo de suspensión.');
-    const body: Peticion<'/admin/empresas/{id}/suspender', 'post'> = { motivo: clean };
+    const body: Peticion<'/admin/empresas/{id}/suspender', 'post'> = {
+      motivo: clean,
+      ...(politicaReservas ? { politicaReservas } : {}),
+    };
     const res = await apiClient.post<ApiEmpresaDetalle>(construirRuta(RUTAS.adminEmpresaSuspender, { id }), body);
     return mapEmpresaDetalle(res);
   },

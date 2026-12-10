@@ -54,6 +54,17 @@ export interface Booking {
   totalAmount: number;
   assignedStaffId: string | null;
   assignedStaffName: string | null;
+  /** DEC-06: el servidor la marcó para revisión (atraso o personal retirado); no cambia el estado. */
+  requiresReview: boolean;
+  reviewReason: string | null;
+}
+
+/** Filtros de `GET /empresa/reservas`; el servidor filtra y pagina. */
+export interface BookingFilters {
+  status?: BookingStatus | 'todas';
+  requiresReview?: boolean;
+  pagina?: number;
+  limite?: number;
 }
 
 export interface BookingAddress {

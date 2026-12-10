@@ -52,6 +52,8 @@ export const AdminBookingsPage: React.FC = () => {
   const hasta = url.get('hasta');
   const orden = url.get('orden');
   const direccion = url.get('direccion');
+  /** DEC-06: reservas que el servidor marcó para revisión (`requiereRevision=true`). */
+  const revision = url.get('requiereRevision') === 'true';
   const [categorias, setCategorias] = useState<{ id: string; name: string }[]>([]);
 
   useEffect(() => {
@@ -74,10 +76,11 @@ export const AdminBookingsPage: React.FC = () => {
         hasta,
         orden: (orden || undefined) as 'total' | undefined,
         direccion: (direccion || undefined) as 'asc' | undefined,
+        requiereRevision: revision ? 'true' : undefined,
         pagina: url.pagina,
         limite: TAMANO_PAGINA_ADMIN,
       }),
-    [estado, codigo, idEmpresa, idCategoria, idPersonal, idUsuario, desde, hasta, orden, direccion, url.pagina].join('|'),
+    [estado, codigo, idEmpresa, idCategoria, idPersonal, idUsuario, desde, hasta, orden, direccion, revision, url.pagina].join('|'),
     true
   );
 
@@ -143,6 +146,14 @@ export const AdminBookingsPage: React.FC = () => {
         />
         <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
         <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
+        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <input
+            type="checkbox"
+            checked={revision}
+            onChange={(e) => url.set({ requiereRevision: e.target.checked ? 'true' : undefined })}
+          />
+          Requieren revisión
+        </label>
         {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
         {idPersonal && <FiltroActivo etiqueta="Quitar filtro de personal" onQuitar={() => url.set({ idPersonal: undefined })} />}
         {idUsuario && <FiltroActivo etiqueta="Quitar filtro de cliente" onQuitar={() => url.set({ idUsuario: undefined })} />}
@@ -195,6 +206,11 @@ export const AdminBookingsPage: React.FC = () => {
                       </td>
                       <td>
                         <span className={`proto-badge ${STATUS_BADGE[b.status]}`}>{STATUS_LABELS[b.status]}</span>
+                        {b.requiresReview && (
+                          <span className="proto-badge b-warn" style={{ marginLeft: 4 }} title={b.reviewReason ?? undefined}>
+                            Revisar
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -222,6 +238,12 @@ export const AdminBookingsPage: React.FC = () => {
                 </div>
                 <span className={`proto-badge ${STATUS_BADGE[detail.status]}`}>{STATUS_LABELS[detail.status]}</span>
               </div>
+
+              {detail.requiresReview && (
+                <div role="status" style={{ padding: '8px 10px', borderRadius: 10, background: '#fdf3e0', border: '1px solid #f9e2b8', fontSize: 12, color: 'var(--warn)' }}>
+                  <b>Requiere revisión.</b> {detail.reviewReason ?? 'El servidor la marcó para revisión.'}
+                </div>
+              )}
 
               <div className="proto-muted" style={{ fontSize: 12, lineHeight: 1.7 }}>
                 {[detail.address.street, detail.address.sector, detail.address.city].filter(Boolean).join(', ')}

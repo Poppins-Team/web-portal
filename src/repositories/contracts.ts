@@ -2,7 +2,7 @@ import type {
   Agenda,
   Booking,
   BookingDetail,
-  BookingStatus,
+  BookingFilters,
   CatalogService,
   CatalogServiceChanges,
   CompanyAddon,
@@ -69,7 +69,7 @@ export interface ICompanyRepository {
 }
 
 export interface IBookingRepository {
-  list(filters?: { status?: BookingStatus | 'todas'; pagina?: number; limite?: number }): Promise<Page<Booking>>;
+  list(filters?: BookingFilters): Promise<Page<Booking>>;
   getById(id: string): Promise<BookingDetail>;
   assignStaff(bookingId: string, staffId: string): Promise<BookingDetail>;
   reassignStaff(bookingId: string, staffId: string, motivo: string): Promise<BookingDetail>;
