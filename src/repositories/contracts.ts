@@ -8,6 +8,7 @@ import type {
   CompanyAddon,
   CompanyMetrics,
   CompanyProfile,
+  CompanySetupStatus,
   CompanyTicket,
   CompanyZone,
   CompanyManager,
@@ -51,6 +52,7 @@ export interface CompanyRegistrationInput {
 
 export interface ICompanyRepository {
   getProfile(): Promise<CompanyProfile>;
+  getSetupStatus(): Promise<CompanySetupStatus>;
   updateProfile(data: {
     commercialName?: string;
     description?: string | null;

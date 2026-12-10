@@ -83,6 +83,9 @@ export class BookingRepository implements IBookingRepository {
       query: {
         estado: filters?.status && filters.status !== 'todas' ? filters.status : undefined,
         requiereRevision: filters?.requiresReview ? 'true' : undefined,
+        q: filters?.q?.trim() || undefined,
+        idCategoria: filters?.categoryId || undefined,
+        idPersonal: filters?.staffId || undefined,
         pagina: filters?.pagina ?? 1,
         limite: clampPageLimit(filters?.limite),
       },

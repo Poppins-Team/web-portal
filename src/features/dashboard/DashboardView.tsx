@@ -13,6 +13,8 @@ import { getErrorMessage } from '@/lib/api';
 import { formatCurrencyRD, formatDateShort } from '@/utils/format';
 import { hoyEnSantoDomingo } from '@/utils/dates';
 import { STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
+import { useSoloLectura } from '@/store/authStore';
+import { PrimerosPasos } from './PrimerosPasos';
 
 function porcentaje(tasa: number | null): string {
   return tasa === null ? '—' : `${Math.round(tasa * 1000) / 10} %`;
@@ -25,6 +27,7 @@ function porcentaje(tasa: number | null): string {
  */
 export const DashboardView: React.FC = () => {
   const navigate = useNavigate();
+  const soloLectura = useSoloLectura();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [today, setToday] = useState('');
@@ -76,6 +79,7 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="proto-pane">
+      {!soloLectura && <PrimerosPasos />}
       <div className="kpis">
         <div className="kpi c1" onClick={() => navigate('/empresa/agenda')} style={{ cursor: 'pointer' }} title="Ver agenda">
           <div className="lb">Sin personal asignado hoy</div>

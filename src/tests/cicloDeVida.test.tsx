@@ -281,6 +281,11 @@ describe('PW-52 · Requieren revisión (DEC-06)', () => {
       'GET /empresa/agenda': ejemplo('GET', '/empresa/agenda', { cupos: [], sinAsignar: [] }),
       'GET /empresa/reservas': reservas,
       'GET /empresa/perfil': ejemplo('GET', '/empresa/perfil'),
+      'GET /empresa/zonas': ejemplo('GET', '/empresa/zonas'),
+      'GET /empresa/servicios': ejemplo('GET', '/empresa/servicios'),
+      'GET /empresa/personal': ejemplo('GET', '/empresa/personal'),
+      'GET /empresa/cupos': ejemploPagina('GET', '/empresa/cupos'),
+      'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
     });
     const { unmount } = abrir(<DashboardView />, '/empresa/dashboard');
     fireEvent.click(await screen.findByLabelText('Requieren revisión: 2'));
@@ -290,7 +295,7 @@ describe('PW-52 · Requieren revisión (DEC-06)', () => {
     api.peticiones.length = 0;
     abrir(<BookingsListView />, '/empresa/reservas?requiereRevision=true');
     expect(await screen.findByRole('checkbox', { name: 'Requieren revisión' })).toBeChecked();
-    expect(api.peticiones[0].consulta.requiereRevision).toBe('true');
+    expect(api.peticiones.find((p) => p.ruta === '/empresa/reservas')!.consulta.requiereRevision).toBe('true');
     expect(screen.getByText('Revisar')).toHaveAttribute('title', 'Atrasada');
   });
 });

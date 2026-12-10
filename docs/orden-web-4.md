@@ -339,15 +339,35 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
   - PW-50 (3 casos), PW-51 (3) y PW-52 (3) en `cicloDeVida.test.tsx`.
   - En `vistas.test.tsx` se actualizaron los conteos del dashboard.
 
+## X8 — Landing, reservas de la empresa y entrega (WEB-017, WEB-006, D-6)
+
+- **Landing:**
+  - "Descargar para Android" lleva al APK piloto. El enlace se configura en `VITE_APK_ANDROID_URL` (Vercel; solo se acepta https; está en `.env.example`). Sin enlace, el botón avisa "El APK de Android estará disponible pronto" en vez de llevar a un enlace roto.
+  - iOS dice "Próximamente" y no es un enlace. El encabezado dice "Android (piloto) · iOS próximamente".
+  - Las tarifas de muestra (la comparación de empresas y el panel de la empresa) dicen "Precios de ejemplo"; el resto del contenido ilustrativo sigue como "Datos de ejemplo".
+  - **Falta de Randy:** el enlace del APK.
+- **Reservas de la empresa:**
+  - búsqueda `q` (código o nombre del cliente; espera 300 ms y pide 2 caracteres) y filtros por servicio (`idCategoria`) y personal (`idPersonal`), además del estado y "Requieren revisión";
+  - todo lo aplica la API, va en la URL y cambiar un filtro vuelve a la página 1; "Quitar filtros" los limpia;
+  - los filtros quedan montados mientras carga la lista, así no se pierde lo que se está escribiendo;
+  - las opciones salen de los servicios que la empresa ofrece (también los retirados, que pueden tener reservas) y de su personal.
+- **Primeros pasos** (`PrimerosPasos.tsx`, en el panel de una empresa certificada que no está en solo lectura):
+  - zonas, servicios activos con precio, personal aprobado (dice si hay personal esperando verificación) y cupos de los próximos 30 días (solo el `total`);
+  - cada paso pendiente lleva a su sección y la tarjeta desaparece cuando todo está listo;
+  - si la consulta falla, no se muestra, para no tapar el panel.
+- **`docs/prueba-de-humo.md`** reescrita por rol y nivel:
+  - empresa certificada, pendiente, suspendida, con política nueva, y cuenta que no es de empresa;
+  - tabla de lo que ve y hace cada nivel del backoffice, sacada de la matriz de capacidades del backend;
+  - los recorridos nuevos de esta orden y la landing.
+- **Pruebas:**
+  - PW-53 en `entrega.test.tsx` (filtros y primeros pasos, 5 casos) y en `landing.test.tsx` (descargas y enlace https, 2 casos, más "Precios de ejemplo").
+  - Se ajustaron las pruebas que ahora ven las consultas de los filtros.
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes de esta orden.
+
 ## Estado actual (10-dic-2026) — para continuar
 
-- Hechos y con commit en `feature/parte2`: X0, X1, dashboard (menos peticiones), X2, X3, X4, X5, X6 y X7. No hay push ni PR: falta la autorización de Randy y gh no está instalado. Cada sección de este archivo sirve de descripción del PR.
+- Hechos y con commit en `feature/parte2`: X0, X1, dashboard (menos peticiones), X2, X3, X4, X5, X6, X7 y X8. No hay push ni PR: falta la autorización de Randy y gh no está instalado. Cada sección de este archivo sirve de descripción del PR.
 - Pendientes, en este orden:
-  1. **X8 — Landing y entrega.**
-     - Landing: APK de Android (el enlace lo da Randy), iOS "Próximamente" sin enlace, "Precios de ejemplo".
-     - Reservas de la empresa: búsqueda `q` y filtros `idCategoria` e `idPersonal`.
-     - Lista de primera configuración: zonas, servicios con precio, personal y cupos.
-     - Ampliar `docs/prueba-de-humo.md` por rol y nivel. Prueba PW-53.
-  2. **PW-20:** capturas a 390 px y 1280 px de las pantallas de entrada, 2FA, configuración y registro. Se puede usar Edge con `--headless --screenshot`.
-  3. Al terminar: preguntar a Randy si se hace push y se abren los PR.
-- Línea base tras X7: tsc 0 errores; lint 0 errores y 2 avisos (en `Lista.tsx`, de antes); 17 archivos y 147 pruebas.
+  1. **PW-20:** capturas a 390 px y 1280 px de las pantallas de entrada, 2FA, configuración y registro. Se puede usar Edge con `--headless --screenshot`.
+  2. Al terminar: preguntar a Randy si se hace push y se abren los PR.
+- Línea base tras X8: tsc 0 errores; lint 0 errores y 2 avisos (en `Lista.tsx`, de antes); 18 archivos y 154 pruebas; `npm run build` compila.

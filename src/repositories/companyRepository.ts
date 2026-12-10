@@ -1,8 +1,9 @@
-import type { CompanyDocuments, CompanyProfile, CompanyVerification, CompanyZone } from '@/types';
+import type { CompanyDocuments, CompanyProfile, CompanySetupStatus, CompanyVerification, CompanyZone } from '@/types';
 import { CompanyRegistrationInput, ICompanyRepository } from './contracts';
 import { apiClient, construirRuta, RUTAS } from '@/lib/api';
 import type { Peticion, Respuesta } from '@/lib/api/tipos';
 import { validarArchivosPeticion } from '@/config/limites';
+import { addDays, hoyEnSantoDomingo, isoSD, parseLocalDate, toISODate } from '@/utils/dates';
 
 type ApiPerfil = Respuesta<'/empresa/perfil', 'get'>;
 type ApiZona = Respuesta<'/empresa/zonas', 'get'>[number];
@@ -72,6 +73,34 @@ export class CompanyRepository implements ICompanyRepository {
     if (data.accountNumber) body.numeroCuenta = data.accountNumber;
     const res = await apiClient.patch<ApiPerfil>(construirRuta(RUTAS.empresaPerfilActualizar), body);
     return mapPerfil(res);
+  }
+
+  /**
+   * Lo que le falta a la empresa para recibir reservas: zonas, servicios activos, personal y cupos de
+   * los próximos 30 días. Cuatro consultas en paralelo; de los cupos solo se pide el `total`.
+   */
+  async getSetupStatus(): Promise<CompanySetupStatus> {
+    const hoy = hoyEnSantoDomingo();
+    const [zonas, servicios, personal, cupos] = await Promise.all([
+      apiClient.get<Respuesta<'/empresa/zonas', 'get'>>(construirRuta(RUTAS.empresaZonas)),
+      apiClient.get<Respuesta<'/empresa/servicios', 'get'>>(construirRuta(RUTAS.empresaServicios)),
+      apiClient.get<Respuesta<'/empresa/personal', 'get'>>(construirRuta(RUTAS.empresaPersonal)),
+      apiClient.get<Respuesta<'/empresa/cupos', 'get'>>(construirRuta(RUTAS.empresaCupos), {
+        query: {
+          desde: isoSD(hoy, '00:00'),
+          hasta: isoSD(toISODate(addDays(parseLocalDate(hoy), 30)), '00:00'),
+          pagina: 1,
+          limite: 1,
+        },
+      }),
+    ]);
+    return {
+      zones: zonas.length,
+      activeServices: servicios.filter((s) => s.activo !== false).length,
+      staff: personal.length,
+      approvedStaff: personal.filter((p) => p.estadoVerificacion === 'aprobada').length,
+      upcomingSlots: cupos.total,
+    };
   }
 
   async listZones(): Promise<CompanyZone[]> {

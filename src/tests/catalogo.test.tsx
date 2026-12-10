@@ -323,14 +323,18 @@ describe('PW-48 · Servicios y adicionales de la empresa', () => {
 /* ------------------------- Nombre congelado (PW-49) ------------------------- */
 
 describe('PW-49 · Reservas y reportes muestran la categoría congelada', () => {
-  it('la lista de reservas de la empresa usa el nombre de la reserva y no consulta el catálogo', async () => {
+  it('la lista de reservas de la empresa usa el nombre de la reserva, aunque el catálogo ya no lo tenga', async () => {
     sesionEmpresa();
     api = instalarApiFalsa({
       'GET /empresa/reservas': ejemploPagina('GET', '/empresa/reservas', { categoria: 'Limpieza general (nombre anterior)' }),
+      // El catálogo solo alimenta el filtro "Servicio"; con el nombre actual no se reemplaza el de la reserva.
+      'GET /catalogo/categorias': { elementos: [{ idCategoria: ACTIVA, nombre: 'Limpieza general', descripcion: null }] },
+      'GET /empresa/servicios': [],
+      'GET /empresa/personal': [],
     });
     abrir(<BookingsListView />, '/empresa/reservas');
-    expect(await screen.findByText('Limpieza general (nombre anterior)')).toBeInTheDocument();
-    expect(api.peticiones.some((p) => p.ruta.startsWith('/catalogo'))).toBe(false);
+    const fila = (await screen.findByText('Limpieza general (nombre anterior)')).closest('tr')!;
+    expect(within(fila).queryByText('Limpieza general')).not.toBeInTheDocument();
   });
 
   it('el backoffice muestra una categoría retirada en la reserva aunque ya no esté en el catálogo', async () => {

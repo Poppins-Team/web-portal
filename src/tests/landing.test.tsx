@@ -1,13 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { LandingPage } from '@/features/landing';
+import { LandingPage, type LandingRoutes } from '@/features/landing';
+import { urlApk } from '@/config/descargas';
 
-function renderLanding(extra?: React.ReactNode) {
+function renderLanding(extra?: React.ReactNode, routes?: LandingRoutes) {
   return render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
-        <Route path="/" element={<LandingPage intro="never" />} />
+        <Route path="/" element={<LandingPage intro="never" routes={routes} />} />
         {extra}
       </Routes>
     </MemoryRouter>
@@ -24,9 +25,10 @@ describe('Poppins Landing Comercial ("/")', () => {
     expect(screen.getAllByText('Limpieza por Mudanza').length).toBeGreaterThan(0);
   });
 
-  it('marca como "Datos de ejemplo" el contenido ilustrativo', () => {
+  it('marca como "Datos de ejemplo" el contenido ilustrativo y como "Precios de ejemplo" las tarifas', () => {
     renderLanding();
     expect(screen.getAllByText('Datos de ejemplo').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Precios de ejemplo')).toHaveLength(2);
   });
 
   it('navega a /empresa/registro y /empresa/login mediante data-route y emite pp-landing:route', () => {
@@ -66,11 +68,30 @@ describe('Poppins Landing Comercial ("/")', () => {
     expect(screen.queryByText('REGISTRO_OK')).not.toBeInTheDocument();
   });
 
-  it('muestra aviso cuando terms o appStore no tienen ruta', () => {
+  it('muestra aviso cuando terms no tiene ruta', () => {
     renderLanding();
     fireEvent.click(screen.getByRole('link', { name: /Términos de uso/i }));
     expect(screen.getByText(/se publicarán pronto/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: /Descargar para iOS/i }));
-    expect(screen.getByText(/llegará pronto a la App Store/i)).toBeInTheDocument();
+  });
+
+  it('PW-53 · iOS dice "Próximamente" sin enlace y Android descarga el APK piloto', () => {
+    const r1 = renderLanding();
+    expect(screen.getByText('iOS · Próximamente').tagName).toBe('SPAN');
+    expect(screen.queryByRole('link', { name: /Próximamente|App Store/ })).not.toBeInTheDocument();
+    // Sin VITE_APK_ANDROID_URL, el botón avisa en lugar de llevar a un enlace roto.
+    fireEvent.click(screen.getByRole('link', { name: /Descargar para Android/i }));
+    expect(screen.getByText(/APK de Android estará disponible pronto/i)).toBeInTheDocument();
+    r1.unmount();
+
+    renderLanding(undefined, { playStore: 'https://descargas.poppins.do/poppins-piloto.apk' });
+    expect(screen.getByRole('link', { name: /Descargar para Android/i })).toHaveAttribute('href', 'https://descargas.poppins.do/poppins-piloto.apk');
+  });
+
+  it('PW-53 · el enlace del APK solo se acepta con https', () => {
+    expect(urlApk('https://descargas.poppins.do/app.apk')).toBe('https://descargas.poppins.do/app.apk');
+    expect(urlApk('http://descargas.poppins.do/app.apk')).toBeNull();
+    expect(urlApk('  ')).toBeNull();
+    expect(urlApk('no es una url')).toBeNull();
+    expect(urlApk(undefined)).toBeNull();
   });
 });

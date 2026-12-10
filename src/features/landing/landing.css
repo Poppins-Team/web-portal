@@ -61,6 +61,8 @@
 .pp-landing .btn--cream{background:var(--cream);color:var(--ink);font-weight:600}
 .pp-landing .btn--cream:hover{transform:translateY(-2px);box-shadow:0 12px 32px rgba(253,246,241,.2)}
 .pp-landing .btn--ghost{border:1px solid rgba(253,246,241,.3);background:rgba(14,10,11,.55);color:var(--cream);}
+.pp-landing .btn--soon{border:1px dashed rgba(253,246,241,.35);background:transparent;color:rgba(253,246,241,.7);cursor:default;}
+.pp-landing .btn__note{font-size:.72em;opacity:.75;margin-left:6px;font-weight:500;}
 .pp-landing .btn--ghost:hover{border-color:var(--peach);background:rgba(244,160,106,.12);transform:translateY(-2px)}
 .pp-landing .btn--wine{background:var(--wine);color:var(--cream);font-weight:600}
 .pp-landing .btn--wine:hover{background:#7b0a26;transform:translateY(-2px);box-shadow:0 14px 34px rgba(96,1,25,.38)}

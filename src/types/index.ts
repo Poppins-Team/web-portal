@@ -63,6 +63,12 @@ export interface Booking {
 export interface BookingFilters {
   status?: BookingStatus | 'todas';
   requiresReview?: boolean;
+  /** Código de la reserva o nombre del cliente (`q`). */
+  q?: string;
+  /** Servicio (`idCategoria`). */
+  categoryId?: string;
+  /** Personal asignado (`idPersonal`). */
+  staffId?: string;
   pagina?: number;
   limite?: number;
 }
@@ -212,6 +218,19 @@ export interface CompanyAddon {
   paused: boolean;
   /** RD$; `null` si la empresa no lo ofrece. */
   price: number | null;
+}
+
+/** Primera configuración de una empresa recién certificada (X8): qué le falta para recibir reservas. */
+export interface CompanySetupStatus {
+  /** Zonas donde trabaja (`GET /empresa/zonas`). */
+  zones: number;
+  /** Servicios ofrecidos y no pausados, con su precio (`GET /empresa/servicios`). */
+  activeServices: number;
+  /** Personal registrado y personal ya aprobado (`GET /empresa/personal`). */
+  staff: number;
+  approvedStaff: number;
+  /** Cupos de hoy a 30 días (`total` de `GET /empresa/cupos`). */
+  upcomingSlots: number;
 }
 
 export interface CompanyZone {
