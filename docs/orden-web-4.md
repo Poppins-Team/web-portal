@@ -147,29 +147,195 @@ DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, 
   - Las 7 operaciones nuevas en `operaciones.test.ts`.
   - La API falsa de pruebas ahora puede devolver `error.detalles`.
 
-## Estado al pausar (9-dic-2026) — para continuar
+## X6 — Catálogo y servicios (WEB-012, TRANS-005)
 
-- Hechos y con commit en `feature/parte2`: X0, X1, dashboard (menos peticiones), X2, X3, X4 y X5. No hay push ni PR: falta la autorización de Randy y gh no está instalado. Cada sección de este archivo sirve de descripción del PR.
+- **Catálogo del backoffice** (`/admin/servicios`):
+  - El código es obligatorio al crear (`^[a-z0-9_]{2,40}# ORDEN-ALAN-WEB-4 — Registro de entrega
+
+Rama de trabajo: `feature/parte2` (partió de `main` en `f8c9c26`). Un commit por bloque; cada sección es la descripción del PR de su bloque.
+
+## X0 — Diagnóstico y contrato
+
+### Contrato
+- `contrato/openapi.yaml`: backend `main` @ `30fce9d` (6-dic-2026). Idéntico al de `6f8dcdb` que ya estaba copiado.
+- `contrato/client-guide.md`: actualizado a `30fce9d` (ya no lista `POST /personal/documentos`).
+- `npm run contrato:tipos`: sin cambios en `src/lib/api/esquema.d.ts` (solo fin de línea).
+
+### Línea base (antes de tocar código)
+| Comprobación | Resultado |
+|---|---|
+| `tsc -b` | 0 errores |
+| `npm run lint` | 0 errores, 2 avisos (`react-refresh/only-export-components` en `Lista.tsx`) |
+| `npm test` | 10 archivos, 83 pruebas, todas pasan |
+
+### Partes de la ORDEN-CC-BACKEND-2 publicadas (PR #26 → `dev`, PR #30 → `main`)
+| Parte | Estado | Lo que usa esta orden |
+|---|---|---|
+| B1 Pruebas fuera de producción | Publicada | — |
+| B2 Catálogo (código, estado, orden, ofertas `activo`, nombres congelados, `solicitud_categoria`) | Publicada | X6 |
+| B3.1–B3.2 Permisos y `capacidades` en `GET /yo` | Publicada | X1 |
+| B3.3–B3.4 Filtros, `q`, orden y bitácora por entidad | Publicada | X2 |
+| B4 Reasignación, suspensiones, `requiereRevision` | Publicada | X7 |
+| B5.2 Foto del personal | Publicada | X5 |
+| B5.7 Cuenta bancaria enmascarada | Publicada (ya aplicada en el PR #13) | X4 |
+| B5.11 Política versionada (`consent_required`) | Publicada | X3 |
+| B5.13 Retiro de `POST /personal/documentos` | Publicada (el portal no la usaba) | — |
+| B5.14 Filtros de `GET /empresa/reservas` | Publicada | X8 |
+
+Ningún checkpoint queda esperando al backend.
+
+### Decisiones aprobadas por Randy (5-dic-2026)
+DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, DEC-09, DEC-10, DEC-11, DEC-15, DEC-17, D-1 y D-2 de la orden, todas aprobadas.
+
+### Alcance añadido por Randy a esta orden
+- Verificación visual PW-20 a 390 px y 1280 px, con capturas.
+- Reducción de peticiones en paralelo en el dashboard de administración.
+
+## X1 — Permisos desde la API (WEB-008, TRANS-004)
+
+- El portal guarda `capacidades` de `GET /yo` en la sesión del administrador (`AdminUser.capacidades`).
+- `src/features/admin/capacidades.ts` solo dice qué capacidad pide cada sección (la misma que exige su `GET` en el backend) y cómo se llama cada una para la persona. No hay tabla nivel → permisos.
+- Menú y rutas: una sección sin su capacidad no aparece en el menú; si se entra por URL se muestra "Acceso restringido" y la pantalla no se monta (no llama a la API).
+- Botones: cancelar reserva (`manage_bookings`), certificar (`certify_companies`), comisión, reembolsos y liquidaciones (`finance_operations`), catálogo (`manage_catalog`), tickets y reseñas (`support_operations`), cuentas (`manage_accounts`), administradores (`manage_admins`), guardar configuración (`edit_settings`).
+- Se borró `src/features/admin/permissions.ts`. La tabla de permisos de Configuración se cambió por "Lo que puede hacer tu nivel", leída de `GET /yo`.
+- Cambios visibles por la matriz nueva del backend: soporte ve ahora Usuarios, Empresas, Pagos, Reportes y Configuración en solo lectura; finanzas ve Configuración en solo lectura. Pagos sin `finance_operations` solo muestra la lista (sin pestañas de conciliación ni pendientes, que no se piden).
+- Pruebas: PW-36 (`permisos.test.tsx`, 7 casos) y PW-16 reescrita sobre las capacidades.
+
+## Dashboard del administrador: menos peticiones en paralelo (pedido por Randy)
+
+- Antes: 13 peticiones a la vez en cada carga (7 a `GET /admin/reservas`, una por estado, y 6 indicadores), sin mirar el nivel.
+- Ahora:
+  - Las reservas por estado salen de un solo `GET /admin/reportes/reservas` de los últimos 12 meses. El gráfico lo dice en su título.
+  - El total de reservas sigue siendo el `total` de `GET /admin/reservas?limite=1`.
+  - Solo se piden los indicadores que permiten las capacidades de `GET /yo`.
+  - Como mucho 3 peticiones a la vez (`src/utils/enTandas.ts`).
+- Resultado: superadmin hace 8 peticiones (antes 13), finanzas 4 y soporte 7, nunca más de 3 a la vez.
+- Pruebas en `vistas.test.tsx`: superadmin hace 8 peticiones con una sola a `/admin/reservas`; finanzas solo pide lo suyo; el tope de 3 en vuelo; tarjeta con error.
+
+## X2 — Filtros, búsqueda, orden y detalle lateral (WEB-005, WEB-007, WEB-011)
+
+- Todas las listas del backoffice (cuentas, empresas, verificaciones, reservas, pagos, tickets, reseñas y bitácora) leen sus filtros, la búsqueda `q` (o `codigo`), `orden`, `direccion` y la página desde la URL y los envían tal cual a la API. Nada se filtra en el navegador.
+- `armarConsulta` (`src/features/admin/services.ts`) quita los valores vacíos y convierte las fechas: `desde` es el inicio del día y `hasta` el inicio del día siguiente (el backend incluye `desde` y excluye `hasta`).
+- Componentes nuevos en `src/features/admin/components/Filtros.tsx`: búsqueda con espera de 300 ms y mínimo 2 caracteres, selector de orden, rango de fechas, select de filtro y chips de filtros activos (por ejemplo, "Empresa: …" al llegar desde otra pantalla).
+- Cambiar un filtro o el orden vuelve a la página 1; abrir o cerrar un detalle no la cambia.
+- Detalle en un panel lateral (`PanelDetalle`) que se abre con `?id=` en la URL, así el enlace se puede compartir. Ya no se elige la primera fila sola.
+- Cada detalle tiene un espacio de acciones (`EspacioAcciones`): si el nivel no tiene ninguna, dice "Tu nivel de acceso solo permite consultar este registro.".
+- Historial de cambios de la bitácora en cada detalle (`HistorialBitacora`), filtrado por `entidad` e `idEntidad`. Solo superadmin tiene `view_audit_log`; los demás niveles ven un aviso y no se pide la bitácora.
+- Enlaces entre pantallas: empresa → sus reservas; reserva → empresa, cliente y personal; cuenta → sus reservas; ticket → la reserva; verificación de empresa → la empresa.
+- Reseñas reportadas: la lista y el detalle muestran el motivo del reporte y la fecha (BE-008).
+- Se prepararon el tipo y el repositorio de incidencias (`GET /admin/incidencias`, `PATCH /admin/incidencias/{id}`) para X3.
+- Límites del contrato:
+  - Las reseñas no tienen `GET` de detalle; el panel usa la fila de la página actual.
+  - El filtro por categoría de reservas usa `GET /catalogo/categorias`, que solo lista las activas.
+- Pruebas: PW-37 (9 casos), PW-38 (3) y PW-39 (2) en `backoffice.test.tsx`, más el caso de fechas y orden en `operaciones.test.ts`.
+
+## X3 — Incidencias, avisos y "Mi cuenta" (WEB-014, WEB-015, WEB-016, TRANS-011, TRANS-013)
+
+- **Incidencias en Soporte.** Pestaña "Incidencias del personal" en `/admin/soporte?vista=incidencias`:
+  - `GET /admin/incidencias` con estado, tipo, empresa, fechas y dirección en la URL; nada se filtra en el navegador.
+  - El cambio de estado va por `PATCH /admin/incidencias/{id}`: abierta → en revisión → resuelta, y se puede reabrir.
+  - El panel lateral trae el historial de la bitácora (entidad `incidencia`) y el enlace a la reserva.
+  - La API no tiene un detalle de incidencia: el panel usa la fila de la página actual.
+- **Avisos en los dos portales** (`src/features/cuenta-portal/`):
+  - La campana del encabezado muestra el `sinLeer` real de `GET /notificaciones` (página de 1 elemento). Se actualiza cada 60 s y al volver a la pestaña.
+  - La bandeja (`/empresa/avisos`, `/admin/avisos`) es paginada, con "Marcar como leído" (`PATCH /notificaciones/{id}/leida`) y "Marcar todos como leídos" (`POST /notificaciones/leer-todas`).
+  - "Abrir" marca el aviso como leído y lleva a la sección de su tipo. En el backoffice solo aparece si el nivel puede entrar a esa sección.
+- **Mi cuenta en los dos portales** (`/empresa/cuenta`, `/admin/cuenta`):
+  - Nombres y apellidos con `PATCH /yo`, y el teléfono solo para el responsable (el backend no lo acepta del administrador).
+  - Correo con `PATCH /yo/credenciales`.
+  - Contraseña con la misma regla del backend: 8 caracteres o más, con letras y números. Al cambiarla, el backend cierra todas las sesiones, también la actual, así que el portal sale y pide entrar con la nueva.
+  - "Cerrar sesión en otros dispositivos" pide confirmación y envía `POST /yo/cerrar-sesiones` con `alcance: 'otras'`.
+- **Política nueva.**
+  - Si `GET /yo` trae `versionPoliticaAceptada` anterior a `versionPoliticaVigente` (misma comparación que el backend), el portal muestra la pantalla de aceptación y no monta nada más, ni hace peticiones.
+  - Al aceptar, envía `POST /yo/consentimiento` y vuelve a leer `GET /yo`.
+  - Sin versión aceptada no se bloquea, igual que el backend.
+  - El backend no envía las versiones a los administradores; si llegan, el backoffice aplica la misma pantalla.
+- Durante las pruebas se corrigió un fallo: con la política pendiente, el portal de empresa pedía la agenda antes de aceptar.
+- **Límites del contrato** (para Randy o el backend):
+  - `GET /notificaciones` no trae el id de la reserva o del ticket, así que un aviso abre la sección y no el registro. Hace falta `idReserva`/`idTicket` en la respuesta.
+  - No hay una URL pública con el texto de la política para enlazarla desde la pantalla de aceptación.
+- **Pruebas:**
+  - PW-40, PW-41 y PW-42 en `cuenta.test.tsx`, más el caso de incidencias.
+  - Las 7 operaciones nuevas de `/yo` y `/notificaciones` en `operaciones.test.ts` (cobertura de rutas completa).
+
+## X4 — Perfil y verificación de la empresa (WEB-009, TRANS-010)
+
+- **Perfil.**
+  - Datos legales de solo lectura: razón social, RNC, correo empresarial, dirección fiscal, estado y comisión.
+  - Datos editables: nombre comercial, descripción, teléfono, banco y cuenta. La cuenta se muestra enmascarada y se escribe completa para cambiarla (DEC-11).
+- **Logo.** `PUT /empresa/perfil/logo` con el campo `logo`. Solo acepta JPG o PNG de hasta 5 MB; el portal lo comprueba antes de enviarlo. El encabezado muestra el logo, o las iniciales si no hay.
+- **Zonas** (`ZonasEmpresa.tsx`):
+  - Lista con el personal asignado; alta (`POST`), edición en línea (`PATCH`, que envía solo lo que cambió) y borrado con confirmación (`DELETE`).
+  - El 409 `zone_has_staff` se muestra dentro del diálogo y la zona sigue en la lista.
+- **Verificación** (`VerificacionEmpresa.tsx`), visible con la empresa pendiente:
+  - Lee `GET /empresa/verificacion`: historial de envíos con estado, documentos, observaciones y fecha de la decisión.
+  - Si el último envío fue rechazado, muestra las observaciones y el formulario para reenviar los tres documentos (`POST /empresa/verificacion/documentos`, con los campos `rnc`, `poliza` y `representante_legal` y clave de idempotencia).
+  - Si el último envío está en revisión, deja reemplazar los documentos a propósito.
+- **Corrección.** Con la empresa pendiente, el backend solo deja leer el perfil y gestionar la verificación (D-30), pero la pantalla pedía también `GET /empresa/zonas` y caía en error. Ahora:
+  - con la empresa pendiente no se piden las zonas;
+  - el perfil queda en solo lectura;
+  - un aviso explica que la edición, el logo y las zonas se habilitan al certificarse.
+- **Pruebas:**
+  - PW-43 y PW-44 en `perfilEmpresa.test.tsx`.
+  - Las 6 operaciones nuevas en `operaciones.test.ts`: logo, zonas (crear, editar y borrar) y verificación (leer y reenviar).
+
+## X5 — Personal y responsables (WEB-010 resto, TRANS-012, MOB-003)
+
+- **Ficha del personal** (`FichaPersonal.tsx`, en el panel lateral de Personal):
+  - Foto con `PUT /empresa/personal/{id}/foto` (campo `foto`, JPG o PNG); la lista también la muestra.
+  - Datos de trabajo con `PATCH /empresa/personal/{id}`: nombres, apellidos, zona, disponibilidad, servicios y horario. Solo se envía lo que cambió.
+  - Acceso a la app con `PATCH …/credenciales`: correo y contraseña, con la regla de letras y números.
+  - Verificación: historial de envíos y observaciones del último rechazo. Mientras no esté aprobada, reenvío de `cedula` y `antecedentes_penales` (`POST …/documentos`).
+  - Cuenta: suspender, reactivar y eliminar.
+- **Suspender, reactivar y eliminar** pasan por un diálogo de confirmación que explica el efecto (`DialogoCuentaPersonal.tsx`). El botón de la lista usa el mismo diálogo.
+  - DEC-05: si la API responde 409 `staff_has_assignments`, el diálogo muestra las reservas de `detalles.reservas` (código, estado y fecha) con un enlace a Reservas. La empresa no puede forzar; eso queda para el backoffice en X7.
+  - Al eliminar, el aviso dice si la cuenta se borró o se anonimizó (`resultado`).
+- **Usuarios del portal** (`/empresa/usuarios`, en el menú):
+  - Lista de responsables (`GET /empresa/responsables`) con estado (invitado, activo o suspendido) y fechas.
+  - Invitación con `POST /empresa/responsables`: contraseña inicial con la regla, confirmación de la política y `versionPolitica` = la vigente de `GET /yo` (o la del portal si no llega).
+- **Accesibilidad:** el diálogo de confirmación ahora tiene como nombre su título (`aria-label`).
+- **Pruebas:**
+  - PW-45 y PW-46 en `personal.test.tsx`, más el caso DEC-05 de eliminar con reservas asignadas.
+  - Las 7 operaciones nuevas en `operaciones.test.ts`.
+  - La API falsa de pruebas ahora puede devolver `error.detalles`.
+
+) y no se puede cambiar: al editar se muestra como texto y no viaja en el `PATCH`.
+  - Estado Activa o Retirada. Al crear se elige; después, "Retirar" y "Reactivar" pasan por un diálogo que explica el efecto y envían solo `activa`.
+  - `orden` (entero de 0 a 100000) al crear y al editar; la tabla lo muestra.
+  - Filtro por estado en la URL (`?estado=activa|retirada`).
+  - 409 `category_name_taken` y `category_code_taken` se muestran en el formulario, sobre el campo que corresponde.
+  - Eliminar una categoría o un adicional pasa por un diálogo de confirmación (antes era `window.confirm`). Con 409 `in_use`, el aviso propone retirarla.
+- **Servicios de la empresa** (`/empresa/servicios`):
+  - Una oferta cuya categoría ya no está en `GET /catalogo/categorias` sale al final como "Retirada del catálogo": no se puede editar, pausar ni volver a ofrecer, solo dejar de ofrecer (el diálogo avisa que no se podrá volver a agregar).
+  - Interruptor "Pausado" (`activo`) por oferta: envía solo `activo`.
+  - Descripción propia por oferta (hasta 500 caracteres, el límite del backend). Si está vacía, se muestra la del catálogo.
+  - Las pantallas del personal ya no ofrecen categorías retiradas como habilidad nueva.
+- **Adicionales de la empresa** (`AdicionalesEmpresa.tsx`): los del catálogo con el precio y la pausa de la empresa. "Ofrecer" y "Editar precio" van por `PUT /empresa/servicios-adicionales/{id}`, la pausa por `PUT` con `activo` y "Quitar", con confirmación, por `DELETE`.
+- **"Solicitar una categoría"**: formulario con el nombre y lo que incluye; abre un ticket `solicitud_categoria` (`POST /empresa/tickets`) y muestra su código.
+- **Categoría congelada:** las reservas (empresa y backoffice) y el reporte por categoría ya usaban el nombre guardado en la reserva (`categoria`, `porCategoria[].clave`), no el del catálogo. El reporte ahora lo explica.
+- **Límites del contrato** (para Randy o el backend):
+  - `GET /admin/categorias` no tiene filtro por estado ni paginación: devuelve todas ordenadas por `orden`. El filtro se aplica sobre esa lista completa, así que el resultado es exacto. Si el catálogo crece, hace falta `?activa=` en la API.
+  - `GET /admin/pagos` y `GET /empresa/pagos` no traen la categoría, así que pagos no la puede mostrar. Hace falta `categoria` en la respuesta.
+  - El backend no impide hacer `PUT /empresa/servicios/{id}` sobre una categoría retirada; el portal lo evita, pero la regla debería estar también en la API.
+- **Pruebas:**
+  - PW-47 (4 casos), PW-48 (4) y PW-49 (3) en `catalogo.test.tsx`.
+  - Las 3 operaciones nuevas de adicionales en `operaciones.test.ts`, más descripción, pausa, estado y orden.
+
+## Estado actual (10-dic-2026) — para continuar
+
+- Hechos y con commit en `feature/parte2`: X0, X1, dashboard (menos peticiones), X2, X3, X4, X5 y X6. No hay push ni PR: falta la autorización de Randy y gh no está instalado. Cada sección de este archivo sirve de descripción del PR.
 - Pendientes, en este orden:
-  1. **X6 — Catálogo y servicios.**
-     - Admin: el código es obligatorio al crear y no se puede cambiar; estado Activa o Retirada; `orden`; manejo de `category_name_taken` y `category_code_taken`.
-     - Empresa: las categorías retiradas muestran "Retirada del catálogo"; interruptor "Pausado" (`activo`) en servicios y adicionales; CRUD de adicionales; descripción propia por oferta; "Solicitar una categoría" abre un ticket `solicitud_categoria`.
-     - `categoria` congelada en reservas, pagos y reportes. Pruebas PW-47 a PW-49.
-     - Rutas todavía fuera de `RUTAS` (se agregan con sus pruebas):
-       - `empresaAdicionales` → `GET /empresa/servicios-adicionales`
-       - `empresaAdicionalGuardar` → `PUT /empresa/servicios-adicionales/{id}`
-       - `empresaAdicionalEliminar` → `DELETE /empresa/servicios-adicionales/{id}`
-  2. **X7 — Ciclo de vida.**
+  1. **X7 — Ciclo de vida.**
      - Reasignar mientras la reserva está confirmada, con el motivo del 409.
      - Suspender una empresa con `company_has_active_bookings`: diálogo con la lista y "Mantener" o "Cancelarlas y reembolsar" (`politicaReservas`).
      - "Forzar" en el backoffice: `forzar` en el cuerpo al suspender y en la consulta al eliminar.
      - Filtro y tarjeta "Requieren revisión" (`requiereRevision=true`) en los dos dashboards. Pruebas PW-50 a PW-52.
      - Ya hecho en X5: el diálogo DEC-05 de la empresa, con la lista de `staff_has_assignments` (`src/features/staff/conflictos.ts`, `DialogoCuentaPersonal.tsx`); se puede reutilizar.
-  3. **X8 — Landing y entrega.**
+  2. **X8 — Landing y entrega.**
      - Landing: APK de Android (el enlace lo da Randy), iOS "Próximamente" sin enlace, "Precios de ejemplo".
      - Reservas de la empresa: búsqueda `q` y filtros `idCategoria` e `idPersonal`.
      - Lista de primera configuración: zonas, servicios con precio, personal y cupos.
      - Ampliar `docs/prueba-de-humo.md` por rol y nivel. Prueba PW-53.
-  4. **PW-20:** capturas a 390 px y 1280 px de las pantallas de entrada, 2FA, configuración y registro. Se puede usar Edge con `--headless --screenshot`.
-  5. Al terminar: preguntar a Randy si se hace push y se abren los PR.
-- Línea base al pausar: tsc 0 errores; lint 0 errores y 2 avisos (en `Lista.tsx`, de antes); 15 archivos y 127 pruebas.
+  3. **PW-20:** capturas a 390 px y 1280 px de las pantallas de entrada, 2FA, configuración y registro. Se puede usar Edge con `--headless --screenshot`.
+  4. Al terminar: preguntar a Randy si se hace push y se abren los PR.
+- Línea base tras X6: tsc 0 errores; lint 0 errores y 2 avisos (en `Lista.tsx`, de antes); 16 archivos y 138 pruebas.

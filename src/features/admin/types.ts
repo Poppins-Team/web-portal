@@ -169,6 +169,12 @@ export interface AdminBookingDetail extends AdminBookingRow {
 export interface CatalogCategory {
   id: string;
   name: string;
+  /** Identificador estable; se fija al crear y no cambia. */
+  code: string | null;
+  /** `false` = retirada: no se puede ofrecer ni reservar, pero las reservas pasadas conservan su nombre. */
+  active: boolean;
+  /** Posición en el catálogo (menor primero). */
+  order: number | null;
   description: string | null;
   referencePriceRD: number | null;
   referenceMinutes: number | null;

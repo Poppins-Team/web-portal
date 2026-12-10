@@ -148,13 +148,29 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
       'GET /empresa/servicios': ejemplo('GET', '/empresa/servicios'),
       [`PUT /empresa/servicios/${ID}`]: ejemplo('PUT', '/empresa/servicios/{id}'),
       [`DELETE /empresa/servicios/${ID}`]: undefined,
+      'GET /empresa/servicios-adicionales': ejemplo('GET', '/empresa/servicios-adicionales'),
+      [`PUT /empresa/servicios-adicionales/${ID2}`]: ejemplo('PUT', '/empresa/servicios-adicionales/{id}'),
+      [`DELETE /empresa/servicios-adicionales/${ID2}`]: undefined,
     });
     const servicios = await catalogRepository.list();
     expect(servicios.length).toBeGreaterThan(0);
     await catalogRepository.save(ID, { price: 1850, durationMinutes: 180 });
     expect(api.peticiones.find((p) => p.metodo === 'PUT')?.cuerpo).toEqual({ precioCentavos: 185000, duracionMinutos: 180 });
+    // Descripción propia y pausa: solo viaja lo que cambia.
+    await catalogRepository.save(ID, { ownDescription: '  Incluye nevera y horno  ' });
+    expect(api.ultima().cuerpo).toEqual({ descripcion: 'Incluye nevera y horno' });
+    await catalogRepository.save(ID, { paused: true });
+    expect(api.ultima().cuerpo).toEqual({ activo: false });
     await catalogRepository.stopOffering(ID);
-    await apiClient.get(construirRuta(RUTAS.catalogoAdicionales));
+
+    // Adicionales: catálogo + oferta de la empresa, ofrecer con precio, pausar y quitar.
+    expect((await catalogRepository.listAddons()).length).toBeGreaterThan(0);
+    await catalogRepository.saveAddon(ID2, { price: 350 });
+    expect(api.ultima().cuerpo).toEqual({ precioCentavos: 35000 });
+    await catalogRepository.saveAddon(ID2, { paused: false });
+    expect(api.ultima().cuerpo).toEqual({ activo: true });
+    await catalogRepository.removeAddon(ID2);
+    expect(api.ultima().metodo).toBe('DELETE');
   });
 
   it('personal: lista, detalle, alta multipart, suspender y reactivar', async () => {
@@ -417,8 +433,11 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect(cancelada.refundRD).toBe(2183);
 
     await adminCatalogRepo.listCategories();
-    await adminCatalogRepo.createCategory({ name: 'Limpieza express', code: 'limpieza_express', description: null, referencePriceRD: 1500, referenceMinutes: 120 });
+    await adminCatalogRepo.createCategory({ name: 'Limpieza express', code: 'limpieza_express', active: false, order: 30, description: null, referencePriceRD: 1500, referenceMinutes: 120 });
+    expect(api.ultima().cuerpo).toMatchObject({ codigo: 'limpieza_express', activa: false, orden: 30 });
     await adminCatalogRepo.updateCategory(ID, { referencePriceRD: null });
+    await adminCatalogRepo.updateCategory(ID, { active: false });
+    expect(api.ultima().cuerpo).toEqual({ activa: false });
     await adminCatalogRepo.deleteCategory(ID);
     await adminCatalogRepo.listAddons();
     await adminCatalogRepo.createAddon('Limpieza de horno');

@@ -4,6 +4,8 @@ import type {
   BookingDetail,
   BookingStatus,
   CatalogService,
+  CatalogServiceChanges,
+  CompanyAddon,
   CompanyMetrics,
   CompanyProfile,
   CompanyTicket,
@@ -91,8 +93,11 @@ export interface IStaffRepository {
 
 export interface ICatalogRepository {
   list(): Promise<CatalogService[]>;
-  save(categoryId: string, data: { price: number; durationMinutes: number }): Promise<CatalogService>;
+  save(categoryId: string, changes: CatalogServiceChanges): Promise<CatalogService>;
   stopOffering(categoryId: string): Promise<void>;
+  listAddons(): Promise<CompanyAddon[]>;
+  saveAddon(addonId: string, changes: { price?: number; paused?: boolean }): Promise<CompanyAddon>;
+  removeAddon(addonId: string): Promise<void>;
 }
 
 export interface IFinanceRepository {

@@ -511,6 +511,9 @@ function mapCategoria(c: ApiCategoria): CatalogCategory {
   return {
     id: c.idCategoria,
     name: c.nombre,
+    code: c.codigo ?? null,
+    active: c.activa !== false,
+    order: c.orden ?? null,
     description: c.descripcion,
     referencePriceRD: rdOpt(c.precioReferencialCentavos),
     referenceMinutes: c.duracionReferencialMinutos,
@@ -522,6 +525,10 @@ export interface CategoryInput {
   name: string;
   /** Identificador estable (`^[a-z0-9_]{2,40}$`); solo se envía al crear. */
   code?: string;
+  /** `false` = retirada. */
+  active?: boolean;
+  /** Posición en el catálogo; entero de 0 en adelante. */
+  order?: number;
   description?: string | null;
   referencePriceRD?: number | null;
   referenceMinutes?: number | null;
@@ -530,6 +537,8 @@ export interface CategoryInput {
 function cuerpoCategoria(input: Partial<CategoryInput>) {
   return {
     ...(input.name !== undefined ? { nombre: input.name.trim() } : {}),
+    ...(input.active !== undefined ? { activa: input.active } : {}),
+    ...(input.order !== undefined ? { orden: input.order } : {}),
     ...(input.description !== undefined ? { descripcion: input.description?.trim() || null } : {}),
     ...(input.referencePriceRD !== undefined
       ? { precioReferencialCentavos: input.referencePriceRD === null ? null : rdToCentavos(input.referencePriceRD) }

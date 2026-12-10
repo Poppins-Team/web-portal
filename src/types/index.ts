@@ -171,11 +171,36 @@ export interface NewStaffInput {
 export interface CatalogService {
   id: string;
   name: string;
+  /** Descripción del catálogo general (la escribe Poppins). */
   description: string | null;
+  /** Descripción propia de la empresa para su oferta; los hogares la ven en su ficha. */
+  ownDescription: string | null;
   offered: boolean;
+  /** La empresa la pausó (`activo: false`): conserva precio y duración, pero no se reserva. */
+  paused: boolean;
+  /** La categoría salió del catálogo: la empresa la conserva, pero no puede ofrecerla ni editarla. */
+  retired: boolean;
   /** RD$; `null` si la empresa no la ofrece. */
   price: number | null;
   durationMinutes: number | null;
+}
+
+/** Cambios a la oferta de una categoría (`PUT /empresa/servicios/{id}`). Al ofrecerla, precio y duración son obligatorios. */
+export interface CatalogServiceChanges {
+  price?: number;
+  durationMinutes?: number;
+  ownDescription?: string | null;
+  paused?: boolean;
+}
+
+/** Servicio adicional del catálogo con su estado en la empresa. */
+export interface CompanyAddon {
+  id: string;
+  name: string;
+  offered: boolean;
+  paused: boolean;
+  /** RD$; `null` si la empresa no lo ofrece. */
+  price: number | null;
 }
 
 export interface CompanyZone {

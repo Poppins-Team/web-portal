@@ -277,7 +277,8 @@ export const FichaPersonal: React.FC<Props> = ({ id, soloLectura, alCambiar, alP
             </div>
             <div>
               <span style={{ ...etiqueta, display: 'block', marginBottom: 4 }}>Servicios que atiende</span>
-              {categorias.map((c) => (
+              {/* Una categoría retirada solo aparece si el personal ya la tenía, para poder quitársela. */}
+              {categorias.filter((c) => !c.retired || ficha.categoryIds.includes(c.id)).map((c) => (
                 <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
                   <input
                     type="checkbox"

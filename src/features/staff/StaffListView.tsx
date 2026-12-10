@@ -361,7 +361,7 @@ export const StaffListView: React.FC = () => {
 
           <div>
             <span style={labelStyle}>Servicios que atiende</span>
-            {categories.map((c) => (
+            {categories.filter((c) => !c.retired).map((c) => (
               <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, marginBottom: 4 }}>
                 <input type="checkbox" checked={categoryIds.includes(c.id)} onChange={() => toggleCategory(c.id)} />
                 {c.name}
