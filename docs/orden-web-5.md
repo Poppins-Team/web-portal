@@ -158,3 +158,140 @@ tsc 0 errores; lint 0 errores y 2 avisos (los de `Lista.tsx`, de antes); 21 arch
 
 1. **Finanzas y `view_accounts`.** La orden de Y3 dice que soporte y finanzas solo ven, con `view_accounts`. En el backend `1913594`, `view_accounts` es de superadmin, operaciones y soporte, no de finanzas, y las lecturas de G3 la exigen. El portal sigue a `GET /yo`: hoy finanzas no ve direcciones, teléfonos ni métodos de pago del hogar. Si debe verlos, el cambio va en el backend.
 2. **Apellidos en la edición.** La orden nombra "nombres, teléfono y correo"; el contrato también acepta `apellidos` y el formulario lo incluye. Si no debe editarse, se quita.
+
+## Y4 — Empresas y responsables (G4)
+
+Trabajo en la rama `feature/newest1`, que sale de `main` (`a8d810e`, con Y0 a Y3 ya integrados). Por indicación de Alan no se creó otra rama: solo commit local, sin push ni PR.
+
+### Contrato y línea base
+
+- `contrato/openapi.yaml` se copió del backend en `caf1bdf`: el `main` del backend con G4, que integra `9f4a61d` "BACKEND-3 G4". También se actualizó `contrato/ORIGEN.md`. `client-guide.md` no cambió.
+- `npm run contrato:tipos` regeneró `esquema.d.ts` y `restricciones.ts`.
+- **Rutas nuevas (21 operaciones):**
+  - Bajo `/admin/empresas`:
+    - `POST /admin/empresas` (alta asistida) y `PATCH /admin/empresas/{id}`;
+    - `PUT /{id}/logo` y `POST /{id}/verificacion/documentos`, los dos multipart;
+    - `GET` y `POST /{id}/zonas`, `PATCH` y `DELETE /{id}/zonas/{idZona}`;
+    - `GET /{id}/servicios`, `PUT` y `DELETE /{id}/servicios/{idCategoria}`;
+    - `GET /{id}/servicios-adicionales`, `PUT` y `DELETE /{id}/servicios-adicionales/{idServicioAdicional}`;
+    - `GET` y `POST /{id}/cupos`, `PATCH` y `DELETE /{id}/cupos/{idCupo}`;
+    - `GET` y `POST /{id}/responsables`.
+  - Aparte: `PATCH /admin/responsables/{id}`.
+- **Capacidades nuevas: ninguna.** `ADMIN_CAPABILITIES` no cambió en `caf1bdf`:
+  - las escrituras piden `manage_companies` (superadmin y operaciones);
+  - las lecturas piden `view_companies` (los cuatro niveles).
+- **Línea base** con el contrato nuevo, antes de tocar código:
+  - tsc: 0 errores;
+  - lint: 0 errores y 2 avisos (los de `Lista.tsx`);
+  - pruebas: 21 archivos y 182 pruebas;
+  - `npm run build` compila.
+
+### Qué trae
+
+El backoffice usa las mismas pantallas del portal de la empresa; no hay una segunda versión.
+
+- **Repositorios con destino.** Los repositorios de empresa, catálogo, cupos y responsables reciben un destino (`src/repositories/destinoEmpresa.ts`):
+  - **portal:** rutas `/empresa/...`, sin motivo;
+  - **backoffice:** rutas `/admin/empresas/{id}/...`, con motivo.
+- **El motivo.** En los formularios se escribe en el mismo formulario (patrón de Y1). En las acciones de un clic sale en un diálogo que muestra qué va a pasar (`ProveedorEmpresaAdmin`). Si se cierra el diálogo, no se envía nada.
+- **Multipart.** El motivo viaja como campo de texto.
+- **Formularios compartidos:**
+  - `FormularioPerfilEmpresa`, sobre `FormularioEntidad`;
+  - `FormularioCupo`, que sale de la agenda.
+
+Cada parte de la empresa:
+
+- **Alta asistida** ("+ Nueva empresa", con `manage_companies`). Usa `FormularioEntidad` sobre `POST /admin/empresas` y pide:
+  - razón social, nombre comercial, RNC, correo empresarial, teléfono, dirección fiscal y descripción opcional;
+  - los sectores, con `SelectorSector`, que viajan en `idSectores`;
+  - el responsable principal: nombres, apellidos, correo y teléfono opcional. Viaja anidado en `responsable`, con `versionPolitica` fija.
+
+  Al crear, abre la empresa nueva. Con `correoEnviado: false` muestra el mismo aviso de Y3. Errores:
+  - un `409 duplicate_company` sale junto al RNC y junto al correo empresarial;
+  - un `409 account_not_created` sale junto al correo del responsable.
+- **Datos de la empresa.** Es el mismo formulario del portal.
+  - En el backoffice se editan todos los datos: también razón social, RNC, correo empresarial, dirección fiscal, banco y cuenta.
+  - Solo viaja lo que cambió.
+  - La cuenta solo viaja si se escribe una nueva.
+  - Un `409 duplicate_company` sale junto al RNC y al correo.
+- **Logo y documentos:**
+  - el logo usa el mismo botón del portal;
+  - los tres documentos usan la misma sección "Verificación" del portal, y solo con la empresa pendiente.
+- **Zonas.** Se agregan, cambian y borran con `SelectorSector`. Un `409 zone_has_staff` se explica así: "No se puede borrar: esta zona tiene personal asignado. Pasa a esas personas a otra zona y vuelve a intentarlo."
+- **Servicios y adicionales.** La misma pantalla del portal: precio, duración, descripción, pausa y quitar. El formulario avisa: "El precio nuevo aplica a las reservas que se hagan desde ahora; las que ya existen conservan su precio." "Solicitar una categoría" no aparece en el backoffice.
+- **Cupos.** Muestra la lista de los próximos 30 días y usa el mismo formulario de cupo de la agenda para crear, editar y borrar.
+  - Si la respuesta trae `advertencia` (la capacidad supera al personal), el cupo se guarda y el aviso queda a la vista.
+  - Los errores `409 duplicate_slot`, `409 slot_has_bookings` y `slot_in_past` (`400` al crear, `409` al editar) se explican con palabras simples.
+- **Responsables.**
+  - Se listan e invitan sin contraseña, con `versionPolitica` y motivo. Con `correoEnviado: false` sale el aviso.
+  - Nombres, apellidos y teléfono se editan con `PATCH /admin/responsables/{id}`, enviando solo lo que cambió; vaciar el teléfono lo borra.
+  - Suspender, reactivar y borrar siguen en Usuarios: cada fila lleva un enlace "Cuenta".
+- **Permisos.** La gestión se ve con `view_companies` y los botones salen con `manage_companies`, según `GET /yo`. Soporte y finanzas ven todo de solo lectura.
+- **Bitácora.**
+  - El historial y la auditoría nombran las acciones de G4: `crear_empresa`, `editar_empresa`, `editar_datos_legales_empresa`, `cambiar_logo_empresa`, `subir_documentos_empresa`, `crear_zona_empresa`, `editar_zona_empresa`, `eliminar_zona_empresa`, `editar_servicio_empresa`, `eliminar_servicio_empresa`, `editar_adicional_empresa`, `eliminar_adicional_empresa`, `crear_cupo`, `editar_cupo` y `eliminar_cupo`.
+  - `editar_datos_legales_empresa` lleva la marca "Dato legal".
+  - La auditoría agrega los filtros "Zona de empresa", "Servicio de empresa", "Adicional de empresa" y "Cupo".
+- **Patrón común:**
+  - `restricciones.ts` ahora incluye los objetos anidados, los patrones y el tamaño de las listas;
+  - `validarCuerpo` valida campos anidados (`responsable.correo`);
+  - `FormularioEntidad` acepta:
+    - nombres con punto;
+    - errores de negocio en varios campos;
+    - títulos de sección;
+    - modo de solo lectura;
+    - un aviso fijo;
+    - formularios sin botón "Cancelar".
+
+**Cambios que también se ven en el portal:**
+
+- El perfil ahora solo envía lo que cambió. Sin cambios dice "No hay cambios que guardar." PW-54 se ajustó: cambia el teléfono para que haya un guardado.
+- El `409 zone_has_staff` ya no muestra el texto del servidor, sino la explicación simple. PW-44 se ajustó.
+- Al crear o editar un cupo, la agenda también muestra la `advertencia`.
+
+### Pruebas
+
+En `src/tests/empresas.test.tsx` hay 11 casos, todos por `validarContrato`:
+
+- **PW-61 Alta asistida:**
+  - valida antes de enviar;
+  - arma el cuerpo con `responsable` anidado, `idSectores` y `versionPolitica`;
+  - con `correoEnviado: false` muestra el aviso; con `true`, no;
+  - el `409 duplicate_company` sale junto al RNC y al correo empresarial.
+- **PW-62 Datos de la empresa:**
+  - sin cambios no envía nada;
+  - sin motivo no envía;
+  - envía solo RNC, nombre comercial y motivo;
+  - el `409 duplicate_company` sale en RNC y correo;
+  - después de guardar se ve la cuenta enmascarada.
+- **PW-63 Logo y documentos:**
+  - cancelar el motivo no envía nada;
+  - el logo y los tres documentos llevan `motivo` como campo del multipart.
+- **PW-64 Zonas y servicios:**
+  - el `409 zone_has_staff` se explica con palabras simples y el `DELETE` lleva el motivo;
+  - el servicio avisa que el precio nuevo no toca las reservas y envía el motivo.
+- **PW-65 Cupos:** cubre `duplicate_slot`, `slot_in_past`, la advertencia de capacidad y `slot_has_bookings` al editar y al borrar.
+- **PW-66 Responsables:**
+  - la invitación va sin contraseña, con `versionPolitica` y motivo, y avisa con `correoEnviado: false`;
+  - la edición envía `{ telefono: null, motivo }`;
+  - el enlace "Cuenta" va a Usuarios.
+- **PW-67 Soporte:** ve todo sin botones y no hace ninguna escritura.
+- **PW-68 Bitácora:**
+  - el historial nombra y resalta `editar_datos_legales_empresa`;
+  - la auditoría nombra `crear_cupo` y filtra por "Cupo" en el servidor.
+
+Además, `operaciones.test.ts` cubre las 21 rutas nuevas, con el motivo en JSON y en multipart.
+
+### Números
+
+- tsc: 0 errores;
+- lint: 0 errores y 2 avisos (los de `Lista.tsx`, de antes);
+- pruebas: 22 archivos y 194 pruebas;
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
+
+### Consultas para Randy
+
+1. **La ficha del backoffice no trae banco, cuenta ni logo.** `GET /admin/empresas/{id}` (`EmpresaAdmin`) no trae `banco`, `numeroCuentaEnmascarado` ni `logoUrl`. Por eso el formulario dice "No se ve desde el backoffice" hasta que un guardado devuelva el perfil completo. ¿Se agregan a `EmpresaAdmin`? La cuenta, solo enmascarada.
+2. **`duplicate_company` no dice qué dato chocó.** El aviso sale junto al RNC y al correo empresarial. Si el backend mandara el campo en `detalles`, saldría solo en el que corresponde.
+3. **La alta asistida no reusa el registro público.** El formulario de `/registro/empresa` lleva contraseña, los tres documentos y el consentimiento, y se envía como multipart. La alta del backoffice es JSON y no lleva nada de eso. Por eso usa su propio formulario sobre `FormularioEntidad`; los documentos se suben después, desde la misma sección del portal. Lo demás (datos, zonas, servicios, cupos y responsables) usa los formularios del portal.
+4. **Cupos de solo 30 días.** La lista del backoffice muestra los próximos 30 días, porque el servidor acepta hasta 31. ¿Hace falta escoger otro rango?
+5. **Repetir cada semana.** Si se crea un cupo para varias semanas, cada `POST` lleva el mismo motivo y la bitácora anota una fila por cupo. ¿Está bien así?

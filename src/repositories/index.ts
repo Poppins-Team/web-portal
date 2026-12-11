@@ -8,3 +8,5 @@ export * from './reviewRepository';
 export * from './availabilityRepository';
 export * from './ticketRepository';
 export * from './sectorRepository';
+export * from './destinoEmpresa';
+export * from './responsablesRepository';

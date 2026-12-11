@@ -10,8 +10,14 @@ export interface ReglaCampo {
   maxLargo?: number;
   minimo?: number;
   maximo?: number;
+  minElementos?: number;
+  maxElementos?: number;
   opciones?: readonly (string | number | boolean)[];
   formato?: string;
+  patron?: string;
+  /** Solo en los objetos anidados. */
+  requeridos?: readonly string[];
+  campos?: Readonly<Record<string, ReglaCampo>>;
 }
 
 export interface ReglasCuerpo {
@@ -43,7 +49,8 @@ export const RESTRICCIONES = {
       "correo": {
         "tipo": "string",
         "maxLargo": 254,
-        "formato": "email"
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
       },
       "nivel": {
         "tipo": "string",
@@ -90,7 +97,8 @@ export const RESTRICCIONES = {
         "tipo": "boolean"
       },
       "codigo": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^[a-z0-9_]{2,40}$"
       },
       "descripcion": {
         "tipo": "string",
@@ -180,7 +188,25 @@ export const RESTRICCIONES = {
         "maximo": 100
       },
       "slaHoras": {
-        "tipo": "object"
+        "tipo": "object",
+        "requeridos": [],
+        "campos": {
+          "alta": {
+            "tipo": "number",
+            "nulo": true,
+            "maximo": 8760
+          },
+          "baja": {
+            "tipo": "number",
+            "nulo": true,
+            "maximo": 8760
+          },
+          "media": {
+            "tipo": "number",
+            "nulo": true,
+            "maximo": 8760
+          }
+        }
       },
       "toleranciaPuntualidadMinutos": {
         "tipo": "integer",
@@ -206,7 +232,8 @@ export const RESTRICCIONES = {
       "correo": {
         "tipo": "string",
         "maxLargo": 254,
-        "formato": "email"
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
       },
       "motivo": {
         "tipo": "string",
@@ -219,7 +246,8 @@ export const RESTRICCIONES = {
         "maxLargo": 100
       },
       "telefono": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       },
       "versionPolitica": {
         "tipo": "string",
@@ -241,7 +269,8 @@ export const RESTRICCIONES = {
       "correo": {
         "tipo": "string",
         "maxLargo": 254,
-        "formato": "email"
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
       },
       "motivo": {
         "tipo": "string",
@@ -255,7 +284,8 @@ export const RESTRICCIONES = {
       },
       "telefono": {
         "tipo": "string",
-        "nulo": true
+        "nulo": true,
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       }
     }
   },
@@ -283,7 +313,8 @@ export const RESTRICCIONES = {
       },
       "idSector": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "latitud": {
         "tipo": "number",
@@ -332,7 +363,8 @@ export const RESTRICCIONES = {
       },
       "idSector": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "latitud": {
         "tipo": "number",
@@ -398,7 +430,8 @@ export const RESTRICCIONES = {
         "maxLargo": 500
       },
       "numero": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       },
       "principal": {
         "tipo": "boolean"
@@ -424,7 +457,8 @@ export const RESTRICCIONES = {
         "maxLargo": 500
       },
       "numero": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       },
       "principal": {
         "tipo": "boolean"
@@ -462,7 +496,8 @@ export const RESTRICCIONES = {
       "correo": {
         "tipo": "string",
         "maxLargo": 254,
-        "formato": "email"
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
       }
     }
   },
@@ -471,6 +506,157 @@ export const RESTRICCIONES = {
     "campos": {
       "forzar": {
         "tipo": "boolean"
+      }
+    }
+  },
+  "POST /admin/empresas": {
+    "requeridos": [
+      "correoEmpresarial",
+      "direccionFiscal",
+      "idSectores",
+      "motivo",
+      "nombreComercial",
+      "razonSocial",
+      "responsable",
+      "rnc",
+      "telefonoContacto"
+    ],
+    "campos": {
+      "correoEmpresarial": {
+        "tipo": "string",
+        "maxLargo": 254,
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+      },
+      "descripcion": {
+        "tipo": "string",
+        "maxLargo": 2000
+      },
+      "direccionFiscal": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 300
+      },
+      "idSectores": {
+        "tipo": "array",
+        "minElementos": 1,
+        "maxElementos": 50
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "nombreComercial": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 200
+      },
+      "razonSocial": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 200
+      },
+      "responsable": {
+        "tipo": "object",
+        "requeridos": [
+          "apellidos",
+          "correo",
+          "nombres",
+          "versionPolitica"
+        ],
+        "campos": {
+          "apellidos": {
+            "tipo": "string",
+            "minLargo": 1,
+            "maxLargo": 100
+          },
+          "correo": {
+            "tipo": "string",
+            "maxLargo": 254,
+            "formato": "email",
+            "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "nombres": {
+            "tipo": "string",
+            "minLargo": 1,
+            "maxLargo": 100
+          },
+          "telefono": {
+            "tipo": "string",
+            "patron": "^\\+?[0-9 ()-]{7,20}$"
+          },
+          "versionPolitica": {
+            "tipo": "string",
+            "minLargo": 1,
+            "maxLargo": 50
+          }
+        }
+      },
+      "rnc": {
+        "tipo": "string",
+        "patron": "^(\\d{9}|\\d{11})$"
+      },
+      "telefonoContacto": {
+        "tipo": "string",
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
+      }
+    }
+  },
+  "PATCH /admin/empresas/{id}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "banco": {
+        "tipo": "string",
+        "nulo": true,
+        "minLargo": 2,
+        "maxLargo": 100
+      },
+      "correoEmpresarial": {
+        "tipo": "string",
+        "maxLargo": 254,
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+      },
+      "descripcion": {
+        "tipo": "string",
+        "nulo": true,
+        "maxLargo": 2000
+      },
+      "direccionFiscal": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 300
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "nombreComercial": {
+        "tipo": "string",
+        "minLargo": 2,
+        "maxLargo": 200
+      },
+      "numeroCuenta": {
+        "tipo": "string",
+        "nulo": true,
+        "patron": "^[0-9-]{4,34}$"
+      },
+      "razonSocial": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 200
+      },
+      "rnc": {
+        "tipo": "string",
+        "patron": "^(\\d{9}|\\d{11})$"
+      },
+      "telefonoContacto": {
+        "tipo": "string",
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       }
     }
   },
@@ -487,6 +673,67 @@ export const RESTRICCIONES = {
       }
     }
   },
+  "POST /admin/empresas/{id}/cupos": {
+    "requeridos": [
+      "capacidad",
+      "fin",
+      "inicio",
+      "motivo"
+    ],
+    "campos": {
+      "capacidad": {
+        "tipo": "integer",
+        "minimo": 1,
+        "maximo": 50
+      },
+      "fin": {
+        "tipo": "desconocido"
+      },
+      "inicio": {
+        "tipo": "desconocido"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
+  "PATCH /admin/empresas/{id}/cupos/{idCupo}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "capacidad": {
+        "tipo": "integer",
+        "minimo": 1,
+        "maximo": 50
+      },
+      "fin": {
+        "tipo": "desconocido"
+      },
+      "inicio": {
+        "tipo": "desconocido"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
+  "DELETE /admin/empresas/{id}/cupos/{idCupo}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
   "POST /admin/empresas/{id}/rechazar": {
     "requeridos": [
       "observaciones"
@@ -496,6 +743,117 @@ export const RESTRICCIONES = {
         "tipo": "string",
         "minLargo": 3,
         "maxLargo": 1000
+      }
+    }
+  },
+  "POST /admin/empresas/{id}/responsables": {
+    "requeridos": [
+      "apellidos",
+      "correo",
+      "motivo",
+      "nombres",
+      "versionPolitica"
+    ],
+    "campos": {
+      "apellidos": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "correo": {
+        "tipo": "string",
+        "maxLargo": 254,
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "nombres": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "versionPolitica": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 50
+      }
+    }
+  },
+  "PUT /admin/empresas/{id}/servicios-adicionales/{idServicioAdicional}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "activo": {
+        "tipo": "boolean"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "precioCentavos": {
+        "tipo": "integer",
+        "minimo": 0,
+        "maximo": 100000000
+      }
+    }
+  },
+  "DELETE /admin/empresas/{id}/servicios-adicionales/{idServicioAdicional}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
+  "PUT /admin/empresas/{id}/servicios/{idCategoria}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "activo": {
+        "tipo": "boolean"
+      },
+      "descripcion": {
+        "tipo": "string",
+        "nulo": true,
+        "maxLargo": 500
+      },
+      "duracionMinutos": {
+        "tipo": "integer",
+        "minimo": 15,
+        "maximo": 1440
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "precioCentavos": {
+        "tipo": "integer",
+        "minimo": 0,
+        "maximo": 100000000
+      }
+    }
+  },
+  "DELETE /admin/empresas/{id}/servicios/{idCategoria}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
       }
     }
   },
@@ -515,6 +873,72 @@ export const RESTRICCIONES = {
           "mantener",
           "cancelar"
         ]
+      }
+    }
+  },
+  "POST /admin/empresas/{id}/zonas": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "idSector": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "provincia": {
+        "tipo": "string",
+        "minLargo": 2,
+        "maxLargo": 100
+      },
+      "zona": {
+        "tipo": "string",
+        "minLargo": 2,
+        "maxLargo": 100
+      }
+    }
+  },
+  "PATCH /admin/empresas/{id}/zonas/{idZona}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "idSector": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "provincia": {
+        "tipo": "string",
+        "minLargo": 2,
+        "maxLargo": 100
+      },
+      "zona": {
+        "tipo": "string",
+        "minLargo": 2,
+        "maxLargo": 100
+      }
+    }
+  },
+  "DELETE /admin/empresas/{id}/zonas/{idZona}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
       }
     }
   },
@@ -539,7 +963,9 @@ export const RESTRICCIONES = {
     ],
     "campos": {
       "idsPago": {
-        "tipo": "array"
+        "tipo": "array",
+        "minElementos": 1,
+        "maxElementos": 100
       }
     }
   },
@@ -584,6 +1010,33 @@ export const RESTRICCIONES = {
         "tipo": "string",
         "minLargo": 3,
         "maxLargo": 500
+      }
+    }
+  },
+  "PATCH /admin/responsables/{id}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "apellidos": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "nombres": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "telefono": {
+        "tipo": "string",
+        "nulo": true,
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       }
     }
   },
@@ -677,7 +1130,8 @@ export const RESTRICCIONES = {
     "campos": {
       "idAdministrador": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       }
     }
   },
@@ -794,10 +1248,12 @@ export const RESTRICCIONES = {
       },
       "numeroCuenta": {
         "tipo": "string",
-        "nulo": true
+        "nulo": true,
+        "patron": "^[0-9-]{4,34}$"
       },
       "telefonoContacto": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       }
     }
   },
@@ -810,7 +1266,9 @@ export const RESTRICCIONES = {
         "maxLargo": 100
       },
       "categorias": {
-        "tipo": "array"
+        "tipo": "array",
+        "minElementos": 1,
+        "maxElementos": 20
       },
       "estadoDisponibilidad": {
         "tipo": "string",
@@ -821,11 +1279,13 @@ export const RESTRICCIONES = {
         ]
       },
       "horarios": {
-        "tipo": "array"
+        "tipo": "array",
+        "maxElementos": 21
       },
       "idZona": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "nombres": {
         "tipo": "string",
@@ -845,7 +1305,8 @@ export const RESTRICCIONES = {
       "correo": {
         "tipo": "string",
         "maxLargo": 254,
-        "formato": "email"
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
       }
     }
   },
@@ -866,7 +1327,8 @@ export const RESTRICCIONES = {
     "campos": {
       "idPersonal": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       }
     }
   },
@@ -890,7 +1352,8 @@ export const RESTRICCIONES = {
     "campos": {
       "idPersonal": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "motivo": {
         "tipo": "string",
@@ -921,7 +1384,8 @@ export const RESTRICCIONES = {
       "correo": {
         "tipo": "string",
         "maxLargo": 254,
-        "formato": "email"
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
       },
       "nombres": {
         "tipo": "string",
@@ -984,7 +1448,8 @@ export const RESTRICCIONES = {
       },
       "idReserva": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "tipo": {
         "tipo": "string",
@@ -1016,7 +1481,8 @@ export const RESTRICCIONES = {
     "campos": {
       "idSector": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "provincia": {
         "tipo": "string",
@@ -1035,7 +1501,8 @@ export const RESTRICCIONES = {
     "campos": {
       "idSector": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "provincia": {
         "tipo": "string",
@@ -1072,7 +1539,8 @@ export const RESTRICCIONES = {
       },
       "idSector": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "latitud": {
         "tipo": "number",
@@ -1114,7 +1582,8 @@ export const RESTRICCIONES = {
       },
       "idSector": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "latitud": {
         "tipo": "number",
@@ -1166,13 +1635,16 @@ export const RESTRICCIONES = {
         ]
       },
       "token": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^[A-Za-z0-9_-]{8,200}$"
       },
       "ultimosDigitos": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^\\d{4}$"
       },
       "vencimiento": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^(0[1-9]|1[0-2])\\/\\d{2}$"
       }
     }
   },
@@ -1192,7 +1664,9 @@ export const RESTRICCIONES = {
     ],
     "campos": {
       "preferencias": {
-        "tipo": "array"
+        "tipo": "array",
+        "minElementos": 1,
+        "maxElementos": 13
       }
     }
   },
@@ -1206,7 +1680,8 @@ export const RESTRICCIONES = {
     ],
     "campos": {
       "adicionales": {
-        "tipo": "array"
+        "tipo": "array",
+        "maxElementos": 20
       },
       "cantidadHabitaciones": {
         "tipo": "integer",
@@ -1215,19 +1690,23 @@ export const RESTRICCIONES = {
       },
       "idCategoria": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "idCupo": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "idDireccion": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "idEmpresa": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "notas": {
         "tipo": "string",
@@ -1257,7 +1736,8 @@ export const RESTRICCIONES = {
     "campos": {
       "idMetodoPago": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "metodoPagoTipo": {
         "tipo": "string",
@@ -1286,7 +1766,8 @@ export const RESTRICCIONES = {
         "maxLargo": 1000
       },
       "etiquetas": {
-        "tipo": "array"
+        "tipo": "array",
+        "maxElementos": 4
       }
     }
   },
@@ -1297,7 +1778,8 @@ export const RESTRICCIONES = {
     ],
     "campos": {
       "numero": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       },
       "principal": {
         "tipo": "boolean"
@@ -1316,7 +1798,8 @@ export const RESTRICCIONES = {
     "requeridos": [],
     "campos": {
       "numero": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       },
       "principal": {
         "tipo": "boolean"
@@ -1344,7 +1827,8 @@ export const RESTRICCIONES = {
       },
       "idReserva": {
         "tipo": "string",
-        "formato": "uuid"
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
       },
       "tipo": {
         "tipo": "string",
@@ -1443,7 +1927,8 @@ export const RESTRICCIONES = {
       "correo": {
         "tipo": "string",
         "maxLargo": 254,
-        "formato": "email"
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
       },
       "nombres": {
         "tipo": "string",
@@ -1451,7 +1936,8 @@ export const RESTRICCIONES = {
         "maxLargo": 100
       },
       "telefono": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       },
       "versionPolitica": {
         "tipo": "string",
@@ -1478,7 +1964,8 @@ export const RESTRICCIONES = {
         "maxLargo": 100
       },
       "telefono": {
-        "tipo": "string"
+        "tipo": "string",
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       },
       "versionPolitica": {
         "tipo": "string",
@@ -1502,7 +1989,8 @@ export const RESTRICCIONES = {
       },
       "telefono": {
         "tipo": "string",
-        "nulo": true
+        "nulo": true,
+        "patron": "^\\+?[0-9 ()-]{7,20}$"
       }
     }
   },
@@ -1543,7 +2031,8 @@ export const RESTRICCIONES = {
       "correo": {
         "tipo": "string",
         "maxLargo": 254,
-        "formato": "email"
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
       }
     }
   },

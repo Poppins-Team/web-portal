@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { companyRepository } from '@/repositories';
+import { esCancelado } from '@/repositories';
 import type { CompanyZone, Sector } from '@/types';
 import { SelectorSector } from '@/features/sectores/SelectorSector';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { getErrorMessage } from '@/lib/api';
+import { ApiError, getErrorMessage } from '@/lib/api';
+import { useEnBackoffice, useRepositoriosEmpresa } from './repositoriosEmpresa';
 import { showToast } from '@/utils/toast';
 
 /**
@@ -14,8 +15,19 @@ import { showToast } from '@/utils/toast';
  *
  * Y2 (DEC-08): la zona se escoge de la lista de sectores y se envía solo `idSector`; ya no hay texto libre. Una
  * zona de antes de la lista (sin sector) se puede vincular con "Escoger sector".
+ *
+ * Y4: la misma pantalla sirve al backoffice (`/admin/empresas/{id}/zonas`) con el motivo; allí el diálogo del motivo
+ * hace de confirmación. El 409 `zone_has_staff` se explica con palabras simples.
  */
+export const ZONA_CON_PERSONAL =
+  'No se puede borrar: esta zona tiene personal asignado. Pasa a esas personas a otra zona y vuelve a intentarlo.';
+
+const mensajeBorrar = (err: unknown) =>
+  err instanceof ApiError && err.codigo === 'zone_has_staff' ? ZONA_CON_PERSONAL : getErrorMessage(err, 'No se pudo borrar la zona.');
+
 export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }) => {
+  const { empresa: companyRepository } = useRepositoriosEmpresa();
+  const enBackoffice = useEnBackoffice();
   const [zonas, setZonas] = useState<CompanyZone[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -33,7 +45,7 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
     } catch (err) {
       setError(err);
     }
-  }, []);
+  }, [companyRepository]);
 
   useEffect(() => {
     void cargar();
@@ -47,11 +59,12 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
     }
     setOcupado(true);
     try {
-      const creada = await companyRepository.createZone({ sectorId: sectorNuevo.id });
+      const creada = await companyRepository.createZone({ sectorId: sectorNuevo.id, sectorName: sectorNuevo.name });
       setSectorNuevo(null);
       showToast(`Agregamos la zona ${creada.zone}.`, 'success');
       await cargar();
     } catch (err) {
+      if (esCancelado(err)) return;
       showToast(getErrorMessage(err, 'No se pudo agregar la zona.'), 'error');
     } finally {
       setOcupado(false);
@@ -66,11 +79,12 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
     }
     setOcupado(true);
     try {
-      await companyRepository.updateZone(z.id, { sectorId: sector.id });
+      await companyRepository.updateZone(z.id, { sectorId: sector.id, sectorName: sector.name });
       setEditando(null);
       showToast('Guardamos la zona.', 'success');
       await cargar();
     } catch (err) {
+      if (esCancelado(err)) return;
       showToast(getErrorMessage(err, 'No se pudo guardar la zona.'), 'error');
     } finally {
       setOcupado(false);
@@ -79,17 +93,17 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
 
   const ocupados = (zonas ?? []).map((z) => z.sectorId).filter((id): id is string => id !== null);
 
-  const borrar = async () => {
-    if (!aBorrar) return;
+  const borrar = async (zona: CompanyZone | null = aBorrar) => {
+    if (!zona) return;
     setOcupado(true);
     setErrorBorrar(null);
     try {
-      await companyRepository.deleteZone(aBorrar.id);
-      showToast(`Borramos la zona ${aBorrar.zone}.`, 'success');
+      await companyRepository.deleteZone(zona.id, zona.zone);
+      showToast(`Borramos la zona ${zona.zone}.`, 'success');
       setABorrar(null);
       await cargar();
     } catch (err) {
-      setErrorBorrar(getErrorMessage(err, 'No se pudo borrar la zona.'));
+      if (!esCancelado(err)) setErrorBorrar(mensajeBorrar(err));
     } finally {
       setOcupado(false);
     }
@@ -105,7 +119,7 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
       ) : !zonas ? (
         <LoadingSkeleton rows={2} />
       ) : zonas.length === 0 ? (
-        <div className="proto-muted">Tu empresa aún no tiene zonas registradas.</div>
+        <div className="proto-muted">{enBackoffice ? 'La empresa' : 'Tu empresa'} aún no tiene zonas registradas.</div>
       ) : (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           {zonas.map((z) => (
@@ -145,7 +159,9 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
                         disabled={ocupado}
                         onClick={() => {
                           setErrorBorrar(null);
-                          setABorrar(z);
+                          // En el backoffice el diálogo del motivo ya muestra qué va a pasar.
+                          if (enBackoffice) void borrar(z);
+                          else setABorrar(z);
                         }}
                       >
                         Borrar
@@ -157,6 +173,12 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
             </li>
           ))}
         </ul>
+      )}
+
+      {errorBorrar && !aBorrar && (
+        <div role="alert" style={{ color: '#a8071a', fontSize: 12.5 }}>
+          {errorBorrar}
+        </div>
       )}
 
       {!soloLectura && (
@@ -177,7 +199,7 @@ export const ZonasEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }
         confirmLabel="Borrar zona"
         variant="danger"
         isLoading={ocupado}
-        onConfirm={borrar}
+        onConfirm={() => void borrar()}
         onCancel={() => setABorrar(null)}
       >
         {errorBorrar && (
