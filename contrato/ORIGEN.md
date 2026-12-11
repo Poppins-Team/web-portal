@@ -1,12 +1,20 @@
 # Origen del contrato de la API
 
 - **Repositorio:** `Poppins-Team/backend`
-- **Rama:** `feature/backend3-g7` (PR #39), apilada sobre `feature/newest1`
-- **Commit de referencia:** `1c02c0c` (G7 de la ORDEN-CC-BACKEND-3, sobre G6 en `ad840e5`, G5 en `c5afc12` y `main` en `caf1bdf`)
+- **Rama:** `feature/newest1` (PR #39). G7 llegó a esta rama por avance rápido desde `feature/backend3-g7`.
+- **Commit de referencia:** `7101aa8` (G8 de la ORDEN-CC-BACKEND-3, sobre G7 en `1c02c0c`, G6 en `ad840e5`, G5 en `c5afc12` y `main` en `caf1bdf`)
 - **Archivos fijados:**
-  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `1c02c0c`)
+  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `7101aa8`)
   - `contrato/client-guide.md` (desde `docs/client-guide.md`; sin cambios desde `30fce9d`)
-- **Anterior:** `ad840e5` (G5 y G6, PR #37), y antes `caf1bdf` (G0 a G4).
+- **Anterior:** `1c02c0c` (G7, PR #39), `ad840e5` (G5 y G6, PR #37) y antes `caf1bdf` (G0 a G4).
+- **Lo nuevo en `7101aa8` (G8):** ajustes de dinero, con `finance_adjustments` (superadmin y finanzas):
+  - `GET /admin/ajustes`, con filtros por empresa, reserva, tipo, estado de liquidación, anulado y fechas;
+  - `POST /admin/ajustes`: un cargo o un abono a una empresa, con reserva opcional, monto en centavos y `motivo`;
+  - `POST /admin/ajustes/{id}/anular`, con `motivo`; responde 409 si ya está liquidado o anulado;
+  - `POST /admin/liquidaciones` toma los ajustes por liquidar de las empresas de esos pagos y responde `ajustes` y `empresas` (neto de los pagos, cargos, abonos y total, que puede ser negativo);
+  - la conciliación del día (`ajustes`) y el reporte de ingresos (`ajustes.cargos` y `ajustes.abonos`) muestran los ajustes aparte;
+  - `GET /notificaciones` puede traer `tipo: reserva_reprogramada`;
+  - adenda: leer el personal desde el administrador (`GET /admin/empresas/{id}/personal` y `GET /admin/personal/{id}`) pide `view_accounts`, que finanzas no tiene.
 - **Lo nuevo en `1c02c0c` (G7):** tickets, incidencias, reseñas y avisos desde el administrador:
   - `POST /admin/tickets`, a nombre de un hogar (`idUsuario`) o de un responsable (`idResponsable`), con prioridad y asunto;
   - `POST /admin/tickets/{id}/reabrir` y `PATCH /admin/tickets/{id}` (tipo y prioridad; recalcula el SLA);

@@ -48,6 +48,9 @@ import type {
   NewAdminTicketInput,
   TicketKind,
   TicketPriority,
+  AdminAdjustment,
+  NewAdjustmentInput,
+  SettlementResult,
 } from './types';
 import { apiClient, centavosToRD, clampPageLimit, construirRuta, rdToCentavos, RUTAS } from '@/lib/api';
 import type { Consulta, Pagina, Peticion, Respuesta } from '@/lib/api/tipos';
@@ -1099,6 +1102,71 @@ export const adminNoticeRepo = {
   },
 };
 
+/* ============================== Ajustes de dinero (G8) ============================== */
+type ApiAjuste = Respuesta<'/admin/ajustes/{id}/anular', 'post'>;
+
+function mapAjuste(a: ApiAjuste): AdminAdjustment {
+  return {
+    id: a.idAjuste,
+    companyId: a.idEmpresa,
+    companyName: a.empresa,
+    bookingId: a.idReserva,
+    bookingCode: a.codigoReserva,
+    kind: a.tipo,
+    amountRD: rd(a.montoCentavos),
+    reason: a.motivo,
+    adminId: a.idAdministrador,
+    settlement: a.estadoLiquidacion,
+    settledAt: a.fechaLiquidacion,
+    voided: a.anulado,
+    createdAt: a.fechaCreacion,
+  };
+}
+
+export const adminAdjustmentRepo = {
+  async list(
+    filters: Filtros<Consulta<'/admin/ajustes', 'get'>> & {
+      tipo?: AdminAdjustment['kind'];
+      estadoLiquidacion?: AdminAdjustment['settlement'];
+      anulado?: 'true' | 'false';
+    } = {}
+  ): Promise<Page<AdminAdjustment>> {
+    const query = armarConsulta<Consulta<'/admin/ajustes', 'get'>>(filters);
+    const res = await apiClient.get<Respuesta<'/admin/ajustes', 'get'>>(construirRuta(RUTAS.adminAjustes), { query });
+    return pagina(res, res.elementos.map(mapAjuste));
+  },
+
+  /** Los ajustes que entrarían en la próxima liquidación de la empresa: por liquidar y sin anular (todas las páginas). */
+  async pendingFor(idEmpresa: string): Promise<AdminAdjustment[]> {
+    const todos: AdminAdjustment[] = [];
+    for (let p = 1; ; p++) {
+      const res = await this.list({ idEmpresa, estadoLiquidacion: 'por_liquidar', anulado: 'false', pagina: p, limite: 50 });
+      todos.push(...res.items);
+      if (todos.length >= res.total || res.items.length === 0) return todos;
+    }
+  },
+
+  /** El motivo del ajuste es el del administrador: queda en el ajuste y en la bitácora. */
+  async create(input: NewAdjustmentInput, motivo: string): Promise<AdminAdjustment> {
+    const body: Peticion<'/admin/ajustes', 'post'> = {
+      idEmpresa: input.companyId,
+      ...(input.bookingId ? { idReserva: input.bookingId } : {}),
+      tipo: input.kind,
+      montoCentavos: rdToCentavos(input.amountRD),
+      motivo,
+    };
+    const res = await apiClient.post<Respuesta<'/admin/ajustes', 'post'>>(construirRuta(RUTAS.adminAjusteCrear), body);
+    return mapAjuste(res);
+  },
+
+  /** Solo uno por liquidar; uno liquidado responde 409 `adjustment_settled` y se corrige con otro ajuste. */
+  async void(id: string, motivo: string): Promise<AdminAdjustment> {
+    const body: Peticion<'/admin/ajustes/{id}/anular', 'post'> = { motivo };
+    const res = await apiClient.post<ApiAjuste>(construirRuta(RUTAS.adminAjusteAnular, { id }), body);
+    return mapAjuste(res);
+  },
+};
+
 /* ============================== Finanzas ============================== */
 type ApiPagoFila = Respuesta<'/admin/pagos', 'get'>['elementos'][number];
 type ApiPagoDetalle = Respuesta<'/admin/pagos/{id}', 'get'>;
@@ -1164,8 +1232,11 @@ export const adminFinanceRepo = {
     return mapPagoDetalle(res);
   },
 
-  /** Liquida los pagos indicados (los que el servidor acepte); devuelve cuántos liquidó. */
-  async settle(idsPago: string[]): Promise<number> {
+  /**
+   * Liquida los pagos indicados (todos o ninguno). G8: también liquida los ajustes pendientes de las empresas de esos
+   * pagos y devuelve, por empresa, el neto de los pagos, los cargos, los abonos y el total.
+   */
+  async settle(idsPago: string[]): Promise<SettlementResult> {
     if (idsPago.length === 0) throw new Error('Selecciona al menos un pago por liquidar.');
     const body: Peticion<'/admin/liquidaciones', 'post'> = { idsPago };
     const res = await apiClient.post<Respuesta<'/admin/liquidaciones', 'post'>>(
@@ -1173,7 +1244,18 @@ export const adminFinanceRepo = {
       body,
       { idempotencyKey: true }
     );
-    return res.liquidados;
+    return {
+      settled: res.liquidados,
+      adjustments: (res.ajustes ?? []).map(mapAjuste),
+      companies: (res.empresas ?? []).map((e) => ({
+        companyId: e.idEmpresa,
+        payments: e.pagos,
+        paymentsNetRD: rd(e.netoPagosCentavos),
+        chargesRD: rd(e.cargosCentavos),
+        creditsRD: rd(e.abonosCentavos),
+        totalRD: rd(e.totalCentavos),
+      })),
+    };
   },
 
   async getReconciliation(fecha: string): Promise<Reconciliation> {
@@ -1197,6 +1279,7 @@ export const adminFinanceRepo = {
         gatewayResult: d.pasarela ? d.pasarela.resultado : null,
         gatewayAmountRD: d.pasarela ? rdOpt(d.pasarela.montoCentavos) : null,
       })),
+      adjustments: (res.ajustes ?? []).map(mapAjuste),
     };
   },
 
@@ -1282,6 +1365,12 @@ export const adminReportRepo = {
             refundedRD: rd(res.totales.reembolsadoCentavos),
             commissionRD: rd(res.totales.comisionCentavos),
             netRD: rd(res.totales.netoCentavos),
+          }
+        : null,
+      adjustments: res.ajustes
+        ? {
+            charges: { count: res.ajustes.cargos.cantidad, amountRD: rd(res.ajustes.cargos.montoCentavos) },
+            credits: { count: res.ajustes.abonos.cantidad, amountRD: rd(res.ajustes.abonos.montoCentavos) },
           }
         : null,
       rows: (res.filas ?? []).map((f) => ({ key: f.clave, count: f.cantidad })),

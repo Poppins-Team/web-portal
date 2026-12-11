@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminFinanceRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
-import type { AdminPayment, AdminPaymentDetail, PaymentStatus, Reconciliation, SettlementStatus } from '../types';
+import type { AdminPayment, AdminPaymentDetail, PaymentStatus, Reconciliation, SettlementResult, SettlementStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
 import { CampoBusqueda, FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
@@ -14,8 +14,11 @@ import { formatCurrencyRD, formatDateTime } from '@/utils/format';
 import { hoyEnSantoDomingo } from '@/utils/dates';
 import { getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
+import { AjustesFinanzas } from '../finanzas/AjustesFinanzas';
+import { LiquidarPagos, ResultadoLiquidacion } from '../finanzas/LiquidarPagos';
+import { TIPO_AJUSTE } from '../finanzas/comun';
 
-type FinanceTab = 'pagos' | 'conciliacion' | 'pendientes';
+type FinanceTab = 'pagos' | 'conciliacion' | 'pendientes' | 'ajustes';
 
 const ESTADO_PAGO: { valor: '' | PaymentStatus; etiqueta: string }[] = [
   { valor: '', etiqueta: 'Todos' },
@@ -49,6 +52,10 @@ const TIPO_DIFERENCIA: Record<Reconciliation['differences'][number]['kind'], str
  * paginación del servidor, reembolsos (monto y motivo obligatorios), liquidación de los pagos
  * seleccionados, conciliación diaria y cola de reembolsos pendientes. La comisión por empresa se
  * edita en Empresas.
+ *
+ * Y7.4 (G8): pestaña "Ajustes" con `finance_adjustments`. "Liquidar seleccionados" muestra antes de confirmar lo que se
+ * le paga a cada empresa con sus ajustes pendientes, advierte si alguna queda en negativo y, al terminar, los ajustes
+ * incluidos. La conciliación muestra aparte los ajustes del día.
  */
 export const AdminFinancesPage: React.FC = () => {
   const navigate = useNavigate();
@@ -63,7 +70,10 @@ export const AdminFinancesPage: React.FC = () => {
   const orden = url.get('orden');
   const direccion = url.get('direccion');
   const canManage = puede('finance_operations');
-  const tab = (canManage ? url.get('vista') || 'pagos' : 'pagos') as FinanceTab;
+  const conAjustes = puede('finance_adjustments');
+  const pedida = url.get('vista') as FinanceTab | '';
+  const tab: FinanceTab =
+    pedida === 'ajustes' ? (conAjustes ? 'ajustes' : 'pagos') : pedida && pedida !== 'pagos' && canManage ? pedida : 'pagos';
 
   const pagos = useListaServidor(
     () =>
@@ -95,7 +105,8 @@ export const AdminFinancesPage: React.FC = () => {
   const [conciliacion, setConciliacion] = useState<Reconciliation | null>(null);
   const [conciliacionError, setConciliacionError] = useState<unknown>(null);
 
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Map<string, AdminPayment>>(new Map());
+  const [liquidacion, setLiquidacion] = useState<{ resultado: SettlementResult; nombres: Record<string, string> } | null>(null);
   const [refundTarget, setRefundTarget] = useState<AdminPayment | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
@@ -142,18 +153,12 @@ export const AdminFinancesPage: React.FC = () => {
     }
   };
 
-  const handleSettle = async () => {
-    setSubmitting(true);
-    try {
-      const liquidados = await adminFinanceRepo.settle([...selected]);
-      showToast(`${liquidados} pago(s) liquidado(s).`, 'success');
-      setSelected(new Set());
-      await pagos.recargar();
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo registrar la liquidación.'), 'error');
-    } finally {
-      setSubmitting(false);
-    }
+  const trasLiquidar = (resultado: SettlementResult) => {
+    const nombres = Object.fromEntries([...selected.values()].map((p) => [p.companyId, p.companyName]));
+    setLiquidacion({ resultado, nombres });
+    showToast(`${resultado.settled} ${resultado.settled === 1 ? 'pago liquidado' : 'pagos liquidados'}.`, 'success');
+    setSelected(new Map());
+    void pagos.recargar();
   };
 
   const handleFetchReconciliation = async () => {
@@ -166,23 +171,28 @@ export const AdminFinancesPage: React.FC = () => {
     }
   };
 
-  const toggle = (id: string) =>
+  const toggle = (p: AdminPayment) =>
     setSelected((prev) => {
-      const siguiente = new Set(prev);
-      if (siguiente.has(id)) siguiente.delete(id);
-      else siguiente.add(id);
+      const siguiente = new Map(prev);
+      if (siguiente.has(p.id)) siguiente.delete(p.id);
+      else siguiente.set(p.id, p);
       return siguiente;
     });
 
   return (
     <div className="proto-pane">
       <div className="filterbar">
-        {canManage && (
+        {(canManage || conAjustes) && (
           <Chips
             opciones={[
               { valor: 'pagos' as FinanceTab, etiqueta: 'Pagos y liquidaciones' },
-              { valor: 'conciliacion' as FinanceTab, etiqueta: 'Conciliación diaria' },
-              { valor: 'pendientes' as FinanceTab, etiqueta: 'Reembolsos pendientes' },
+              ...(canManage
+                ? [
+                    { valor: 'conciliacion' as FinanceTab, etiqueta: 'Conciliación diaria' },
+                    { valor: 'pendientes' as FinanceTab, etiqueta: 'Reembolsos pendientes' },
+                  ]
+                : []),
+              ...(conAjustes ? [{ valor: 'ajustes' as FinanceTab, etiqueta: 'Ajustes' }] : []),
             ]}
             valor={tab}
             onCambiar={cambiarVista}
@@ -213,12 +223,12 @@ export const AdminFinancesPage: React.FC = () => {
             <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
             <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
             {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
-            {canManage && (
-              <button className="tbtn pri" disabled={submitting || selected.size === 0} onClick={handleSettle}>
-                Liquidar seleccionados ({selected.size})
-              </button>
-            )}
+            {canManage && <LiquidarPagos pagos={[...selected.values()]} onHecho={trasLiquidar} />}
           </div>
+
+          {liquidacion && (
+            <ResultadoLiquidacion resultado={liquidacion.resultado} nombres={liquidacion.nombres} onCerrar={() => setLiquidacion(null)} />
+          )}
 
           <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
             <EstadoLista
@@ -255,7 +265,7 @@ export const AdminFinancesPage: React.FC = () => {
                               <input
                                 type="checkbox"
                                 checked={selected.has(p.id)}
-                                onChange={() => toggle(p.id)}
+                                onChange={() => toggle(p)}
                                 aria-label={`Seleccionar pago de ${p.bookingCode}`}
                               />
                             )}
@@ -412,6 +422,33 @@ export const AdminFinancesPage: React.FC = () => {
                   El resultado quedó truncado: hay más pagos en esa fecha de los que la consulta devuelve.
                 </p>
               )}
+              {conciliacion.adjustments.length > 0 && (
+                <section aria-label="Ajustes del día" style={{ marginTop: 12 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Ajustes del día (aparte: no pasan por la pasarela)</div>
+                  <table className="proto-table">
+                    <thead>
+                      <tr>
+                        <th>Empresa</th>
+                        <th>Tipo</th>
+                        <th>Monto</th>
+                        <th>Motivo</th>
+                        <th>Estado</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {conciliacion.adjustments.map((a) => (
+                        <tr key={a.id}>
+                          <td>{a.companyName}</td>
+                          <td>{TIPO_AJUSTE[a.kind]}</td>
+                          <td>{formatCurrencyRD(a.amountRD)}</td>
+                          <td>{a.reason}</td>
+                          <td>{a.voided ? 'Anulado' : a.settlement === 'liquidada' ? 'Liquidada' : 'Por liquidar'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </section>
+              )}
               {conciliacion.differences.length > 0 && (
                 <table className="proto-table" style={{ marginTop: 12 }}>
                   <thead>
@@ -444,6 +481,8 @@ export const AdminFinancesPage: React.FC = () => {
           )}
         </div>
       )}
+
+      {tab === 'ajustes' && <AjustesFinanzas />}
 
       {tab === 'pendientes' && (
         <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>

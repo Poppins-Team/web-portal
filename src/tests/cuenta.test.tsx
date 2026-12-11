@@ -201,6 +201,37 @@ describe('Y7 · Aviso del administrador en la bandeja (G7)', () => {
   });
 });
 
+describe('Y7.4 · Aviso de reserva reprogramada en la bandeja (G8)', () => {
+  it('empresa: sale como "Reserva reprogramada" y "Abrir" lleva a las reservas', async () => {
+    sesionEmpresa();
+    api = instalarApiFalsa({
+      'GET /notificaciones': {
+        elementos: [
+          {
+            idNotificacion: uuid(35),
+            tipo: 'reserva_reprogramada',
+            mensaje: 'La reserva POP-88 se movió al jueves a las 9:00',
+            leida: false,
+            estadoEnvio: 'enviado',
+            fecha: '2026-12-11T09:00:00.000Z',
+          },
+        ],
+        sinLeer: 1,
+        pagina: 1,
+        limite: 20,
+        total: 1,
+      },
+      [`PATCH /notificaciones/${uuid(35)}/leida`]: undefined,
+      'GET /empresa/agenda': ejemplo('GET', '/empresa/agenda'),
+    });
+    portalEmpresa('/empresa/avisos');
+    const [aviso] = await screen.findAllByTestId('aviso');
+    expect(within(aviso).getByText('Reserva reprogramada')).toBeInTheDocument();
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Abrir' }));
+    await waitFor(() => expect(ubicacion()).toBe('/empresa/reservas'));
+  });
+});
+
 describe('PW-41 · "Mi cuenta": contraseña con la regla y cierre de otras sesiones', () => {
   it('rechaza una contraseña sin números sin llamar a la API; con la regla, la cambia y pide volver a entrar', async () => {
     sesionEmpresa();
