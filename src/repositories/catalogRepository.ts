@@ -2,6 +2,7 @@ import type { CatalogService, CatalogServiceChanges, CompanyAddon } from '@/type
 import { ICatalogRepository } from './contracts';
 import { apiClient, centavosToRD, construirRuta, rdToCentavos, RUTAS } from '@/lib/api';
 import type { Peticion, Respuesta } from '@/lib/api/tipos';
+import { ConDestino } from './destinoEmpresa';
 
 type ApiCategorias = Respuesta<'/catalogo/categorias', 'get'>;
 type ApiCategoria = ApiCategorias['elementos'][number];
@@ -57,11 +58,14 @@ function mapAdicional(a: ApiAdicional): CompanyAddon {
  * en la empresa (`/empresa/servicios`), más las ofertas de categorías ya retiradas, que se muestran al
  * final. El precio y la duración los fija la empresa; no se muestra ningún valor de referencia (DEC-17).
  */
-export class CatalogRepository implements ICatalogRepository {
+/** Aviso de Y4: el precio nuevo no cambia lo que ya está reservado. */
+export const AVISO_PRECIO_RESERVAS = 'El precio nuevo aplica a las reservas que se hagan desde ahora; las que ya existen conservan su precio.';
+
+export class CatalogRepository extends ConDestino implements ICatalogRepository {
   async list(): Promise<CatalogService[]> {
     const [categorias, propios] = await Promise.all([
       apiClient.get<ApiCategorias>(construirRuta(RUTAS.catalogoCategorias)),
-      apiClient.get<Respuesta<'/empresa/servicios', 'get'>>(construirRuta(RUTAS.empresaServicios)),
+      apiClient.get<Respuesta<'/empresa/servicios', 'get'>>(this.ruta(RUTAS.empresaServicios, RUTAS.adminEmpresaServicios)),
     ]);
     const porId = new Map(propios.map((s) => [s.idCategoria, s]));
     const activas = new Set(categorias.elementos.map((c) => c.idCategoria));
@@ -74,33 +78,53 @@ export class CatalogRepository implements ICatalogRepository {
   }
 
   /** Ofrece o edita una categoría. Solo envía lo que viene en `changes`; el backend conserva lo demás. */
-  async save(categoryId: string, changes: CatalogServiceChanges): Promise<CatalogService> {
+  async save(categoryId: string, changes: CatalogServiceChanges, motivoEscrito?: string): Promise<CatalogService> {
     const descripcion = changes.ownDescription === undefined ? undefined : changes.ownDescription?.trim() || null;
     if (descripcion && descripcion.length > MAX_DESCRIPCION_OFERTA) {
       throw new Error(`La descripción admite hasta ${MAX_DESCRIPCION_OFERTA} caracteres.`);
     }
+    const motivo = await this.motivo(
+      {
+        titulo: 'Guardar el servicio',
+        consecuencias: [
+          'La empresa ofrece el servicio con estos datos.',
+          ...(changes.price !== undefined ? [AVISO_PRECIO_RESERVAS] : []),
+        ],
+      },
+      motivoEscrito
+    );
     const body: Peticion<'/empresa/servicios/{id}', 'put'> = {
+      ...motivo,
       ...(changes.price !== undefined ? { precioCentavos: rdToCentavos(changes.price) } : {}),
       ...(changes.durationMinutes !== undefined ? { duracionMinutos: Math.round(changes.durationMinutes) } : {}),
       ...(descripcion !== undefined ? { descripcion } : {}),
       ...(changes.paused !== undefined ? { activo: !changes.paused } : {}),
     };
     const res = await apiClient.put<Respuesta<'/empresa/servicios/{id}', 'put'>>(
-      construirRuta(RUTAS.empresaServicioGuardar, { id: categoryId }),
+      this.ruta(RUTAS.empresaServicioGuardar, RUTAS.adminEmpresaServicioGuardar, { portal: { id: categoryId }, admin: { idCategoria: categoryId } }),
       body
     );
     return { ...mapServicio(res), retired: false };
   }
 
-  async stopOffering(categoryId: string): Promise<void> {
-    await apiClient.delete(construirRuta(RUTAS.empresaServicioEliminar, { id: categoryId }));
+  async stopOffering(categoryId: string, nombre?: string): Promise<void> {
+    const motivo = await this.motivo({
+      titulo: 'Dejar de ofrecer el servicio',
+      consecuencias: [`Los hogares ya no pueden reservar ${nombre ?? 'este servicio'} con la empresa.`, 'Las reservas que ya existen se mantienen.'],
+      peligrosa: true,
+    });
+    await apiClient.delete(
+      this.ruta(RUTAS.empresaServicioEliminar, RUTAS.adminEmpresaServicioEliminar, { portal: { id: categoryId }, admin: { idCategoria: categoryId } }),
+      undefined,
+      motivo.motivo ? motivo : undefined
+    );
   }
 
   /** Adicionales del catálogo (`/catalogo/servicios-adicionales`) con el precio y el estado de la empresa. */
   async listAddons(): Promise<CompanyAddon[]> {
     const [catalogo, propios] = await Promise.all([
       apiClient.get<ApiAdicionales>(construirRuta(RUTAS.catalogoAdicionales)),
-      apiClient.get<Respuesta<'/empresa/servicios-adicionales', 'get'>>(construirRuta(RUTAS.empresaAdicionales)),
+      apiClient.get<Respuesta<'/empresa/servicios-adicionales', 'get'>>(this.ruta(RUTAS.empresaAdicionales, RUTAS.adminEmpresaAdicionales)),
     ]);
     const porId = new Map(propios.map((a) => [a.idServicioAdicional, a]));
     const enCatalogo = new Set(catalogo.elementos.map((a) => a.idServicioAdicional));
@@ -116,20 +140,47 @@ export class CatalogRepository implements ICatalogRepository {
   }
 
   /** Ofrece un adicional o cambia su precio o su pausa. Al ofrecerlo, el precio es obligatorio. */
-  async saveAddon(addonId: string, changes: { price?: number; paused?: boolean }): Promise<CompanyAddon> {
+  async saveAddon(addonId: string, changes: { price?: number; paused?: boolean }, nombre?: string): Promise<CompanyAddon> {
+    const motivo = await this.motivo({
+      titulo: changes.paused === undefined ? 'Guardar el adicional' : changes.paused ? 'Pausar el adicional' : 'Reanudar el adicional',
+      consecuencias: [
+        changes.paused === undefined
+          ? `La empresa ofrece ${nombre ?? 'el adicional'} con este precio.`
+          : changes.paused
+            ? `Los hogares dejan de ver ${nombre ?? 'el adicional'} hasta que se reanude.`
+            : `Los hogares vuelven a ver ${nombre ?? 'el adicional'}.`,
+        ...(changes.price !== undefined ? [AVISO_PRECIO_RESERVAS] : []),
+      ],
+    });
     const body: Peticion<'/empresa/servicios-adicionales/{id}', 'put'> = {
+      ...motivo,
       ...(changes.price !== undefined ? { precioCentavos: rdToCentavos(changes.price) } : {}),
       ...(changes.paused !== undefined ? { activo: !changes.paused } : {}),
     };
     const res = await apiClient.put<Respuesta<'/empresa/servicios-adicionales/{id}', 'put'>>(
-      construirRuta(RUTAS.empresaAdicionalGuardar, { id: addonId }),
+      this.ruta(RUTAS.empresaAdicionalGuardar, RUTAS.adminEmpresaAdicionalGuardar, {
+        portal: { id: addonId },
+        admin: { idServicioAdicional: addonId },
+      }),
       body
     );
     return mapAdicional(res);
   }
 
-  async removeAddon(addonId: string): Promise<void> {
-    await apiClient.delete(construirRuta(RUTAS.empresaAdicionalEliminar, { id: addonId }));
+  async removeAddon(addonId: string, nombre?: string): Promise<void> {
+    const motivo = await this.motivo({
+      titulo: 'Quitar el adicional',
+      consecuencias: [`Los hogares ya no pueden pedir ${nombre ?? 'este adicional'} con la empresa.`, 'Las reservas que ya existen se mantienen.'],
+      peligrosa: true,
+    });
+    await apiClient.delete(
+      this.ruta(RUTAS.empresaAdicionalEliminar, RUTAS.adminEmpresaAdicionalEliminar, {
+        portal: { id: addonId },
+        admin: { idServicioAdicional: addonId },
+      }),
+      undefined,
+      motivo.motivo ? motivo : undefined
+    );
   }
 }
 

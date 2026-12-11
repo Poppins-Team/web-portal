@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { catalogRepository, MAX_DESCRIPCION_OFERTA } from '@/repositories';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AVISO_PRECIO_RESERVAS, esCancelado, MAX_DESCRIPCION_OFERTA } from '@/repositories';
 import type { CatalogService } from '@/types';
 import { formatCurrencyRD } from '@/utils/format';
 import { getErrorMessage } from '@/lib/api';
 import { useUIStore } from '@/store/uiStore';
-import { useSoloLectura } from '@/store/authStore';
+import { useEnBackoffice, useRepositoriosEmpresa, useSoloLecturaEmpresa } from '@/features/company-profile/repositoriosEmpresa';
+import { CampoMotivo } from '@/features/admin/gestion/CampoMotivo';
+import { errorMotivo } from '@/features/admin/gestion/motivo';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Drawer } from '@/components/ui/Drawer';
@@ -37,10 +39,17 @@ function EstadoOferta({ s }: { s: CatalogService }) {
  * Una categoría retirada del catálogo que la empresa todavía ofrece sale al final como "Retirada del
  * catálogo": no se puede editar ni volver a ofrecer, solo dejar de ofrecer. Debajo van los servicios
  * adicionales y el botón para pedir una categoría nueva (ticket `solicitud_categoria`).
+ *
+ * Y4: la misma pantalla sirve al backoffice (`/admin/empresas/{id}/servicios`): el formulario lleva el motivo y avisa
+ * que el precio nuevo no toca las reservas que ya existen; pedir una categoría es solo del portal.
  */
 export const ServicesCatalogView: React.FC = () => {
   const { addToast } = useUIStore();
-  const soloLectura = useSoloLectura();
+  const { catalogo: catalogRepository } = useRepositoriosEmpresa();
+  const enBackoffice = useEnBackoffice();
+  const soloLectura = useSoloLecturaEmpresa();
+  const [motivo, setMotivo] = useState('');
+  const [errorDelMotivo, setErrorDelMotivo] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [services, setServices] = useState<CatalogService[]>([]);
@@ -55,7 +64,7 @@ export const ServicesCatalogView: React.FC = () => {
   const [pausing, setPausing] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
 
-  const fetchServices = async () => {
+  const fetchServices = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
@@ -65,11 +74,11 @@ export const ServicesCatalogView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [catalogRepository]);
 
   useEffect(() => {
     void fetchServices();
-  }, []);
+  }, [fetchServices]);
 
   const openForm = (service: CatalogService) => {
     setEditing(service);
@@ -77,6 +86,8 @@ export const ServicesCatalogView: React.FC = () => {
     setMinutes(service.durationMinutes === null ? '' : String(service.durationMinutes));
     setOwnDescription(service.ownDescription ?? '');
     setFormError(null);
+    setMotivo('');
+    setErrorDelMotivo(null);
   };
 
   const handleSave = async (e?: React.FormEvent) => {
@@ -96,17 +107,26 @@ export const ServicesCatalogView: React.FC = () => {
       setFormError(`La descripción admite hasta ${MAX_DESCRIPCION_OFERTA} caracteres.`);
       return;
     }
+    if (enBackoffice) {
+      const problema = errorMotivo(motivo);
+      setErrorDelMotivo(problema);
+      if (problema) return;
+    }
     setSaving(true);
     setFormError(null);
     try {
-      await catalogRepository.save(editing.id, {
-        price: priceValue,
-        durationMinutes: minutesValue,
-        ownDescription: ownDescription.trim() || null,
-      });
+      await catalogRepository.save(
+        editing.id,
+        {
+          price: priceValue,
+          durationMinutes: minutesValue,
+          ownDescription: ownDescription.trim() || null,
+        },
+        enBackoffice ? motivo.trim() : undefined
+      );
       addToast({
         title: editing.offered ? 'Servicio actualizado' : 'Servicio ofrecido',
-        description: `"${editing.name}" quedó en tu catálogo. Las reservas existentes conservan su precio.`,
+        description: `"${editing.name}" quedó en ${enBackoffice ? 'el catálogo de la empresa' : 'tu catálogo'}. Las reservas existentes conservan su precio.`,
         type: 'success',
       });
       setEditing(null);
@@ -131,21 +151,23 @@ export const ServicesCatalogView: React.FC = () => {
       });
       await fetchServices();
     } catch (err) {
+      if (esCancelado(err)) return;
       addToast({ title: 'No se pudo cambiar la pausa', description: getErrorMessage(err), type: 'error' });
     } finally {
       setPausing(null);
     }
   };
 
-  const handleRemove = async () => {
-    if (!toRemove) return;
+  const handleRemove = async (servicio: CatalogService | null = toRemove) => {
+    if (!servicio) return;
     setRemoving(true);
     try {
-      await catalogRepository.stopOffering(toRemove.id);
-      addToast({ title: 'Servicio retirado', description: `Dejaste de ofrecer "${toRemove.name}".`, type: 'success' });
+      await catalogRepository.stopOffering(servicio.id, servicio.name);
+      addToast({ title: 'Servicio retirado', description: `Ya no se ofrece "${servicio.name}".`, type: 'success' });
       setToRemove(null);
       await fetchServices();
     } catch (err) {
+      if (esCancelado(err)) return;
       // 409 de la API (p. ej. reservas activas): se muestra su mensaje.
       addToast({ title: 'No se pudo retirar el servicio', description: getErrorMessage(err), type: 'error' });
       setToRemove(null);
@@ -163,7 +185,7 @@ export const ServicesCatalogView: React.FC = () => {
         <span className="proto-muted" style={{ fontSize: '12px' }}>
           Elige qué servicios del catálogo de Poppins ofreces y a qué precio. Tú fijas el precio y la duración.
         </span>
-        {!soloLectura && (
+        {!soloLectura && !enBackoffice && (
           <button className="tbtn" onClick={() => setRequesting(true)}>
             Solicitar una categoría
           </button>
@@ -240,7 +262,7 @@ export const ServicesCatalogView: React.FC = () => {
                     </button>
                   )}
                   {!soloLectura && s.offered && (
-                    <button className="tbtn dg" onClick={() => setToRemove(s)}>
+                    <button className="tbtn dg" onClick={() => (enBackoffice ? void handleRemove(s) : setToRemove(s))}>
                       Dejar de ofrecer
                     </button>
                   )}
@@ -257,7 +279,7 @@ export const ServicesCatalogView: React.FC = () => {
         isOpen={editing !== null}
         onClose={() => setEditing(null)}
         title={editing?.offered ? `Editar: ${editing.name}` : `Ofrecer: ${editing?.name ?? ''}`}
-        description="Las tarifas actualizadas aplican únicamente a futuras reservas; las órdenes existentes mantienen su precio congelado."
+        description={AVISO_PRECIO_RESERVAS}
         footer={
           <>
             <button className="tbtn" onClick={() => setEditing(null)}>
@@ -304,13 +326,19 @@ export const ServicesCatalogView: React.FC = () => {
               Los hogares la ven en tu ficha. Si la dejas vacía, se muestra la del catálogo. {ownDescription.trim().length}/{MAX_DESCRIPCION_OFERTA}
             </span>
           </div>
+          {editing?.offered && (
+            <p className="proto-muted" role="note" style={{ fontSize: 12, margin: 0 }}>
+              {AVISO_PRECIO_RESERVAS}
+            </p>
+          )}
+          {enBackoffice && <CampoMotivo id="srv-motivo" valor={motivo} onCambiar={setMotivo} error={errorDelMotivo} />}
         </form>
       </Drawer>
 
       <ConfirmDialog
         isOpen={toRemove !== null}
         onCancel={() => setToRemove(null)}
-        onConfirm={handleRemove}
+        onConfirm={() => void handleRemove()}
         title="¿Dejar de ofrecer este servicio?"
         description={
           toRemove?.retired

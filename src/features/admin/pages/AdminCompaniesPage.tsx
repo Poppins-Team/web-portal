@@ -16,6 +16,10 @@ import { getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
 import { formatDateShort, formatDateTime } from '@/utils/format';
 import { fechaSD } from '@/utils/dates';
+import { BotonNuevo } from '../gestion/BotonNuevo';
+import { NuevaEmpresa } from '../empresas/NuevaEmpresa';
+import { GestionEmpresa } from '../empresas/GestionEmpresa';
+import { AVISO_CORREO_NO_ENVIADO } from '../hogares/comun';
 
 const ETIQUETA: Record<CertificationStatus, string> = {
   pendiente: 'Pendiente',
@@ -47,6 +51,9 @@ const ORDEN = [
  * RNC o correo), rango de alta, orden y página van al servidor y quedan en la URL. El detalle se abre
  * en un panel lateral (`?id=`) con sus acciones y el historial de la bitácora. Al rechazar, la empresa
  * permanece en `pendiente`.
+ *
+ * Y4 (BACKEND-3 G4): "+ Nueva empresa" (alta asistida, `manage_companies`) y, en el detalle, la gestión de la empresa
+ * con las pantallas del portal (datos, logo, documentos, zonas, servicios, cupos y responsables), siempre con motivo.
  */
 export const AdminCompaniesPage: React.FC = () => {
   const puede = usePuede();
@@ -84,6 +91,9 @@ export const AdminCompaniesPage: React.FC = () => {
   const [activas, setActivas] = useState<ReservaAsignada[] | null>(null);
   const [politica, setPolitica] = useState<'' | 'mantener' | 'cancelar'>('');
   const [errorPolitica, setErrorPolitica] = useState<string | null>(null);
+  const [creando, setCreando] = useState(false);
+  /** Empresa recién creada cuyo correo al responsable no salió (`correoEnviado: false`). */
+  const [sinCorreo, setSinCorreo] = useState<string | null>(null);
 
   const canCertify = puede('certify_companies');
   const canEditCommission = puede('finance_operations');
@@ -217,6 +227,7 @@ export const AdminCompaniesPage: React.FC = () => {
         <div className="proto-card">
           <div className="cardhead">
             <div className="t">Empresas {lista.data ? `(${lista.data.total})` : ''}</div>
+            <BotonNuevo capacidad="manage_companies" etiqueta="Nueva empresa" onClick={() => setCreando(true)} />
           </div>
           <EstadoLista
             data={lista.data}
@@ -260,6 +271,11 @@ export const AdminCompaniesPage: React.FC = () => {
             <LoadingSkeleton rows={4} />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {sinCorreo === detail.id && (
+                <p role="alert" style={{ margin: 0, padding: '8px 10px', borderRadius: 8, background: '#fff4e5', color: '#8a4b00', fontSize: 12.5 }}>
+                  {AVISO_CORREO_NO_ENVIADO}
+                </p>
+              )}
               <div className="cardhead" style={{ marginBottom: 0 }}>
                 <div>
                   <div className="t">{detail.legalName}</div>
@@ -396,11 +412,33 @@ export const AdminCompaniesPage: React.FC = () => {
               )}
               </EspacioAcciones>
 
+              <GestionEmpresa key={detail.id} idEmpresa={detail.id} />
+
               <HistorialBitacora entidad="empresa" idEntidad={detail.id} />
             </div>
           )}
         </PanelDetalle>
       </div>
+
+      <PanelDetalle
+        abierto={creando}
+        onCerrar={() => setCreando(false)}
+        titulo="Nueva empresa"
+        descripcion="La empresa nace pendiente. El responsable principal no lleva contraseña: le llega un correo para fijarla."
+      >
+        {creando && (
+          <NuevaEmpresa
+            onCreada={(empresa, correoEnviado) => {
+              setCreando(false);
+              setSinCorreo(correoEnviado ? null : empresa.idEmpresa);
+              showToast(`Creamos la empresa ${empresa.nombre}.`, 'success');
+              void lista.recargar();
+              url.abrir(empresa.idEmpresa);
+            }}
+            onCancelar={() => setCreando(false)}
+          />
+        )}
+      </PanelDetalle>
 
       <ConfirmDialog
         isOpen={activas !== null}

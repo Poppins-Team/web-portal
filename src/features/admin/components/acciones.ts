@@ -1,0 +1,56 @@
+/** Etiquetas de las acciones de la bitácora (`accion` del backend), para el historial y la auditoría. */
+const ACCION: Record<string, string> = {
+  // Empresas y responsables desde el backoffice (BACKEND-3 G4)
+  crear_empresa: 'Creó la empresa (alta asistida)',
+  editar_empresa: 'Editó los datos de la empresa',
+  editar_datos_legales_empresa: 'Cambió datos legales (razón social o RNC)',
+  cambiar_logo_empresa: 'Cambió el logo',
+  subir_documentos_empresa: 'Subió documentos a nombre de la empresa',
+  crear_zona_empresa: 'Agregó una zona',
+  editar_zona_empresa: 'Cambió el sector de una zona',
+  eliminar_zona_empresa: 'Borró una zona',
+  editar_servicio_empresa: 'Editó un servicio de la empresa',
+  eliminar_servicio_empresa: 'Quitó un servicio de la empresa',
+  editar_adicional_empresa: 'Editó un adicional de la empresa',
+  eliminar_adicional_empresa: 'Quitó un adicional de la empresa',
+  crear_cupo: 'Abrió un cupo',
+  editar_cupo: 'Editó un cupo',
+  eliminar_cupo: 'Borró un cupo',
+  certificar_empresa: 'Certificó la empresa',
+  rechazar_empresa: 'Rechazó la certificación',
+  suspender_empresa: 'Suspendió la empresa',
+  reactivar_empresa: 'Reactivó la empresa',
+  cambiar_comision: 'Cambió la comisión',
+  aprobar_personal: 'Aprobó la verificación',
+  rechazar_personal: 'Rechazó la verificación',
+  cancelar_reserva: 'Canceló la reserva',
+  reembolsar_pago: 'Reembolsó el pago',
+  suspender_cuenta: 'Suspendió la cuenta',
+  reactivar_cuenta: 'Reactivó la cuenta',
+  editar_credenciales: 'Cambió las credenciales',
+  eliminar_cuenta: 'Eliminó la cuenta',
+  moderar_resena: 'Moderó la reseña',
+  resolver_ticket: 'Resolvió el ticket',
+  asignar_ticket: 'Asignó el ticket',
+  crear_cuenta: 'Creó la cuenta',
+  editar_perfil: 'Editó los datos',
+  crear_direccion: 'Agregó una dirección',
+  editar_direccion: 'Editó una dirección',
+  eliminar_direccion: 'Borró una dirección',
+  crear_telefono: 'Agregó un teléfono',
+  editar_telefono: 'Editó un teléfono',
+  eliminar_telefono: 'Borró un teléfono',
+  eliminar_metodo_pago: 'Borró un método de pago',
+  crear_sector: 'Creó el sector',
+  editar_sector: 'Editó el sector',
+  activar_sector: 'Reactivó el sector',
+  desactivar_sector: 'Desactivó el sector',
+  eliminar_sector: 'Eliminó el sector',
+};
+
+/** Etiqueta en palabras de una acción de la bitácora; una acción que no conoce se muestra tal cual. */
+export const etiquetaAccion = (accion: string): string => ACCION[accion] ?? accion;
+
+/** Acciones que la bitácora resalta en su propia fila (G4: razón social y RNC). */
+export const ACCIONES_RESALTADAS: ReadonlySet<string> = new Set(['editar_datos_legales_empresa']);
+

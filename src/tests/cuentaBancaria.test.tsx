@@ -92,10 +92,12 @@ describe('PW-54 · Guardar el perfil sin tocar la cuenta no envía numeroCuenta'
     );
     expect(await screen.findByText('Sin cuenta registrada')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Cambiar cuenta/i }));
+    // Y4: el formulario solo envía lo que cambió; se cambia el teléfono para que haya un guardado.
+    fireEvent.change(screen.getByDisplayValue('809-555-0100'), { target: { value: '809-555-0199' } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
 
     await waitFor(() => expect(patches()).toHaveLength(1));
-    expect('numeroCuenta' in (patches()[0].cuerpo as Record<string, unknown>)).toBe(false);
+    expect(patches()[0].cuerpo).toEqual({ telefonoContacto: '809-555-0199' });
   });
 });
 

@@ -4,6 +4,8 @@ import { useListaServidor, useParamsUrl } from '../hooks';
 import { EstadoLista, estiloCampo } from '../components/Lista';
 import { FiltroActivo, FiltroSelect, SelectorOrden } from '../components/Filtros';
 import { formatDateTime } from '@/utils/format';
+import { MarcaResaltada } from '../components/Detalle';
+import { etiquetaAccion } from '../components/acciones';
 
 /**
  * A10 · Bitácora de auditoría (/admin/auditoria). Visible solo para el nivel `superadmin`.
@@ -12,6 +14,10 @@ import { formatDateTime } from '@/utils/format';
  */
 const ENTIDADES = [
   ['empresa', 'Empresa'],
+  ['zona_empresa', 'Zona de empresa'],
+  ['servicio_empresa', 'Servicio de empresa'],
+  ['empresa_servicio_adicional', 'Adicional de empresa'],
+  ['cupo', 'Cupo'],
   ['reserva', 'Reserva'],
   ['pago', 'Pago'],
   ['ticket_soporte', 'Ticket'],
@@ -128,7 +134,13 @@ export const AdminAuditPage: React.FC = () => {
                     <td>
                       <b>{e.adminName}</b>
                     </td>
-                    <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{e.action}</td>
+                    <td>
+                      <b>{etiquetaAccion(e.action)}</b>
+                      <MarcaResaltada accion={e.action} />
+                      <div className="proto-muted" style={{ fontFamily: 'monospace', fontSize: 11 }}>
+                        {e.action}
+                      </div>
+                    </td>
                     <td>
                       {e.entity}
                       {e.entityId ? ` · ${e.entityId}` : ''}

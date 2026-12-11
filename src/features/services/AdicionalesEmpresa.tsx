@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { catalogRepository } from '@/repositories';
+import { AVISO_PRECIO_RESERVAS, esCancelado } from '@/repositories';
+import { useEnBackoffice, useRepositoriosEmpresa } from '@/features/company-profile/repositoriosEmpresa';
 import type { CompanyAddon } from '@/types';
 import { formatCurrencyRD } from '@/utils/format';
 import { getErrorMessage } from '@/lib/api';
@@ -13,9 +14,13 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
  * Servicios adicionales de la empresa: los del catálogo (`/catalogo/servicios-adicionales`) con su
  * precio y su pausa en la empresa (`/empresa/servicios-adicionales`). Ofrecer y editar el precio van
  * por `PUT …/{id}`, la pausa por `PUT` con `activo` y quitarlo por `DELETE`.
+ *
+ * Y4: en el backoffice usa `/admin/empresas/{id}/servicios-adicionales` y el diálogo del motivo (que también confirma).
  */
 export const AdicionalesEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLectura }) => {
   const { addToast } = useUIStore();
+  const { catalogo: catalogRepository } = useRepositoriosEmpresa();
+  const enBackoffice = useEnBackoffice();
   const [adicionales, setAdicionales] = useState<CompanyAddon[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +42,7 @@ export const AdicionalesEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLec
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [catalogRepository]);
 
   useEffect(() => {
     void cargar();
@@ -60,7 +65,7 @@ export const AdicionalesEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLec
     setGuardando(true);
     setErrorForm(null);
     try {
-      await catalogRepository.saveAddon(editando.id, { price: valor });
+      await catalogRepository.saveAddon(editando.id, { price: valor }, editando.name);
       addToast({
         title: editando.offered ? 'Precio actualizado' : 'Adicional ofrecido',
         description: `"${editando.name}" quedó en tu catálogo. Las reservas existentes conservan su precio.`,
@@ -69,6 +74,7 @@ export const AdicionalesEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLec
       setEditando(null);
       await cargar();
     } catch (err) {
+      if (esCancelado(err)) return;
       setErrorForm(getErrorMessage(err, 'No se pudo guardar el adicional.'));
     } finally {
       setGuardando(false);
@@ -78,7 +84,7 @@ export const AdicionalesEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLec
   const cambiarPausa = async (a: CompanyAddon) => {
     setPausando(a.id);
     try {
-      await catalogRepository.saveAddon(a.id, { paused: !a.paused });
+      await catalogRepository.saveAddon(a.id, { paused: !a.paused }, a.name);
       addToast({
         title: a.paused ? 'Adicional reanudado' : 'Adicional pausado',
         description: a.paused
@@ -88,21 +94,23 @@ export const AdicionalesEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLec
       });
       await cargar();
     } catch (err) {
+      if (esCancelado(err)) return;
       addToast({ title: 'No se pudo cambiar la pausa', description: getErrorMessage(err), type: 'error' });
     } finally {
       setPausando(null);
     }
   };
 
-  const quitar = async () => {
-    if (!aQuitar) return;
+  const quitar = async (adicional: CompanyAddon | null = aQuitar) => {
+    if (!adicional) return;
     setQuitando(true);
     try {
-      await catalogRepository.removeAddon(aQuitar.id);
-      addToast({ title: 'Adicional quitado', description: `Dejaste de ofrecer "${aQuitar.name}".`, type: 'success' });
+      await catalogRepository.removeAddon(adicional.id, adicional.name);
+      addToast({ title: 'Adicional quitado', description: `Ya no se ofrece "${adicional.name}".`, type: 'success' });
       setAQuitar(null);
       await cargar();
     } catch (err) {
+      if (esCancelado(err)) return;
       addToast({ title: 'No se pudo quitar el adicional', description: getErrorMessage(err), type: 'error' });
       setAQuitar(null);
     } finally {
@@ -178,7 +186,7 @@ export const AdicionalesEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLec
                       </button>
                     )}
                     {!soloLectura && a.offered && (
-                      <button className="tbtn dg" onClick={() => setAQuitar(a)} aria-label={`Quitar: ${a.name}`}>
+                      <button className="tbtn dg" onClick={() => (enBackoffice ? void quitar(a) : setAQuitar(a))} aria-label={`Quitar: ${a.name}`}>
                         Quitar
                       </button>
                     )}
@@ -194,7 +202,7 @@ export const AdicionalesEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLec
         isOpen={editando !== null}
         onClose={() => setEditando(null)}
         title={editando?.offered ? `Precio de ${editando.name}` : `Ofrecer: ${editando?.name ?? ''}`}
-        description="El precio nuevo aplica a las reservas futuras; las existentes conservan el suyo."
+        description={AVISO_PRECIO_RESERVAS}
         footer={
           <>
             <button className="tbtn" onClick={() => setEditando(null)}>
@@ -232,7 +240,7 @@ export const AdicionalesEmpresa: React.FC<{ soloLectura: boolean }> = ({ soloLec
       <ConfirmDialog
         isOpen={aQuitar !== null}
         onCancel={() => setAQuitar(null)}
-        onConfirm={quitar}
+        onConfirm={() => void quitar()}
         title="¿Quitar este adicional?"
         description={`"${aQuitar?.name ?? ''}" dejará de aparecer para los hogares. Las reservas que ya lo incluyen no cambian.`}
         confirmLabel="Sí, quitar"

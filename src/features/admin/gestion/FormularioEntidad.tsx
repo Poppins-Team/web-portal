@@ -17,7 +17,7 @@ export interface PropsControl {
 }
 
 export interface CampoFormulario {
-  /** Nombre del campo en el cuerpo de la petición (el mismo del contrato). */
+  /** Nombre del campo en el cuerpo de la petición (el mismo del contrato). Con punto, va anidado: `responsable.correo`. */
   nombre: string;
   etiqueta: string;
   tipo?: 'texto' | 'textarea' | 'numero' | 'select' | 'casilla';
@@ -32,6 +32,8 @@ export interface CampoFormulario {
   aCuerpo?: (valor: unknown) => unknown;
   /** Obligatorio en el formulario aunque el esquema no lo exija (por ejemplo, el sector de una dirección nueva). */
   obligatorio?: boolean;
+  /** Título que se pinta antes del primer campo de cada grupo ("Responsable principal"). */
+  seccion?: string;
 }
 
 export interface FormularioEntidadProps<R> {
@@ -47,14 +49,19 @@ export interface FormularioEntidadProps<R> {
   modo: 'crear' | 'editar';
   /** Las escrituras del backoffice llevan motivo (§3.2). */
   conMotivo?: boolean;
-  /** Errores de negocio de la API que se muestran junto a un campo (por ejemplo, un 409 de nombre repetido). */
-  erroresPorCodigo?: Record<string, { campo: string; mensaje: string }>;
+  /** Errores de negocio de la API que se muestran junto a uno o varios campos (por ejemplo, un 409 de repetido). */
+  erroresPorCodigo?: Record<string, { campo: string | string[]; mensaje: string }>;
   /** Valores que viajan siempre en el cuerpo y no se editan (por ejemplo, `versionPolitica`). */
   fijos?: Valores;
   etiquetaEnviar?: string;
+  /** Todo se muestra sin controles de edición y sin botones (sin la capacidad o con la empresa suspendida). */
+  soloLectura?: boolean;
+  /** Aviso fijo junto a los botones (por ejemplo, que el precio nuevo no toca las reservas que ya existen). */
+  aviso?: string;
   enviar: (cuerpo: Valores) => Promise<R>;
   onHecho: (resultado: R) => void;
-  onCancelar: () => void;
+  /** Sin `onCancelar` no se pinta el botón (formularios que viven en la página, como el perfil de la empresa). */
+  onCancelar?: () => void;
 }
 
 function valorDeCuerpo(c: CampoFormulario, valor: unknown): unknown {
@@ -77,6 +84,21 @@ function cuerpoDe(campos: CampoFormulario[], valores: Valores, iniciales: Valore
   return cuerpo;
 }
 
+/** `{ "responsable.correo": "x" }` → `{ responsable: { correo: "x" } }`. */
+function anidar(plano: Valores): Valores {
+  const salida: Valores = {};
+  for (const [clave, valor] of Object.entries(plano)) {
+    const partes = clave.split('.');
+    let destino = salida;
+    for (const parte of partes.slice(0, -1)) {
+      destino[parte] = (destino[parte] as Valores | undefined) ?? {};
+      destino = destino[parte] as Valores;
+    }
+    destino[partes[partes.length - 1]] = valor;
+  }
+  return salida;
+}
+
 function textoDe(valor: unknown): string {
   if (valor === undefined || valor === null) return '';
   return String(valor);
@@ -96,6 +118,8 @@ export function FormularioEntidad<R>({
   erroresPorCodigo = {},
   fijos = {},
   etiquetaEnviar,
+  soloLectura = false,
+  aviso,
   enviar,
   onHecho,
   onCancelar,
@@ -119,7 +143,7 @@ export function FormularioEntidad<R>({
       setGeneral('No hay cambios que guardar.');
       return;
     }
-    const conFijos = { ...cuerpo, ...fijos };
+    const conFijos = anidar({ ...cuerpo, ...fijos });
     const conElMotivo = conMotivo ? { ...conFijos, motivo: motivo.trim() } : conFijos;
     const encontrados = validarCuerpo(operacion, conElMotivo);
     for (const c of campos) {
@@ -146,7 +170,7 @@ export function FormularioEntidad<R>({
       setEnviando(false);
       const porCampo = erroresDeApi(err);
       const deNegocio = err instanceof ApiError ? erroresPorCodigo[err.codigo] : undefined;
-      if (deNegocio) porCampo[deNegocio.campo] = deNegocio.mensaje;
+      if (deNegocio) for (const campo of ([] as string[]).concat(deNegocio.campo)) porCampo[campo] = deNegocio.mensaje;
       setErrores(porCampo);
       const conocidos = Object.keys(porCampo).filter((n) => nombres.has(n) || n === 'motivo');
       if (conocidos.length === 0) setGeneral(mensajeError(err, 'No se pudo guardar.'));
@@ -155,8 +179,9 @@ export function FormularioEntidad<R>({
 
   return (
     <form aria-label={titulo} noValidate onSubmit={alEnviar} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {campos.map((c) => {
+      {campos.map((c, i) => {
         const id = idDe(c.nombre);
+        const titulo = c.seccion && c.seccion !== campos[i - 1]?.seccion ? c.seccion : null;
         const error = errores[c.nombre];
         const describedBy = [c.ayuda ? `${id}-ayuda` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined;
         const valor = valores[c.nombre];
@@ -168,7 +193,7 @@ export function FormularioEntidad<R>({
           style: { ...estiloCampo, borderColor: error ? '#c0392b' : undefined },
         };
         let control: React.ReactNode;
-        if (c.soloLectura) {
+        if (c.soloLectura || soloLectura) {
           control = (
             <div id={id} style={{ fontSize: 12.5, padding: '4px 0' }}>
               {textoDe(valor) || '—'}
@@ -214,6 +239,11 @@ export function FormularioEntidad<R>({
         }
         return (
           <div key={c.nombre} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {titulo && (
+              <div className="proto-muted" style={{ fontWeight: 700, fontSize: 12.5, marginTop: i > 0 ? 8 : 0 }}>
+                {titulo}
+              </div>
+            )}
             <label htmlFor={id} style={{ fontSize: 12, fontWeight: 600 }}>
               {c.etiqueta}
             </label>
@@ -231,20 +261,29 @@ export function FormularioEntidad<R>({
           </div>
         );
       })}
-      {conMotivo && <CampoMotivo id={idDe('motivo')} valor={motivo} onCambiar={setMotivo} error={errores.motivo} />}
+      {aviso && !soloLectura && (
+        <p className="proto-muted" style={{ fontSize: 12, margin: 0 }}>
+          {aviso}
+        </p>
+      )}
+      {conMotivo && !soloLectura && <CampoMotivo id={idDe('motivo')} valor={motivo} onCambiar={setMotivo} error={errores.motivo} />}
       {general && (
         <p role="alert" style={{ fontSize: 12, color: '#c0392b', margin: 0 }}>
           {general}
         </p>
       )}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-        <button type="button" className="tbtn" onClick={onCancelar} disabled={enviando}>
-          Cancelar
-        </button>
-        <button type="submit" className="tbtn pri" disabled={enviando}>
-          {enviando ? 'Guardando…' : etiquetaEnviar ?? (modo === 'crear' ? 'Crear' : 'Guardar cambios')}
-        </button>
-      </div>
+      {!soloLectura && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          {onCancelar && (
+            <button type="button" className="tbtn" onClick={onCancelar} disabled={enviando}>
+              Cancelar
+            </button>
+          )}
+          <button type="submit" className="tbtn pri" disabled={enviando}>
+            {enviando ? 'Guardando…' : etiquetaEnviar ?? (modo === 'crear' ? 'Crear' : 'Guardar cambios')}
+          </button>
+        </div>
+      )}
     </form>
   );
 }
