@@ -688,3 +688,64 @@ PR aparte, rama `feature/web-5-liquidar-solo-ajustes`, desde `main`. Cierra la c
 
 1. **Un abono sin pagos:** "Liquidar solo ajustes" liquida el abono, pero no hay ninguna ruta que registre el pago real a la empresa. ¿Se paga fuera del sistema, como el saldo negativo?
 2. **Confirmación extra:** la advertencia del saldo negativo no bloquea. Si Randy prefiere que pida una confirmación extra cuando el total sale negativo, es un cambio pequeño; hoy solo advierte.
+
+## Y8 — Prueba de humo y entrega
+
+PR aparte, rama `feature/web-5-y8-prueba-de-humo`, apilada sobre `feature/web-5-liquidar-solo-ajustes` (el cierre de Y7): si ese PR entra primero a `main`, este queda limpio. Usa el contrato de `207c706` (G9), que es el publicado.
+
+### Lo que NO se pudo hacer, y por qué
+
+**El recorrido con sesión de cada perfil contra la API publicada no se hizo.** En este entorno no hay cuentas de demostración:
+
+- la lista de credenciales la entrega Randy por un canal seguro y no está en ningún repositorio (`client-guide.md`, "Cuentas de demostración");
+- los administradores de demostración no traen el segundo factor: cada uno registra su TOTP al entrar y eleva la sesión (`aal2`), y todo `/admin` lo exige;
+- no hay superadmin de demostración; el superadmin es la cuenta real de Randy.
+
+Sin eso, no hay forma de que yo abra una sesión de administrador. No intenté otra vía (no usé claves de servicio ni toqué la base): no corresponde. Lo que sigue es lo que sí se comprobó.
+
+### Contra la API publicada, sin sesión
+
+- `npm run probar-api` contra el backend publicado: 5 de 5 en OK (URL válida, `GET /salud`, `GET /salud/listo`, `GET /catalogo/categorias` con 3 categorías y `GET /yo` sin token con 401 y el error del contrato). No se pasó `--origen`, así que no se probó CORS.
+- **Las 111 operaciones `/admin` del contrato existen en lo publicado.** Se llamó a cada una sin token (con ids de relleno y cuerpo vacío): las 111 respondieron 401, ninguna 404. Quedan incluidas las de G5 a G9 (`/admin/ajustes`, `/admin/liquidaciones`, `/admin/sectores`, `/admin/notificaciones`, `/admin/tickets`, `/admin/incidencias`, etc.). Sin sesión no se pudo ver nada más de ellas.
+
+### Perfiles (PW-88, antes PW-67)
+
+`src/tests/perfilesAdmin.test.tsx`: 48 casos, 4 perfiles × 12 pantallas reales dentro del `AdminLayout`. Cada fila del Anexo A es una pantalla: "Todo" muestra sus botones de escritura, "Ver" muestra la pantalla sin ellos y no manda ninguna escritura, y "—" muestra "Acceso restringido" sin pedir nada a `/admin`.
+
+- Las capacidades de cada nivel son la respuesta simulada de `GET /yo`. Comprobé que son **idénticas** a `ADMIN_CAPABILITIES` del backend en `207c706` para los cuatro niveles (superadmin, operaciones, soporte y finanzas: ni falta ni sobra ninguna).
+- Lo que se ve por perfil (lo que debe ver quien haga el recorrido en vivo):
+
+| Pantalla | Superadmin | Operaciones | Soporte | Finanzas |
+|---|---|---|---|---|
+| Usuarios (hogares) | "+ Nuevo hogar" | "+ Nuevo hogar" | solo ve | no entra |
+| Administradores (en Usuarios) | "+ Nuevo administrador" | solo ve la lista | solo ve la lista | no entra |
+| Empresas | "+ Nueva empresa" | "+ Nueva empresa" | solo ve | solo ve (sin pestaña "Personal") |
+| Verificaciones | entra | entra | no entra | no entra |
+| Servicios y sectores | "+ Nuevo sector" | "+ Nuevo sector" | no entra | no entra |
+| Reservas | entra | entra | solo ve | solo ve |
+| Soporte (tickets, avisos) | "+ Nuevo ticket", "Enviar aviso" | "+ Nuevo ticket", "Enviar aviso" | "+ Nuevo ticket", "Enviar aviso" | no entra |
+| Pagos y finanzas | pestaña "Ajustes", liquidar | solo ve los pagos | solo ve los pagos | pestaña "Ajustes", liquidar |
+| Ajustes | "+ Nuevo ajuste", "Liquidar solo ajustes" | no | no | "+ Nuevo ajuste", "Liquidar solo ajustes" |
+| Reportes | ve | ve | ve | ve |
+| Configuración | "Guardar configuración" | solo lectura | solo lectura | solo lectura |
+| Auditoría (bitácora) | entra | no entra | no entra | no entra |
+
+- Las acciones de detalle (cancelar una reserva, reprogramar, moderar, certificar…) ya tienen su prueba por perfil en PW-39 y en las pruebas de cada bloque (PW-72, PW-78 a PW-87); esta prueba cubre las pantallas y los botones de entrada.
+
+### Dónde el Anexo A y el backend no coinciden
+
+La prueba no lo esconde: `DESVIACIONES` dice lo que hace hoy el portal, que sigue a `GET /yo`. Son tres, y las tres son consultas para Randy.
+
+### Números
+
+- tsc: 0 errores;
+- lint: 0 errores y 2 avisos (los de `Lista.tsx`, de antes);
+- pruebas: 27 archivos y 282 pruebas;
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
+
+### Consultas para Randy
+
+1. **Sectores y catálogo (Anexo A: soporte y finanzas "Ver").** El backend lee sectores con `manage_sectors` y el catálogo con `manage_catalog`, y ninguna la tienen soporte ni finanzas. El portal no les muestra "Servicios". Si deben verlo, hace falta una capacidad de lectura en el backend (por ejemplo `view_catalog`); si no, el Anexo A se corrige a "—".
+2. **Configuración (Anexo A: solo superadmin).** `view_settings` la tienen los cuatro niveles, así que operaciones, soporte y finanzas ven la configuración en solo lectura. ¿Se deja así o `view_settings` pasa a solo superadmin?
+3. **Administradores (Anexo A: solo superadmin).** `GET /admin/cuentas` pide `view_accounts` sin importar el `rol`, así que operaciones y soporte listan a los administradores desde el filtro "Administradores" de Usuarios. Crear administradores y cambiar su nivel sí es solo de superadmin. ¿Se deja la lista visible o se restringe `rol=administrador` a superadmin?
+4. **El recorrido en vivo.** Para hacerlo faltan las credenciales de las cuentas de demostración y el segundo factor de los administradores (no hay superadmin de demostración). ¿Quién lo hace, o cómo se me entregan sin ponerlas en el repositorio? Con eso se completa la tabla de arriba, perfil por perfil, y se prueban las acciones de dinero y los avisos solo con cuentas y registros de prueba.
