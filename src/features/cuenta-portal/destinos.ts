@@ -7,6 +7,7 @@ import type { TipoAviso } from './servicios';
 
 export const DESTINO_EMPRESA: Record<TipoAviso, string | null> = {
   reserva_confirmada: '/empresa/reservas',
+  reserva_reprogramada: '/empresa/reservas',
   personal_asignado: '/empresa/reservas',
   personal_en_camino: '/empresa/reservas',
   servicio_iniciado: '/empresa/reservas',
@@ -26,6 +27,7 @@ export const DESTINO_EMPRESA: Record<TipoAviso, string | null> = {
 
 export const DESTINO_ADMIN: Record<TipoAviso, string | null> = {
   reserva_confirmada: '/admin/reservas',
+  reserva_reprogramada: '/admin/reservas',
   personal_asignado: '/admin/reservas',
   personal_en_camino: '/admin/reservas',
   servicio_iniciado: '/admin/reservas',

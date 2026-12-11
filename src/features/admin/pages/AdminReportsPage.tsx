@@ -113,6 +113,23 @@ export const AdminReportsPage: React.FC = () => {
             </div>
           )}
 
+          {/* G8: los ajustes van aparte; no entran en los totales, que son cobros. */}
+          {report.adjustments && (
+            <section aria-label="Ajustes del periodo" className="proto-card" style={{ marginTop: 16 }}>
+              <div className="cardhead">
+                <div className="t">Ajustes a empresas (aparte de los cobros)</div>
+              </div>
+              <div style={{ display: 'flex', gap: 24, fontSize: 12.5, padding: '0 4px 8px' }}>
+                <span>
+                  Cargos: <b>{report.adjustments.charges.count}</b> por <b>{formatCurrencyRD(report.adjustments.charges.amountRD)}</b>
+                </span>
+                <span>
+                  Abonos: <b>{report.adjustments.credits.count}</b> por <b>{formatCurrencyRD(report.adjustments.credits.amountRD)}</b>
+                </span>
+              </div>
+            </section>
+          )}
+
           {[
             {
               titulo: 'Por categoría',

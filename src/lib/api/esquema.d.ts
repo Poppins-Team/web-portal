@@ -247,6 +247,352 @@ export interface paths {
         };
         trace?: never;
     };
+    "/admin/ajustes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ajustes de dinero (cargos y abonos a empresas), más recientes primero (superadmin y finanzas; aal2) */
+        get: {
+            parameters: {
+                query?: {
+                    idEmpresa?: string;
+                    idReserva?: string;
+                    tipo?: "cargo" | "abono";
+                    estadoLiquidacion?: "por_liquidar" | "liquidada";
+                    anulado?: "true" | "false";
+                    desde?: unknown;
+                    hasta?: unknown;
+                    pagina?: number;
+                    limite?: number;
+                };
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Página de ajustes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PaginaAjustes"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Crear un cargo (descuenta del neto de la empresa) o un abono (lo suma); entra en la siguiente liquidación de la empresa. El motivo queda en el ajuste y en la bitácora (superadmin y finanzas; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "idEmpresa": "00000000-0000-4000-8000-000000000001",
+                     *       "idReserva": "00000000-0000-4000-8000-000000000002",
+                     *       "tipo": "cargo",
+                     *       "montoCentavos": 50000,
+                     *       "motivo": "Daño reportado por el hogar en la reserva"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevoAjuste"];
+                };
+            };
+            responses: {
+                /** @description Ajuste creado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AjusteFinanciero"];
+                    };
+                };
+                /** @description Datos inválidos, sin motivo o reserva de otra empresa (booking_company_mismatch) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa o reserva no encontradas (company_not_found, booking_not_found) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/ajustes/{id}/anular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Anular un ajuste no liquidado; uno liquidado se corrige con otro ajuste (superadmin y finanzas; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "Se creó por error"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Ajuste anulado */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AjusteFinanciero"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Ajuste no encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Ya liquidado (adjustment_settled) o ya anulado (adjustment_voided) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/bitacora": {
         parameters: {
             query?: never;
@@ -4482,7 +4828,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Personal de la empresa (todos los niveles; aal2) */
+        /** Personal de la empresa (superadmin, operaciones y soporte; aal2) */
         get: {
             parameters: {
                 query?: never;
@@ -6843,7 +7189,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Liquidar pagos aprobados de reservas completadas (todos o ninguno) (superadmin y finanzas; aal2) */
+        /** Liquidar pagos aprobados de reservas completadas (todos o ninguno). Incluye los ajustes pendientes (sin anular) de las empresas de esos pagos y devuelve, por empresa, el neto de los pagos, los cargos, los abonos y el total (superadmin y finanzas; aal2) */
         post: {
             parameters: {
                 query?: never;
@@ -7566,7 +7912,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Detalle del personal: categorías, horario y verificaciones (todos los niveles; aal2) */
+        /** Detalle del personal: categorías, horario y verificaciones (superadmin, operaciones y soporte; aal2) */
         get: {
             parameters: {
                 query?: never;
@@ -24865,6 +25211,30 @@ export interface components {
                 } | null;
             }[];
         };
+        AjusteFinanciero: {
+            /** Format: uuid */
+            idAjuste: string;
+            /** Format: uuid */
+            idEmpresa: string;
+            empresa: string;
+            idReserva: string | null;
+            codigoReserva: string | null;
+            /**
+             * @description cargo: descuenta del neto que se le paga a la empresa; abono: lo suma
+             * @enum {string}
+             */
+            tipo: "cargo" | "abono";
+            montoCentavos: number;
+            motivo: string;
+            /** Format: uuid */
+            idAdministrador: string;
+            /** @enum {string} */
+            estadoLiquidacion: "por_liquidar" | "liquidada";
+            fechaLiquidacion: string | null;
+            anulado: boolean;
+            /** @description Fecha ISO 8601 */
+            fechaCreacion: string;
+        };
         Asignacion: {
             /** Format: uuid */
             idReserva: string;
@@ -25255,6 +25625,8 @@ export interface components {
                     montoCentavos: number | null;
                 } | null;
             }[];
+            /** @description BACKEND-3 G8: los ajustes creados ese día, aparte; no pasan por la pasarela ni cuentan en revisados */
+            ajustes?: components["schemas"]["AjusteFinanciero"][];
         };
         Consentimiento: {
             versionPolitica: string;
@@ -25983,6 +26355,23 @@ export interface components {
             nivel: "operaciones" | "soporte" | "finanzas";
             versionPolitica: string;
         };
+        NuevoAjuste: {
+            /** Format: uuid */
+            idEmpresa: string;
+            /**
+             * Format: uuid
+             * @description Opcional; debe ser una reserva de esa empresa
+             */
+            idReserva?: string;
+            /**
+             * @description cargo: descuenta del neto que se le paga a la empresa; abono: lo suma
+             * @enum {string}
+             */
+            tipo: "cargo" | "abono";
+            montoCentavos: number;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         NuevoCupo: {
             inicio: unknown;
             fin: unknown;
@@ -26116,6 +26505,12 @@ export interface components {
         };
         Observaciones: {
             observaciones: string;
+        };
+        PaginaAjustes: {
+            elementos: components["schemas"]["AjusteFinanciero"][];
+            pagina: number;
+            limite: number;
+            total: number;
         };
         PaginaAsignaciones: {
             elementos: {
@@ -26267,7 +26662,7 @@ export interface components {
                 /** Format: uuid */
                 idNotificacion: string;
                 /** @enum {string} */
-                tipo: "reserva_confirmada" | "personal_asignado" | "personal_en_camino" | "servicio_iniciado" | "servicio_completado" | "pago_procesado" | "resena_recibida" | "ticket_respondido" | "incidencia_reportada" | "reserva_cancelada" | "reembolso_procesado" | "ticket_abierto" | "verificacion_pendiente" | "reserva_requiere_revision" | "ticket_sla_por_vencer" | "aviso_administrador";
+                tipo: "reserva_confirmada" | "personal_asignado" | "personal_en_camino" | "servicio_iniciado" | "servicio_completado" | "pago_procesado" | "resena_recibida" | "ticket_respondido" | "incidencia_reportada" | "reserva_cancelada" | "reembolso_procesado" | "ticket_abierto" | "verificacion_pendiente" | "reserva_requiere_revision" | "ticket_sla_por_vencer" | "aviso_administrador" | "reserva_reprogramada";
                 mensaje: string;
                 leida: boolean;
                 /** @description enviado, silenciado, sin_canal o error */
@@ -26895,6 +27290,17 @@ export interface components {
                 reembolsadoCentavos: number;
                 comisionCentavos: number;
                 netoCentavos: number;
+            };
+            /** @description ingresos (BACKEND-3 G8): cargos y abonos sin anular creados en el rango, aparte; no entran en totales */
+            ajustes?: {
+                cargos: {
+                    cantidad: number;
+                    montoCentavos: number;
+                };
+                abonos: {
+                    cantidad: number;
+                    montoCentavos: number;
+                };
             };
             /** @description reservas (por estado) y empresas (por estado) */
             filas?: {
@@ -27575,6 +27981,19 @@ export interface components {
         };
         ResultadoLiquidacion: {
             liquidados: number;
+            /** @description BACKEND-3 G8: los ajustes pendientes (sin anular) de las empresas de esos pagos, liquidados con ellos */
+            ajustes?: components["schemas"]["AjusteFinanciero"][];
+            /** @description BACKEND-3 G8: lo que se le paga a cada empresa en esta liquidación */
+            empresas?: {
+                /** Format: uuid */
+                idEmpresa: string;
+                pagos: number;
+                netoPagosCentavos: number;
+                cargosCentavos: number;
+                abonosCentavos: number;
+                /** @description Neto de los pagos − cargos + abonos; negativo si la empresa queda debiendo */
+                totalCentavos: number;
+            }[];
         };
         SectorAdmin: {
             /** Format: uuid */

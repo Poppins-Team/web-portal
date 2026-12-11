@@ -63,6 +63,11 @@ const ACCION: Record<string, string> = {
   editar_ticket: 'Cambió el tipo o la prioridad del ticket',
   crear_incidencia: 'Registró la incidencia a nombre del personal',
   enviar_aviso: 'Envió un aviso',
+  // Ajustes de dinero y liquidación (BACKEND-3 G8)
+  crear_ajuste: 'Creó un ajuste de dinero',
+  anular_ajuste: 'Anuló el ajuste de dinero',
+  liquidar_ajuste: 'Liquidó el ajuste de dinero',
+  liquidar_pago: 'Liquidó el pago',
 };
 
 /** Etiqueta en palabras de una acción de la bitácora; una acción que no conoce se muestra tal cual. */

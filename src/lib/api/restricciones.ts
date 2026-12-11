@@ -87,6 +87,55 @@ export const RESTRICCIONES = {
       }
     }
   },
+  "POST /admin/ajustes": {
+    "requeridos": [
+      "idEmpresa",
+      "montoCentavos",
+      "motivo",
+      "tipo"
+    ],
+    "campos": {
+      "idEmpresa": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "idReserva": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "montoCentavos": {
+        "tipo": "integer",
+        "minimo": 1,
+        "maximo": 100000000
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "tipo": {
+        "tipo": "string",
+        "opciones": [
+          "cargo",
+          "abono"
+        ]
+      }
+    }
+  },
+  "POST /admin/ajustes/{id}/anular": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
   "POST /admin/categorias": {
     "requeridos": [
       "codigo",
