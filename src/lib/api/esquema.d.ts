@@ -6602,7 +6602,113 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Registrar una incidencia a nombre del personal asignado a la reserva, con sus mismas reglas (en camino o durante el servicio). Avisa a la empresa, a operaciones y a soporte (superadmin, operaciones y soporte; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "idReserva": "00000000-0000-4000-8000-000000000001",
+                     *       "tipo": "acceso_denegado",
+                     *       "descripcion": "Nadie abre la puerta del edificio",
+                     *       "motivo": "El personal llamó porque no tiene datos"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevaIncidenciaAdmin"];
+                };
+            };
+            responses: {
+                /** @description Incidencia registrada */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidenciaAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Reserva no encontrada */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description La reserva no tiene personal (staff_not_assigned) o no está en camino ni en ejecución (incident_not_allowed) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6806,6 +6912,129 @@ export interface paths {
                     };
                 };
                 /** @description Algún pago no es liquidable (lista en detalles) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/notificaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aviso manual (aviso_administrador) a un hogar, responsable o personal, a los responsables activos de una empresa o a todas las cuentas activas de un rol. Se entrega por la outbox: bandeja y, si hay dispositivo, push (superadmin, operaciones y soporte; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "titulo": "Mantenimiento",
+                     *       "mensaje": "La app estará en mantenimiento el domingo de 2 a 4 a. m.",
+                     *       "destino": "rol",
+                     *       "rol": "hogar",
+                     *       "motivo": "Aviso del mantenimiento programado"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AvisoAdmin"];
+                };
+            };
+            responses: {
+                /** @description Aviso en cola */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AvisoAdminEnviado"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuenta o empresa no encontrada */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -8154,7 +8383,8 @@ export interface paths {
                 content: {
                     /**
                      * @example {
-                     *       "estado": "oculta"
+                     *       "estado": "oculta",
+                     *       "motivo": "Lenguaje ofensivo hacia el personal"
                      *     }
                      */
                     "application/json": components["schemas"]["ModerarResena"];
@@ -8170,7 +8400,7 @@ export interface paths {
                         "application/json": components["schemas"]["ResenaAdmin"];
                     };
                 };
-                /** @description Petición inválida */
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -10703,7 +10933,115 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Abrir un ticket a nombre de un hogar (idUsuario) o de un responsable (idResponsable), con la prioridad que elige el administrador; el SLA sale de sus horas. El asunto abre el primer mensaje. Avisa a soporte (ticket_abierto) (superadmin, operaciones y soporte; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "idUsuario": "00000000-0000-4000-8000-000000000001",
+                     *       "tipo": "cobro_incorrecto",
+                     *       "prioridad": "alta",
+                     *       "asunto": "Cobro doble",
+                     *       "mensaje": "El hogar llamó: le cobraron dos veces la reserva",
+                     *       "motivo": "El hogar no puede entrar a la app"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevoTicketAdmin"];
+                };
+            };
+            responses: {
+                /** @description Ticket abierto */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TicketAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar, responsable o reserva no encontrados */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -10817,7 +11155,111 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Cambiar tipo y prioridad; recalcula el vencimiento del SLA desde la creación con las horas de la prioridad (superadmin, operaciones y soporte; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "prioridad": "alta",
+                     *       "motivo": "El cobro afecta a varias reservas"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioTicketAdmin"];
+                };
+            };
+            responses: {
+                /** @description Ticket */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TicketAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Ticket no encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description El ticket ya está resuelto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/tickets/{id}/asignar": {
@@ -11011,6 +11453,125 @@ export interface paths {
                     };
                 };
                 /** @description El ticket está resuelto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/tickets/{id}/reabrir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reabrir un ticket resuelto: vuelve a abierto (o en_proceso si tiene administrador asignado) y se borra la resolución; el SLA no cambia (superadmin, operaciones y soporte; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "El hogar dice que el problema sigue"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Ticket reabierto */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TicketAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Ticket no encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description El ticket no está resuelto (ticket_not_resolved) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -24358,6 +24919,42 @@ export interface components {
              */
             idAdministrador?: string;
         };
+        AvisoAdmin: {
+            titulo: string;
+            mensaje: string;
+            /**
+             * @description usuario (un hogar), responsable, personal, empresa (sus responsables activos) o rol (todas sus cuentas activas)
+             * @enum {string}
+             */
+            destino: "usuario" | "responsable" | "personal" | "empresa" | "rol";
+            /**
+             * Format: uuid
+             * @description La cuenta o la empresa; no va con destino rol
+             */
+            idDestino?: string;
+            /**
+             * @description Solo con destino rol
+             * @enum {string}
+             */
+            rol?: "hogar" | "responsable" | "personal";
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
+        AvisoAdminEnviado: {
+            /** Format: uuid */
+            idAviso: string;
+            /** @enum {string} */
+            destino: "usuario" | "responsable" | "personal" | "empresa" | "rol";
+            /** Format: uuid */
+            idDestino?: string;
+            /** @enum {string} */
+            rol?: "hogar" | "responsable" | "personal";
+            /**
+             * @description El worker lo entrega a cada destinatario (evento aviso_administrador)
+             * @constant
+             */
+            estado: "en_cola";
+        };
         CambioCategoria: {
             nombre?: string;
             activa?: boolean;
@@ -24552,6 +25149,14 @@ export interface components {
             tipo?: "movil" | "casa" | "trabajo";
             /** @constant */
             principal?: true;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
+        CambioTicketAdmin: {
+            /** @enum {string} */
+            tipo?: "problema_servicio" | "cobro_incorrecto" | "cancelacion" | "calidad" | "otro" | "solicitud_categoria";
+            /** @enum {string} */
+            prioridad?: "alta" | "media" | "baja";
             /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
             motivo: string;
         };
@@ -24850,6 +25455,11 @@ export interface components {
                     tipo: string;
                 }[];
             }[];
+            banco?: string | null;
+            /** @description Solo los últimos 4 dígitos (DEC-11); el número completo nunca sale de la API */
+            numeroCuentaEnmascarado?: string | null;
+            /** @description URL firmada y temporal del logo */
+            logoUrl?: string | null;
         };
         EmpresaCreada: {
             empresa: components["schemas"]["PerfilEmpresa"];
@@ -25175,6 +25785,8 @@ export interface components {
         ModerarResena: {
             /** @enum {string} */
             estado: "visible" | "oculta";
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         MotivoAdministrador: {
             /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
@@ -25275,6 +25887,15 @@ export interface components {
             /** @enum {string} */
             tipo: "acceso_denegado" | "cliente_ausente" | "condiciones_inseguras" | "dano_material" | "otro";
             descripcion: string;
+        };
+        NuevaIncidenciaAdmin: {
+            /** Format: uuid */
+            idReserva: string;
+            /** @enum {string} */
+            tipo: "acceso_denegado" | "cliente_ausente" | "condiciones_inseguras" | "dano_material" | "otro";
+            descripcion: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         NuevaResena: {
             calificacion: number;
@@ -25465,6 +26086,34 @@ export interface components {
             idReserva?: string;
             descripcion: string;
         };
+        NuevoTicketAdmin: {
+            /**
+             * Format: uuid
+             * @description El hogar a cuyo nombre se abre
+             */
+            idUsuario?: string;
+            /**
+             * Format: uuid
+             * @description El responsable de empresa a cuyo nombre se abre
+             */
+            idResponsable?: string;
+            /**
+             * Format: uuid
+             * @description Debe ser del hogar o de la empresa del responsable
+             */
+            idReserva?: string;
+            /** @enum {string} */
+            tipo: "problema_servicio" | "cobro_incorrecto" | "cancelacion" | "calidad" | "otro" | "solicitud_categoria";
+            /**
+             * @description La elige el administrador; el SLA sale de sus horas
+             * @enum {string}
+             */
+            prioridad: "alta" | "media" | "baja";
+            asunto: string;
+            mensaje: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         Observaciones: {
             observaciones: string;
         };
@@ -25618,7 +26267,7 @@ export interface components {
                 /** Format: uuid */
                 idNotificacion: string;
                 /** @enum {string} */
-                tipo: "reserva_confirmada" | "personal_asignado" | "personal_en_camino" | "servicio_iniciado" | "servicio_completado" | "pago_procesado" | "resena_recibida" | "ticket_respondido" | "incidencia_reportada" | "reserva_cancelada" | "reembolso_procesado" | "ticket_abierto" | "verificacion_pendiente" | "reserva_requiere_revision" | "ticket_sla_por_vencer";
+                tipo: "reserva_confirmada" | "personal_asignado" | "personal_en_camino" | "servicio_iniciado" | "servicio_completado" | "pago_procesado" | "resena_recibida" | "ticket_respondido" | "incidencia_reportada" | "reserva_cancelada" | "reembolso_procesado" | "ticket_abierto" | "verificacion_pendiente" | "reserva_requiere_revision" | "ticket_sla_por_vencer" | "aviso_administrador";
                 mensaje: string;
                 leida: boolean;
                 /** @description enviado, silenciado, sin_canal o error */

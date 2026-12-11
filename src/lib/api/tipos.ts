@@ -19,7 +19,7 @@ export type Peticion<P extends keyof paths, M extends Metodo> = paths[P][M] exte
   ? Json<Contenido<R>>
   : never;
 
-/** Cuerpo JSON de la respuesta de éxito (200 o 201) de `METODO ruta`. */
+/** Cuerpo JSON de la respuesta de éxito (200, 201 o 202) de `METODO ruta`. */
 export type Respuesta<P extends keyof paths, M extends Metodo> = paths[P][M] extends {
   responses: infer R;
 }
@@ -27,7 +27,9 @@ export type Respuesta<P extends keyof paths, M extends Metodo> = paths[P][M] ext
     ? Json<Contenido<O>>
     : R extends { 201: infer C }
       ? Json<Contenido<C>>
-      : never
+      : R extends { 202: infer A }
+        ? Json<Contenido<A>>
+        : never
   : never;
 
 /**

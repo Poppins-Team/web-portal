@@ -418,3 +418,28 @@ export interface SuggestedStaff {
 }
 
 export type ReviewResolution = { action: 'completar'; finishedAt: string } | { action: 'cancelar'; refundRD: number };
+
+/* ------------------------- Tickets, incidencias y avisos (BACKEND-3 G7) ------------------------- */
+/** A nombre de quién se abre un ticket: un hogar o un responsable de empresa. */
+export type TicketOnBehalf = { kind: 'hogar'; householdId: string } | { kind: 'responsable'; managerId: string };
+
+export interface NewAdminTicketInput {
+  onBehalf: TicketOnBehalf;
+  bookingId?: string;
+  type: TicketKind;
+  priority: TicketPriority;
+  subject: string;
+  message: string;
+}
+
+/** A quién va un aviso manual: una cuenta (hogar, responsable o personal), los responsables de una empresa o un rol. */
+export type NoticeTarget =
+  | { kind: 'usuario' | 'responsable' | 'personal' | 'empresa'; id: string }
+  | { kind: 'rol'; role: 'hogar' | 'responsable' | 'personal' };
+
+export interface AdminNoticeInput {
+  title: string;
+  message: string;
+  target: NoticeTarget;
+}
+

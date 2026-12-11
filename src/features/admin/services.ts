@@ -43,6 +43,11 @@ import type {
   NewAdminBookingInput,
   ReviewResolution,
   SuggestedStaff,
+  AdminNoticeInput,
+  IncidentType,
+  NewAdminTicketInput,
+  TicketKind,
+  TicketPriority,
 } from './types';
 import { apiClient, centavosToRD, clampPageLimit, construirRuta, rdToCentavos, RUTAS } from '@/lib/api';
 import type { Consulta, Pagina, Peticion, Respuesta } from '@/lib/api/tipos';
@@ -958,6 +963,39 @@ export const adminTicketRepo = {
     const res = await apiClient.post<ApiTicketDetalle>(construirRuta(RUTAS.adminTicketResolver, { id }), body);
     return mapTicketDetalle(res);
   },
+
+  /** G7: ticket a nombre de un hogar (`idUsuario`) o de un responsable (`idResponsable`); el asunto abre el primer mensaje. */
+  async create(input: NewAdminTicketInput, motivo: string): Promise<SupportTicketDetail> {
+    const body: Peticion<'/admin/tickets', 'post'> = {
+      ...(input.onBehalf.kind === 'hogar' ? { idUsuario: input.onBehalf.householdId } : { idResponsable: input.onBehalf.managerId }),
+      ...(input.bookingId ? { idReserva: input.bookingId } : {}),
+      tipo: input.type,
+      prioridad: input.priority,
+      asunto: input.subject.trim(),
+      mensaje: input.message.trim(),
+      motivo,
+    };
+    const res = await apiClient.post<Respuesta<'/admin/tickets', 'post'>>(construirRuta(RUTAS.adminTicketCrear), body);
+    return mapTicketDetalle(res);
+  },
+
+  /** G7: solo un ticket resuelto; vuelve a abierto (o en proceso si tiene administrador) y se borra la resolución. */
+  async reopen(id: string, motivo: string): Promise<SupportTicketDetail> {
+    const body: Peticion<'/admin/tickets/{id}/reabrir', 'post'> = { motivo };
+    const res = await apiClient.post<Respuesta<'/admin/tickets/{id}/reabrir', 'post'>>(construirRuta(RUTAS.adminTicketReabrir, { id }), body);
+    return mapTicketDetalle(res);
+  },
+
+  /** G7: cambia tipo o prioridad (solo lo que cambió); el servidor recalcula el vencimiento del SLA. */
+  async reclassify(id: string, cambios: { type?: TicketKind; priority?: TicketPriority }, motivo: string): Promise<SupportTicketDetail> {
+    const body: Peticion<'/admin/tickets/{id}', 'patch'> = {
+      ...(cambios.type ? { tipo: cambios.type } : {}),
+      ...(cambios.priority ? { prioridad: cambios.priority } : {}),
+      motivo,
+    };
+    const res = await apiClient.patch<Respuesta<'/admin/tickets/{id}', 'patch'>>(construirRuta(RUTAS.adminTicketActualizar, { id }), body);
+    return mapTicketDetalle(res);
+  },
 };
 
 /* ============================== Incidencias ============================== */
@@ -986,6 +1024,13 @@ export const adminIncidentRepo = {
     const query = armarConsulta<Consulta<'/admin/incidencias', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/incidencias', 'get'>>(construirRuta(RUTAS.adminIncidencias), { query });
     return pagina(res, res.elementos.map(mapIncidencia));
+  },
+
+  /** G7: a nombre del personal asignado a la reserva, solo en camino o durante el servicio. */
+  async create(idReserva: string, tipo: IncidentType, descripcion: string, motivo: string): Promise<AdminIncident> {
+    const body: Peticion<'/admin/incidencias', 'post'> = { idReserva, tipo, descripcion: descripcion.trim(), motivo };
+    const res = await apiClient.post<Respuesta<'/admin/incidencias', 'post'>>(construirRuta(RUTAS.adminIncidenciaCrear), body);
+    return mapIncidencia(res);
   },
 
   async setStatus(id: string, estado: IncidentStatus): Promise<AdminIncident> {
@@ -1026,10 +1071,31 @@ export const adminReviewRepo = {
     return pagina(res, res.elementos.map(mapResena));
   },
 
-  async moderate(id: string, estado: 'visible' | 'oculta'): Promise<AdminReview> {
-    const body: Peticion<'/admin/resenas/{id}/moderar', 'post'> = { estado };
+  /** G7: moderar pide motivo (5 a 500) y queda en la bitácora con el estado anterior y el nuevo. */
+  async moderate(id: string, estado: 'visible' | 'oculta', motivo: string): Promise<AdminReview> {
+    const body: Peticion<'/admin/resenas/{id}/moderar', 'post'> = { estado, motivo };
     const res = await apiClient.post<ApiResena>(construirRuta(RUTAS.adminResenaModerar, { id }), body);
     return mapResena(res);
+  },
+};
+
+/* ============================== Avisos (G7) ============================== */
+export const adminNoticeRepo = {
+  /**
+   * Aviso manual (`aviso_administrador`): llega a la bandeja y, si la persona tiene la app, como push. El servidor lo pone
+   * en cola (202) y el worker lo entrega; no se puede retirar.
+   */
+  async send(input: AdminNoticeInput, motivo: string): Promise<{ id: string; status: 'en_cola' }> {
+    const destino: Pick<Peticion<'/admin/notificaciones', 'post'>, 'destino' | 'idDestino' | 'rol'> =
+      input.target.kind === 'rol' ? { destino: 'rol', rol: input.target.role } : { destino: input.target.kind, idDestino: input.target.id };
+    const body: Peticion<'/admin/notificaciones', 'post'> = {
+      titulo: input.title.trim(),
+      mensaje: input.message.trim(),
+      ...destino,
+      motivo,
+    };
+    const res = await apiClient.post<Respuesta<'/admin/notificaciones', 'post'>>(construirRuta(RUTAS.adminAviso), body);
+    return { id: res.idAviso, status: res.estado };
   },
 };
 

@@ -14,6 +14,8 @@ import { useListaServidor, useParamsUrl } from '../hooks';
 import { Chips, EstadoLista, mensajeError } from '../components/Lista';
 import { showToast } from '@/utils/toast';
 import { AccionesReserva } from '../reservas/AccionesReserva';
+import { NuevaIncidencia } from '../soporte/NuevaIncidencia';
+import { admiteIncidencia } from '../soporte/comun';
 
 const ESTADOS: { valor: '' | AdminBookingStatus; etiqueta: string }[] = [
   { valor: '', etiqueta: 'Todas' },
@@ -317,6 +319,10 @@ export const AdminBookingsPage: React.FC = () => {
 
               <EspacioAcciones>
                 {puede('manage_bookings') && <AccionesReserva key={`${detail.id}-${detail.status}-${detail.staff?.id ?? ''}`} reserva={detail} onCambio={trasCambio} />}
+                {/* Y7 (G7): incidencia a nombre del personal asignado, con `support_operations`. */}
+                {puede('support_operations') && admiteIncidencia(detail) && (
+                  <NuevaIncidencia key={`incidencia-${detail.id}`} reserva={detail} onCambio={trasCambio} />
+                )}
               </EspacioAcciones>
 
               <HistorialBitacora entidad="reserva" idEntidad={detail.id} />

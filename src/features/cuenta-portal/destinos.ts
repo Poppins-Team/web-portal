@@ -1,10 +1,11 @@
 /**
  * Pantalla que abre cada tipo de aviso en cada portal (X3). `GET /notificaciones` no trae el id de la
- * reserva o del ticket (falta en el contrato), así que el aviso lleva a la sección de su tipo.
+ * reserva o del ticket (falta en el contrato), así que el aviso lleva a la sección de su tipo. Un aviso del
+ * administrador (`aviso_administrador`, G7) no abre ninguna pantalla: todo está en su mensaje.
  */
 import type { TipoAviso } from './servicios';
 
-export const DESTINO_EMPRESA: Record<TipoAviso, string> = {
+export const DESTINO_EMPRESA: Record<TipoAviso, string | null> = {
   reserva_confirmada: '/empresa/reservas',
   personal_asignado: '/empresa/reservas',
   personal_en_camino: '/empresa/reservas',
@@ -20,9 +21,10 @@ export const DESTINO_EMPRESA: Record<TipoAviso, string> = {
   ticket_respondido: '/empresa/tickets',
   ticket_sla_por_vencer: '/empresa/tickets',
   verificacion_pendiente: '/empresa/personal',
+  aviso_administrador: null,
 };
 
-export const DESTINO_ADMIN: Record<TipoAviso, string> = {
+export const DESTINO_ADMIN: Record<TipoAviso, string | null> = {
   reserva_confirmada: '/admin/reservas',
   personal_asignado: '/admin/reservas',
   personal_en_camino: '/admin/reservas',
@@ -38,4 +40,5 @@ export const DESTINO_ADMIN: Record<TipoAviso, string> = {
   ticket_respondido: '/admin/soporte',
   ticket_sla_por_vencer: '/admin/soporte',
   verificacion_pendiente: '/admin/verificaciones',
+  aviso_administrador: null,
 };

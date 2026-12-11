@@ -10,6 +10,7 @@ import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/
 import { formatDateTime } from '@/utils/format';
 import { getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
+import { TIPO_INCIDENCIA } from '../soporte/comun';
 
 const ESTADO_ETIQUETA: Record<IncidentStatus, string> = {
   abierta: 'Abierta',
@@ -18,13 +19,7 @@ const ESTADO_ETIQUETA: Record<IncidentStatus, string> = {
 };
 const ESTADO_INSIGNIA: Record<IncidentStatus, string> = { abierta: 'b-warn', en_revision: 'b-tang', resuelta: 'b-ok' };
 
-const TIPO_ETIQUETA: Record<IncidentType, string> = {
-  acceso_denegado: 'Acceso denegado',
-  cliente_ausente: 'Cliente ausente',
-  condiciones_inseguras: 'Condiciones inseguras',
-  dano_material: 'Daño material',
-  otro: 'Otro',
-};
+const TIPO_ETIQUETA = TIPO_INCIDENCIA;
 
 const ESTADOS: { valor: '' | IncidentStatus; etiqueta: string }[] = [
   { valor: '', etiqueta: 'Todas' },

@@ -465,6 +465,94 @@ Además, `operaciones.test.ts` cubre las 7 rutas nuevas.
 ### Respuestas de Randy (2026-12-11)
 
 1. **Búsqueda del administrador:** no se pide ruta nueva. Se queda la búsqueda por nombre entre las certificadas.
-2. **Total del resumen:** el resumen se rotula "Total estimado", y al crear la reserva se muestra el total real que devuelve la API (`totalCentavos`). Hecho en este mismo bloque de respuestas (PW-73 lo comprueba con un total de la API distinto del estimado).
+2. **Total del resumen:** el resumen se rotula "Total estimado", y al crear la reserva se muestra el total real que devuelve la API (`totalCentavos`). Hecho en `d3f55ad` (PW-73 lo comprueba con un total de la API distinto del estimado).
 3. **Aviso de personal retirado en el ticket:** bien así.
 4. **Enlace de pago por aviso:** no se envía por aviso; el administrador se lo pasa al hogar.
+
+## Y7 — Tickets, incidencias y avisos (G7)
+
+Sigue en la rama `feature/newest1`: solo commit local, sin push ni PR. Cubre los puntos 1 a 3 de Y7. El punto 4 (ajustes de dinero, PW-66 del anexo) espera a G8.
+
+### Contrato y línea base
+
+- **Contrato:** backend `1c02c0c` (PR #39, rama `feature/backend3-g7`, apilada sobre G6). `contrato/ORIGEN.md` está al día, y `esquema.d.ts` y `restricciones.ts` se regeneraron.
+- **Línea base con el contrato nuevo:** tsc daba 4 errores, y eran justo lo que cambió en el contrato:
+  - moderar una reseña ahora exige `motivo`;
+  - `GET /notificaciones` trae el tipo nuevo `aviso_administrador` (3 tablas de etiquetas y destinos).
+- **Rutas nuevas de G7 (5 operaciones):**
+  - `POST /admin/tickets`;
+  - `POST /admin/tickets/{id}/reabrir`;
+  - `PATCH /admin/tickets/{id}`;
+  - `POST /admin/incidencias`;
+  - `POST /admin/notificaciones`, que responde `202`.
+- **Cambios en rutas existentes:**
+  - `POST /admin/resenas/{id}/moderar` pide `motivo` de 5 a 500;
+  - `aviso_administrador` en la bandeja.
+- **Capacidades:**
+  - tickets, incidencias y moderación usan `support_operations`;
+  - avisos usan `send_notifications`;
+  - las dos las tienen superadmin, operaciones y soporte. Finanzas no las tiene.
+- **Tipos del portal:** `Respuesta<>` ahora acepta un éxito `202`. La API falsa responde con el código de éxito que declara el contrato (`codigoExito`), en vez de deducirlo de la ruta.
+
+### Qué trae
+
+Todas las escrituras usan el patrón de Y1 (`AccionAdministrativa`): botón según `GET /yo`, diálogo "Qué va a pasar" y motivo de 5 a 500. Los avisos también llegan a la app, así que no salen sin confirmar ni sin motivo.
+
+- **"+ Nuevo ticket"** (`soporte/NuevoTicket.tsx`), en la lista de tickets de Soporte:
+  - a nombre de un hogar o de una empresa; la persona se busca en el servidor (`GET /admin/cuentas?rol=hogar|responsable&q=`). Para una empresa se escoge el responsable y se ve su empresa;
+  - reserva opcional, de las de ese hogar (`idUsuario`) o de esa empresa (`idEmpresa`);
+  - tipo, prioridad (la escoge el administrador), asunto y mensaje. Un hogar no ofrece "Solicitud de categoría", porque la API respondería 400;
+  - el diálogo dice a nombre de quién se abre, que soporte recibe el aviso y cuándo vence el SLA, con las horas de la configuración;
+  - al abrirlo, el panel muestra el ticket nuevo.
+- **Detalle del ticket** (`soporte/AccionesTicket.tsx`):
+  - "Reabrir", solo en un ticket resuelto. Dice si vuelve a "Abierto" o a "En proceso", que se borra la resolución y que el SLA no cambia;
+  - "Cambiar tipo o prioridad", mientras no esté resuelto. Envía solo lo que cambió, explica el SLA nuevo (desde la creación) y no se envía si no cambió nada.
+- **"Nueva incidencia"** (`soporte/NuevaIncidencia.tsx`), en el detalle de la reserva. Solo sale en camino o durante el servicio y con personal asignado (las reglas del personal), y se registra a su nombre con tipo, descripción y motivo.
+- **"Enviar aviso"** (`soporte/EnviarAviso.tsx`), una pestaña nueva de Soporte (`?vista=avisos`) que solo sale con `send_notifications`:
+  - a un hogar, un responsable, una trabajadora, una empresa (sus responsables activos) o un rol (todas sus cuentas activas);
+  - la vista previa muestra a quién le llega, cómo se ve en la bandeja (`título: mensaje`) y cómo llega al teléfono (título y mensaje aparte);
+  - el diálogo dice que no se puede retirar y que nadie lo puede silenciar; a un rol, que es un aviso masivo.
+- **Moderar reseñas**: "Ocultar" y "Dejar visible" ahora pasan por el diálogo con motivo, en la tabla y en el panel.
+- **Bandeja de avisos** (empresa y backoffice): `aviso_administrador` sale como "Aviso de Poppins" y no tiene "Abrir", porque todo está en el mensaje.
+- **Hilo del ticket:** los mensajes respetan los saltos de línea, así que el asunto de un ticket abierto por el administrador sale en su propia línea.
+- **Bitácora:** etiquetas para `crear_ticket`, `reabrir_ticket`, `editar_ticket`, `crear_incidencia` y `enviar_aviso`. `moderar_resena` ya tenía la suya.
+
+### Pruebas
+
+En `src/tests/soporteAdmin.test.tsx` hay 11 casos, todos por `validarContrato`:
+
+- **PW-78 Nuevo ticket a nombre de otro** (PW-64 del anexo):
+  - a nombre de un hogar: búsqueda en el servidor, reserva del hogar, sin "Solicitud de categoría", SLA de 4 horas en el diálogo, nada sin motivo, cuerpo con `idUsuario` y el ticket nuevo abierto en el panel;
+  - a nombre de una empresa: responsable con su empresa, reservas de la empresa, "Solicitud de categoría" disponible y cuerpo con `idResponsable`.
+- **PW-79 Reabrir y prioridad** (PW-64 del anexo):
+  - un ticket resuelto solo ofrece "Reabrir" y envía `{ motivo }`;
+  - cambiar la prioridad no envía nada sin cambios, y con el cambio envía solo `prioridad` y `motivo`.
+- **PW-80 Aviso manual con vista previa** (PW-65 del anexo):
+  - a un hogar, con la vista previa de la bandeja y del teléfono, sin enviar nada sin motivo;
+  - a una empresa, con `idDestino` de la empresa;
+  - a un rol, con el aviso de envío masivo y sin `idDestino`;
+  - finanzas no ve la pestaña.
+- **PW-81 Nueva incidencia:** en camino envía tipo, descripción y motivo. Confirmada, o sin personal, no aparece.
+- **PW-82 Moderar** pide motivo y envía `estado` y `motivo`.
+
+Además:
+
+- `cuenta.test.tsx`: el aviso del administrador en la bandeja de la empresa sale como "Aviso de Poppins" y sin "Abrir";
+- `operaciones.test.ts`: cubre las 5 rutas nuevas y el motivo de moderar.
+
+### Números
+
+- tsc: 0 errores;
+- lint: 0 errores y 2 avisos (los de `Lista.tsx`, de antes);
+- pruebas: 25 archivos y 222 pruebas;
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
+
+### Pendiente
+
+- **Y7.4, ajustes de dinero** (Finanzas → Ajustes, "Nuevo ajuste", "Anular" y los ajustes en la liquidación; PW-66 del anexo): espera a G8.
+
+### Consultas para Randy
+
+1. **El resumen de `GET /admin/empresas` en el contrato dice "superadmin y operaciones"**, pero el backend la protege con `view_companies`, que tienen los cuatro niveles. El portal sigue a `GET /yo`: soporte busca empresas para un aviso. ¿Le pedimos a CC que corrija el texto del contrato?
+2. **No hay una lista de avisos enviados.** El aviso queda en la bitácora (`enviar_aviso`, con título y destino), pero no hay un `GET` de los avisos del administrador ni de su entrega. ¿Hace falta una pantalla de avisos enviados?
+3. **El asunto del ticket va en el primer mensaje** (consulta 9 del backend). El portal lo muestra en su propia línea del hilo. Si se agrega una columna `asunto`, el portal la mostraría en el encabezado del ticket.

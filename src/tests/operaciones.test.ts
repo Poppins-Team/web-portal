@@ -29,6 +29,7 @@ import {
   adminConfigRepo,
   adminFinanceRepo,
   adminIncidentRepo,
+  adminNoticeRepo,
   adminReportRepo,
   adminReviewRepo,
   adminSectorRepo,
@@ -618,6 +619,62 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect(revisada.refundRD).toBe(500);
   });
 
+  it('Y7 · tickets a nombre de otro, reabrir, tipo y prioridad, incidencia y avisos, todo con motivo', async () => {
+    const SUB = uuid(701);
+    const RESERVA = uuid(702);
+    const MOTIVO = 'El hogar llamó al centro de servicio';
+    const ticket = ejemplo('GET', '/admin/tickets/{id}', { idTicket: SUB });
+    api = instalarApiFalsa({
+      'POST /admin/tickets': ticket,
+      [`POST /admin/tickets/${SUB}/reabrir`]: ticket,
+      [`PATCH /admin/tickets/${SUB}`]: ticket,
+      'POST /admin/incidencias': ejemplo('POST', '/admin/incidencias', { idReserva: RESERVA }),
+      'POST /admin/notificaciones': ejemplo('POST', '/admin/notificaciones', { destino: 'rol', rol: 'hogar', estado: 'en_cola' }),
+    });
+    const peticion = () => api!.ultima();
+
+    await adminTicketRepo.create(
+      { onBehalf: { kind: 'hogar', householdId: ID }, bookingId: RESERVA, type: 'cobro_incorrecto', priority: 'alta', subject: ' Cobro doble ', message: 'Le cobraron dos veces' },
+      MOTIVO
+    );
+    expect(peticion().cuerpo).toEqual({
+      idUsuario: ID,
+      idReserva: RESERVA,
+      tipo: 'cobro_incorrecto',
+      prioridad: 'alta',
+      asunto: 'Cobro doble',
+      mensaje: 'Le cobraron dos veces',
+      motivo: MOTIVO,
+    });
+    await adminTicketRepo.create(
+      { onBehalf: { kind: 'responsable', managerId: ID2 }, type: 'solicitud_categoria', priority: 'baja', subject: 'Nueva categoría', message: 'Quieren ofrecer jardinería' },
+      MOTIVO
+    );
+    expect(peticion().cuerpo).toEqual({
+      idResponsable: ID2,
+      tipo: 'solicitud_categoria',
+      prioridad: 'baja',
+      asunto: 'Nueva categoría',
+      mensaje: 'Quieren ofrecer jardinería',
+      motivo: MOTIVO,
+    });
+
+    await adminTicketRepo.reopen(SUB, MOTIVO);
+    expect(peticion()).toMatchObject({ ruta: `/admin/tickets/${SUB}/reabrir`, cuerpo: { motivo: MOTIVO } });
+    await adminTicketRepo.reclassify(SUB, { priority: 'alta' }, MOTIVO);
+    expect(peticion()).toMatchObject({ metodo: 'PATCH', cuerpo: { prioridad: 'alta', motivo: MOTIVO } });
+    expect(peticion().cuerpo).not.toHaveProperty('tipo');
+
+    expect((await adminIncidentRepo.create(RESERVA, 'acceso_denegado', ' Nadie abre ', MOTIVO)).bookingId).toBe(RESERVA);
+    expect(peticion().cuerpo).toEqual({ idReserva: RESERVA, tipo: 'acceso_denegado', descripcion: 'Nadie abre', motivo: MOTIVO });
+
+    // Los avisos llegan también a la app: nunca sin motivo.
+    expect((await adminNoticeRepo.send({ title: 'Mantenimiento', message: 'El domingo', target: { kind: 'rol', role: 'hogar' } }, MOTIVO)).status).toBe('en_cola');
+    expect(peticion().cuerpo).toEqual({ titulo: 'Mantenimiento', mensaje: 'El domingo', destino: 'rol', rol: 'hogar', motivo: MOTIVO });
+    await adminNoticeRepo.send({ title: 'Documentos', message: 'Suba su cédula', target: { kind: 'personal', id: ID } }, MOTIVO);
+    expect(peticion().cuerpo).toEqual({ titulo: 'Documentos', mensaje: 'Suba su cédula', destino: 'personal', idDestino: ID, motivo: MOTIVO });
+  });
+
   it('cuentas y administradores', async () => {
     const cuenta = ejemplo('GET', '/admin/cuentas/{rol}/{id}', { id: ID });
     api = instalarApiFalsa({
@@ -735,7 +792,8 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect(api.peticiones.find((p) => p.ruta.endsWith('/mensajes'))?.cuerpo).toEqual({ contenido: 'Estamos revisando tu caso' });
 
     await adminReviewRepo.list({ estadoModeracion: 'reportada' });
-    await adminReviewRepo.moderate(ID, 'oculta');
+    await adminReviewRepo.moderate(ID, 'oculta', 'Lenguaje ofensivo hacia el personal');
+    expect(api.ultima().cuerpo).toEqual({ estado: 'oculta', motivo: 'Lenguaje ofensivo hacia el personal' });
 
     await adminIncidentRepo.list({ estado: 'abierta', tipo: 'dano_material' });
     expect(api.ultima().consulta).toMatchObject({ estado: 'abierta', tipo: 'dano_material' });

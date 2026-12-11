@@ -164,7 +164,13 @@ export const RUTAS = {
   adminTicketAsignar: { metodo: 'POST', plantilla: '/admin/tickets/{id}/asignar' },
   adminTicketMensaje: { metodo: 'POST', plantilla: '/admin/tickets/{id}/mensajes' },
   adminTicketResolver: { metodo: 'POST', plantilla: '/admin/tickets/{id}/resolver' },
+  // Tickets, incidencias y avisos desde el administrador (BACKEND-3 G7)
+  adminTicketCrear: { metodo: 'POST', plantilla: '/admin/tickets' },
+  adminTicketActualizar: { metodo: 'PATCH', plantilla: '/admin/tickets/{id}' },
+  adminTicketReabrir: { metodo: 'POST', plantilla: '/admin/tickets/{id}/reabrir' },
   adminIncidencias: { metodo: 'GET', plantilla: '/admin/incidencias' },
+  adminIncidenciaCrear: { metodo: 'POST', plantilla: '/admin/incidencias' },
+  adminAviso: { metodo: 'POST', plantilla: '/admin/notificaciones' },
   adminIncidenciaEstado: { metodo: 'PATCH', plantilla: '/admin/incidencias/{id}' },
   adminResenas: { metodo: 'GET', plantilla: '/admin/resenas' },
   adminResenaModerar: { metodo: 'POST', plantilla: '/admin/resenas/{id}/moderar' },

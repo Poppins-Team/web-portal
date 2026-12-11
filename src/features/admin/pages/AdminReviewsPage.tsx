@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { adminReviewRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
 import type { AdminReview, ReviewModerationStatus } from '../types';
@@ -8,8 +8,7 @@ import { FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../compo
 import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
 import { formatDateShort, formatDateTime } from '@/utils/format';
 import { fechaSD } from '@/utils/dates';
-import { getErrorMessage } from '@/lib/api';
-import { showToast } from '@/utils/toast';
+import { AccionAdministrativa } from '../gestion/AccionAdministrativa';
 
 const ETIQUETA: Record<ReviewModerationStatus, string> = {
   visible: 'Visible',
@@ -42,8 +41,36 @@ const CALIFICACIONES = [5, 4, 3, 2, 1].map((n) => ({ valor: String(n), etiqueta:
  * van al servidor y quedan en la URL. Cada reseña reportada muestra el motivo que escribió la empresa
  * (BE-008). El detalle se abre en un panel lateral (`?id=`) con el historial de la bitácora; el
  * contrato no tiene `GET` de una reseña, así que el panel usa la fila de la página actual.
- * Moderar envía `{ estado: 'visible' | 'oculta' }`. El contrato no trae el autor.
+ * Moderar envía `{ estado: 'visible' | 'oculta', motivo }` (G7: el motivo es obligatorio y queda en la bitácora con el
+ * estado anterior y el nuevo). El contrato no trae el autor.
  */
+const Moderar: React.FC<{ review: AdminReview; nuevo: 'visible' | 'oculta'; etiqueta: string; onHecho: () => void }> = ({
+  review,
+  nuevo,
+  etiqueta,
+  onHecho,
+}) => (
+  <AccionAdministrativa
+    capacidad="support_operations"
+    etiqueta={etiqueta}
+    titulo={nuevo === 'oculta' ? `Ocultar la reseña de ${review.companyName}` : `Dejar visible la reseña de ${review.companyName}`}
+    peligrosa={nuevo === 'oculta'}
+    consecuencias={
+      nuevo === 'oculta'
+        ? ['Los hogares dejan de ver la reseña en el perfil de la empresa.', 'La bitácora guarda el estado anterior y el nuevo.']
+        : [
+            review.status === 'reportada'
+              ? 'Se descarta el reporte de la empresa y la reseña sigue a la vista de los hogares.'
+              : 'Los hogares vuelven a ver la reseña en el perfil de la empresa.',
+            'La bitácora guarda el estado anterior y el nuevo.',
+          ]
+    }
+    ejecutar={(motivo) => adminReviewRepo.moderate(review.id, nuevo, motivo)}
+    exito={`Reseña actualizada a ${ETIQUETA[nuevo].toLowerCase()}.`}
+    onHecho={onHecho}
+  />
+);
+
 export const AdminReviewsPage: React.FC = () => {
   const puede = usePuede();
   const url = useParamsUrl();
@@ -54,7 +81,6 @@ export const AdminReviewsPage: React.FC = () => {
   const hasta = url.get('hasta');
   const orden = url.get('orden');
   const direccion = url.get('direccion');
-  const [savingId, setSavingId] = useState<string | null>(null);
   const canModerate = puede('support_operations');
 
   const lista = useListaServidor(
@@ -74,18 +100,7 @@ export const AdminReviewsPage: React.FC = () => {
   );
   const abierta = lista.data?.items.find((r) => r.id === url.abierto) ?? null;
 
-  const handleModerate = async (review: AdminReview, nuevo: 'visible' | 'oculta') => {
-    setSavingId(review.id);
-    try {
-      await adminReviewRepo.moderate(review.id, nuevo);
-      showToast(`Reseña actualizada a ${ETIQUETA[nuevo].toLowerCase()}.`, 'success');
-      await lista.recargar();
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo moderar la reseña.'), 'error');
-    } finally {
-      setSavingId(null);
-    }
-  };
+  const recargar = () => void lista.recargar();
 
   return (
     <div className="proto-pane">
@@ -150,16 +165,8 @@ export const AdminReviewsPage: React.FC = () => {
                     {canModerate && (
                       <td onClick={(e) => e.stopPropagation()}>
                         <div style={{ display: 'flex', gap: 6 }}>
-                          {r.status !== 'oculta' && (
-                            <button className="tbtn dg" disabled={savingId === r.id} onClick={() => handleModerate(r, 'oculta')}>
-                              Ocultar
-                            </button>
-                          )}
-                          {r.status !== 'visible' && (
-                            <button className="tbtn pri" disabled={savingId === r.id} onClick={() => handleModerate(r, 'visible')}>
-                              Dejar visible
-                            </button>
-                          )}
+                          {r.status !== 'oculta' && <Moderar review={r} nuevo="oculta" etiqueta="Ocultar" onHecho={recargar} />}
+                          {r.status !== 'visible' && <Moderar review={r} nuevo="visible" etiqueta="Dejar visible" onHecho={recargar} />}
                         </div>
                       </td>
                     )}
@@ -189,16 +196,8 @@ export const AdminReviewsPage: React.FC = () => {
               </div>
             )}
             <EspacioAcciones>
-              {canModerate && abierta.status !== 'oculta' && (
-                <button className="tbtn dg" style={{ alignSelf: 'flex-start' }} disabled={savingId === abierta.id} onClick={() => handleModerate(abierta, 'oculta')}>
-                  Ocultar reseña
-                </button>
-              )}
-              {canModerate && abierta.status !== 'visible' && (
-                <button className="tbtn pri" style={{ alignSelf: 'flex-start' }} disabled={savingId === abierta.id} onClick={() => handleModerate(abierta, 'visible')}>
-                  Dejar visible
-                </button>
-              )}
+              {canModerate && abierta.status !== 'oculta' && <Moderar review={abierta} nuevo="oculta" etiqueta="Ocultar reseña" onHecho={recargar} />}
+              {canModerate && abierta.status !== 'visible' && <Moderar review={abierta} nuevo="visible" etiqueta="Dejar visible" onHecho={recargar} />}
             </EspacioAcciones>
             <HistorialBitacora entidad="resena" idEntidad={abierta.id} />
           </>

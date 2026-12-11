@@ -57,6 +57,12 @@ const ACCION: Record<string, string> = {
   reasignar_personal: 'Reasignó el personal',
   reprogramar_reserva: 'Reprogramó la reserva',
   resolver_revision_reserva: 'Resolvió la revisión de la reserva',
+  // Tickets, incidencias y avisos desde el backoffice (BACKEND-3 G7)
+  crear_ticket: 'Abrió el ticket a nombre de otro',
+  reabrir_ticket: 'Reabrió el ticket',
+  editar_ticket: 'Cambió el tipo o la prioridad del ticket',
+  crear_incidencia: 'Registró la incidencia a nombre del personal',
+  enviar_aviso: 'Envió un aviso',
 };
 
 /** Etiqueta en palabras de una acción de la bitácora; una acción que no conoce se muestra tal cual. */

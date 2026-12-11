@@ -1,12 +1,20 @@
 # Origen del contrato de la API
 
 - **Repositorio:** `Poppins-Team/backend`
-- **Rama:** `feature/newest1` (PR #37)
-- **Commit de referencia:** `ad840e5` (G6 de la ORDEN-CC-BACKEND-3, sobre G5 en `c5afc12` y `main` en `caf1bdf`)
+- **Rama:** `feature/backend3-g7` (PR #39), apilada sobre `feature/newest1`
+- **Commit de referencia:** `1c02c0c` (G7 de la ORDEN-CC-BACKEND-3, sobre G6 en `ad840e5`, G5 en `c5afc12` y `main` en `caf1bdf`)
 - **Archivos fijados:**
-  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `ad840e5`)
+  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `1c02c0c`)
   - `contrato/client-guide.md` (desde `docs/client-guide.md`; sin cambios desde `30fce9d`)
-- **Anterior:** `caf1bdf` (G0 a G4).
+- **Anterior:** `ad840e5` (G5 y G6, PR #37), y antes `caf1bdf` (G0 a G4).
+- **Lo nuevo en `1c02c0c` (G7):** tickets, incidencias, reseñas y avisos desde el administrador:
+  - `POST /admin/tickets`, a nombre de un hogar (`idUsuario`) o de un responsable (`idResponsable`), con prioridad y asunto;
+  - `POST /admin/tickets/{id}/reabrir` y `PATCH /admin/tickets/{id}` (tipo y prioridad; recalcula el SLA);
+  - `POST /admin/incidencias`, a nombre del personal asignado;
+  - `POST /admin/notificaciones` (`send_notifications`), que responde `202` con `estado: en_cola`;
+  - `POST /admin/resenas/{id}/moderar` ahora exige `motivo` (5 a 500);
+  - `GET /notificaciones` puede traer `tipo: aviso_administrador`;
+  - adenda: `GET /admin/empresas/{id}` trae `banco`, `numeroCuentaEnmascarado` y `logoUrl` opcionales.
 - **Lo nuevo en `c5afc12` (G5):** personal a nombre de la empresa:
   - `GET` y `POST /admin/empresas/{id}/personal`;
   - `GET` y `PATCH /admin/personal/{id}`;

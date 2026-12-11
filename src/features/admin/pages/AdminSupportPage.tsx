@@ -11,6 +11,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { IncidenciasSoporte } from './IncidenciasSoporte';
 import { NuevaReserva } from '../reservas/NuevaReserva';
 import { ReprogramarReserva } from '../reservas/ReprogramarReserva';
+import { NuevoTicket } from '../soporte/NuevoTicket';
+import { AccionesTicket } from '../soporte/AccionesTicket';
+import { EnviarAviso } from '../soporte/EnviarAviso';
 import { useRefresco } from '@/hooks/useRefresco';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -46,10 +49,13 @@ const TIPOS = (Object.keys(TICKET_TYPE_LABELS) as TicketKind[]).map((t) => ({ va
  * A08 · Soporte (/admin/soporte). Filtros del servidor en la URL (estado, prioridad, SLA, tipo,
  * quién lo abrió, código, asignados a mí, empresa, fechas y orden), paginación de 25 y actualización
  * al volver a la pestaña y cada 60 s. El detalle se abre en un panel lateral (`?id=`) con el
- * historial de la bitácora. La prioridad la fija el servidor; los reembolsos se gestionan en Pagos.
+ * historial de la bitácora. Los reembolsos se gestionan en Pagos.
  *
  * Y6 (G6): con `manage_bookings`, "Nueva reserva" en un ticket abierto por un hogar y "Reprogramar" en un ticket ligado a
  * una reserva (del hogar o de la empresa). Fuera de un ticket no se reprograma.
+ *
+ * Y7 (G7): con `support_operations`, "Nuevo ticket" a nombre de un hogar o de una empresa, "Reabrir" uno resuelto y
+ * "Cambiar tipo o prioridad" (el servidor recalcula el SLA). Todo con motivo.
  */
 const TicketsSoporte: React.FC = () => {
   const puede = usePuede();
@@ -229,6 +235,13 @@ const TicketsSoporte: React.FC = () => {
         <div className="proto-card">
           <div className="cardhead">
             <div className="t">Tickets {lista.data ? `(${lista.data.total})` : ''}</div>
+            <NuevoTicket
+              onCreado={(t) => {
+                setDetail(t);
+                url.abrir(t.id);
+                void lista.recargar();
+              }}
+            />
           </div>
           <EstadoLista
             data={lista.data}
@@ -281,7 +294,7 @@ const TicketsSoporte: React.FC = () => {
                     {detail.code} · {TICKET_TYPE_LABELS[detail.type]}
                   </div>
                   <div className="proto-muted">
-                    Prioridad (servidor): <b>{TICKET_PRIORITY_LABELS[detail.priority]}</b> ·{' '}
+                    Prioridad: <b>{TICKET_PRIORITY_LABELS[detail.priority]}</b> ·{' '}
                     {detail.assignedAdminId ? 'Asignado' : 'Sin asignar'}
                   </div>
                 </div>
@@ -306,7 +319,8 @@ const TicketsSoporte: React.FC = () => {
                         {formatDateTime(m.timestamp)}
                       </span>
                     </div>
-                    <div>{m.body}</div>
+                    {/* G7: el asunto de un ticket abierto por el administrador va en la primera línea del primer mensaje. */}
+                    <div style={{ whiteSpace: 'pre-wrap' }}>{m.body}</div>
                   </div>
                 ))}
               </div>
@@ -350,6 +364,15 @@ const TicketsSoporte: React.FC = () => {
                     </div>
                   </>
               )}
+              {/* Y7 (G7): reabrir si está resuelto; si no, cambiar tipo o prioridad. */}
+              <AccionesTicket
+                key={`${detail.id}-${detail.status}-${detail.type}-${detail.priority}`}
+                ticket={detail}
+                onCambio={(t) => {
+                  setDetail(t);
+                  void lista.recargar();
+                }}
+              />
               {/* Y6 (G6): reservas desde un ticket, con `manage_bookings`. Nueva reserva, solo si lo abrió un hogar. */}
               {detail.status !== 'resuelto' && puede('manage_bookings') && detail.openedBy === 'hogar' && detail.householdId && (
                 <NuevaReserva key={`nueva-${detail.id}`} ticket={detail} idHogar={detail.householdId} />
@@ -368,15 +391,18 @@ const TicketsSoporte: React.FC = () => {
   );
 };
 
-type VistaSoporte = 'tickets' | 'incidencias';
+type VistaSoporte = 'tickets' | 'incidencias' | 'avisos';
 
 /**
- * A08 · Soporte: pestañas "Tickets" e "Incidencias del personal" (X3, WEB-014). La pestaña vive en la
- * URL (`vista`); cambiarla borra los filtros de la otra, que no aplican.
+ * A08 · Soporte: pestañas "Tickets" e "Incidencias del personal" (X3, WEB-014) y, con `send_notifications`, "Enviar aviso"
+ * (Y7). La pestaña vive en la URL (`vista`); cambiarla borra los filtros de la otra, que no aplican.
  */
 export const AdminSupportPage: React.FC = () => {
   const [params, setParams] = useSearchParams();
-  const vista: VistaSoporte = params.get('vista') === 'incidencias' ? 'incidencias' : 'tickets';
+  const puede = usePuede();
+  const conAvisos = puede('send_notifications');
+  const pedida = params.get('vista');
+  const vista: VistaSoporte = pedida === 'incidencias' ? 'incidencias' : pedida === 'avisos' && conAvisos ? 'avisos' : 'tickets';
   return (
     <div className="proto-pane">
       <div className="filterbar" style={{ alignItems: 'center' }} aria-label="Secciones de soporte">
@@ -384,12 +410,13 @@ export const AdminSupportPage: React.FC = () => {
           opciones={[
             { valor: 'tickets', etiqueta: 'Tickets' },
             { valor: 'incidencias', etiqueta: 'Incidencias del personal' },
+            ...(conAvisos ? [{ valor: 'avisos' as const, etiqueta: 'Enviar aviso' }] : []),
           ]}
           valor={vista}
-          onCambiar={(v) => setParams(v === 'incidencias' ? { vista: v } : {}, { replace: true })}
+          onCambiar={(v) => setParams(v === 'tickets' ? {} : { vista: v }, { replace: true })}
         />
       </div>
-      {vista === 'incidencias' ? <IncidenciasSoporte /> : <TicketsSoporte />}
+      {vista === 'incidencias' ? <IncidenciasSoporte /> : vista === 'avisos' ? <EnviarAviso /> : <TicketsSoporte />}
     </div>
   );
 };

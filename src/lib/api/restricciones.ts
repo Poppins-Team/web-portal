@@ -996,6 +996,41 @@ export const RESTRICCIONES = {
       }
     }
   },
+  "POST /admin/incidencias": {
+    "requeridos": [
+      "descripcion",
+      "idReserva",
+      "motivo",
+      "tipo"
+    ],
+    "campos": {
+      "descripcion": {
+        "tipo": "string",
+        "minLargo": 3,
+        "maxLargo": 1000
+      },
+      "idReserva": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "tipo": {
+        "tipo": "string",
+        "opciones": [
+          "acceso_denegado",
+          "cliente_ausente",
+          "condiciones_inseguras",
+          "dano_material",
+          "otro"
+        ]
+      }
+    }
+  },
   "PATCH /admin/incidencias/{id}": {
     "requeridos": [
       "estado"
@@ -1020,6 +1055,54 @@ export const RESTRICCIONES = {
         "tipo": "array",
         "minElementos": 1,
         "maxElementos": 100
+      }
+    }
+  },
+  "POST /admin/notificaciones": {
+    "requeridos": [
+      "destino",
+      "mensaje",
+      "motivo",
+      "titulo"
+    ],
+    "campos": {
+      "destino": {
+        "tipo": "string",
+        "opciones": [
+          "usuario",
+          "responsable",
+          "personal",
+          "empresa",
+          "rol"
+        ]
+      },
+      "idDestino": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "mensaje": {
+        "tipo": "string",
+        "minLargo": 3,
+        "maxLargo": 500
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "rol": {
+        "tipo": "string",
+        "opciones": [
+          "hogar",
+          "responsable",
+          "personal"
+        ]
+      },
+      "titulo": {
+        "tipo": "string",
+        "minLargo": 3,
+        "maxLargo": 80
       }
     }
   },
@@ -1087,7 +1170,8 @@ export const RESTRICCIONES = {
   },
   "POST /admin/resenas/{id}/moderar": {
     "requeridos": [
-      "estado"
+      "estado",
+      "motivo"
     ],
     "campos": {
       "estado": {
@@ -1096,6 +1180,11 @@ export const RESTRICCIONES = {
           "visible",
           "oculta"
         ]
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
       }
     }
   },
@@ -1363,6 +1452,97 @@ export const RESTRICCIONES = {
       }
     }
   },
+  "POST /admin/tickets": {
+    "requeridos": [
+      "asunto",
+      "mensaje",
+      "motivo",
+      "prioridad",
+      "tipo"
+    ],
+    "campos": {
+      "asunto": {
+        "tipo": "string",
+        "minLargo": 3,
+        "maxLargo": 150
+      },
+      "idReserva": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "idResponsable": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "idUsuario": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "mensaje": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 4000
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "prioridad": {
+        "tipo": "string",
+        "opciones": [
+          "alta",
+          "media",
+          "baja"
+        ]
+      },
+      "tipo": {
+        "tipo": "string",
+        "opciones": [
+          "problema_servicio",
+          "cobro_incorrecto",
+          "cancelacion",
+          "calidad",
+          "otro",
+          "solicitud_categoria"
+        ]
+      }
+    }
+  },
+  "PATCH /admin/tickets/{id}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "prioridad": {
+        "tipo": "string",
+        "opciones": [
+          "alta",
+          "media",
+          "baja"
+        ]
+      },
+      "tipo": {
+        "tipo": "string",
+        "opciones": [
+          "problema_servicio",
+          "cobro_incorrecto",
+          "cancelacion",
+          "calidad",
+          "otro",
+          "solicitud_categoria"
+        ]
+      }
+    }
+  },
   "POST /admin/tickets/{id}/asignar": {
     "requeridos": [],
     "campos": {
@@ -1382,6 +1562,18 @@ export const RESTRICCIONES = {
         "tipo": "string",
         "minLargo": 1,
         "maxLargo": 4000
+      }
+    }
+  },
+  "POST /admin/tickets/{id}/reabrir": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
       }
     }
   },
