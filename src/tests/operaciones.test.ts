@@ -571,6 +571,53 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect(peticion().formData?.get('motivo')).toBe(MOTIVO);
   });
 
+  it('Y6 · reservas: alta desde un ticket, instrucciones, personal sugerido, asignar, reasignar, reprogramar y revisión con motivo', async () => {
+    const SUB = uuid(601);
+    const TICKET = uuid(602);
+    const CUPO = uuid(603);
+    const MOTIVO = 'El cliente lo pidió en el ticket';
+    const reserva = ejemplo('GET', '/admin/reservas/{id}', { idReserva: SUB });
+    api = instalarApiFalsa({
+      'POST /admin/reservas': ejemplo('POST', '/admin/reservas', {
+        idReserva: SUB,
+        estado: 'agendada',
+        sesionPago: { referencia: 'REF-1', urlPago: 'https://pasarela.do/pagar/REF-1', expira: '2026-12-11T10:25:00-04:00' },
+      }),
+      [`PATCH /admin/reservas/${SUB}`]: reserva,
+      [`GET /admin/reservas/${SUB}/personal-sugerido`]: { elementos: [{ idPersonal: ID, nombres: 'Ana', apellidos: 'Gómez' }] },
+      [`POST /admin/reservas/${SUB}/asignar`]: reserva,
+      [`POST /admin/reservas/${SUB}/reasignar`]: reserva,
+      [`POST /admin/reservas/${SUB}/reprogramar`]: ejemplo('POST', '/admin/reservas/{id}/reprogramar', { idReserva: SUB, personalRetirado: true }),
+      [`POST /admin/reservas/${SUB}/resolver-revision`]: ejemplo('POST', '/admin/reservas/{id}/resolver-revision', { idReserva: SUB, reembolsoCentavos: 50000 }),
+    });
+    const peticion = () => api!.ultima();
+
+    const creada = await adminBookingRepo.create(
+      { householdId: ID, addressId: ID2, categoryId: ID, slotId: CUPO, addonIds: [], paymentMethodId: ID2, ticketId: TICKET, notes: '  ' },
+      MOTIVO,
+      'clave-de-prueba-123'
+    );
+    expect(creada.payment).toEqual({ reference: 'REF-1', url: 'https://pasarela.do/pagar/REF-1', expiresAt: '2026-12-11T10:25:00-04:00' });
+    // La empresa sale del cupo: no se envía idEmpresa; la clave de idempotencia es la del formulario.
+    expect(peticion().cuerpo).toEqual({ idUsuario: ID, idDireccion: ID2, idCategoria: ID, idCupo: CUPO, adicionales: [], idMetodoPago: ID2, idTicket: TICKET, motivo: MOTIVO });
+    expect(peticion().cabeceras['Idempotency-Key']).toBe('clave-de-prueba-123');
+
+    await adminBookingRepo.updateInstructions(SUB, '  ', MOTIVO);
+    expect(peticion().cuerpo).toEqual({ instrucciones: null, motivo: MOTIVO });
+    expect(await adminBookingRepo.suggestedStaff(SUB)).toEqual([{ id: ID, name: 'Ana Gómez' }]);
+    await adminBookingRepo.assignStaff(SUB, ID, MOTIVO, false);
+    expect(peticion()).toMatchObject({ ruta: `/admin/reservas/${SUB}/asignar`, cuerpo: { idPersonal: ID, motivo: MOTIVO } });
+    await adminBookingRepo.assignStaff(SUB, ID, MOTIVO, true);
+    expect(peticion().ruta).toBe(`/admin/reservas/${SUB}/reasignar`);
+    expect((await adminBookingRepo.reschedule(SUB, CUPO, TICKET, MOTIVO)).staffRemoved).toBe(true);
+    expect(peticion().cuerpo).toEqual({ idCupo: CUPO, idTicket: TICKET, motivo: MOTIVO });
+    await adminBookingRepo.resolveReview(SUB, { action: 'completar', finishedAt: '2026-12-10T15:30:00-04:00' }, MOTIVO);
+    expect(peticion().cuerpo).toEqual({ accion: 'completar', horaFinReal: '2026-12-10T15:30:00-04:00', motivo: MOTIVO });
+    const revisada = await adminBookingRepo.resolveReview(SUB, { action: 'cancelar', refundRD: 500 }, MOTIVO);
+    expect(peticion().cuerpo).toEqual({ accion: 'cancelar', montoReembolsoCentavos: 50000, motivo: MOTIVO });
+    expect(revisada.refundRD).toBe(500);
+  });
+
   it('cuentas y administradores', async () => {
     const cuenta = ejemplo('GET', '/admin/cuentas/{rol}/{id}', { id: ID });
     api = instalarApiFalsa({

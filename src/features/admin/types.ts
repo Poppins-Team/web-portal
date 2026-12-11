@@ -246,6 +246,8 @@ export interface TicketMessage {
 }
 
 export interface SupportTicketDetail extends SupportTicketRow {
+  /** Hogar que abrió el ticket (`idUsuario`); `null` si lo abrió la empresa. */
+  householdId: string | null;
   resolution: string | null;
   resolvedAt: string | null;
   messages: TicketMessage[];
@@ -389,3 +391,30 @@ export interface AdminReport {
   rows: { key: string; count: number }[];
   trend: { month: string; reviews: number; average: number }[];
 }
+
+/* ------------------------- Reservas desde el backoffice (Y6, G6) ------------------------- */
+export interface NewAdminBookingInput {
+  householdId: string;
+  addressId: string;
+  categoryId: string;
+  slotId: string;
+  addonIds: string[];
+  rooms?: number;
+  notes?: string;
+  paymentMethodId: string;
+  ticketId: string;
+}
+
+/** Sesión de cobro que abre la pasarela: la reserva queda agendada hasta que el hogar pague. */
+export interface AdminPaymentSession {
+  reference: string;
+  url: string;
+  expiresAt: string;
+}
+
+export interface SuggestedStaff {
+  id: string;
+  name: string;
+}
+
+export type ReviewResolution = { action: 'completar'; finishedAt: string } | { action: 'cancelar'; refundRD: number };

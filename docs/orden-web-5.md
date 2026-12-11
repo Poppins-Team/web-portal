@@ -377,3 +377,82 @@ Además, `operaciones.test.ts` cubre las 6 rutas nuevas, con el motivo en JSON y
 
 1. **Finanzas ve el personal.** El anexo A dice que finanzas solo ve empresas, pero G5 lee el personal con `view_companies`, que finanzas tiene. El portal sigue a `GET /yo`, así que finanzas ve la pestaña "Personal" sin botones. Si no debe verla, el cambio va en el backend (por ejemplo, leer con `view_accounts`) y el portal lo toma solo.
 2. **Documentos del alta.** El alta del backoffice no lleva documentos; quedan para la ficha. Mientras no se suban, la trabajadora está "Pendiente" sin envíos. ¿Hace falta un aviso en la lista para las que no tienen documentos?
+
+## Y6 — Reservas (G6)
+
+Sigue en la rama `feature/newest1`: solo commit local, sin push ni PR. Mismo contrato que Y5 (`ad840e5`).
+
+### Contrato
+
+- **Rutas nuevas de G6 (7 operaciones):**
+  - `POST /admin/reservas`, con la cabecera `Idempotency-Key` obligatoria;
+  - `PATCH /admin/reservas/{id}` (solo `instrucciones`);
+  - `GET /admin/reservas/{id}/personal-sugerido`;
+  - `POST /admin/reservas/{id}/asignar`, `/reasignar`, `/reprogramar` y `/resolver-revision`.
+- **Cambios que pidió Alan:**
+  - cancelar exige un motivo de 5 a 500 caracteres (antes 3);
+  - el reembolso de la revisión se llama `montoReembolsoCentavos`;
+  - crear no lleva `idEmpresa`: la empresa sale del cupo;
+  - reprogramar deja la reserva confirmada sin personal cuando la persona asignada no puede (`personalRetirado: true`);
+  - no hay notas internas: solo se editan las instrucciones.
+- **Capacidades nuevas: ninguna.** Las escrituras piden `manage_bookings` (superadmin y operaciones); las lecturas, `view_bookings` (los cuatro niveles).
+
+### Qué trae
+
+Todas las escrituras usan el patrón de Y1 (`AccionAdministrativa`): botón según `GET /yo`, diálogo "Qué va a pasar" y motivo de 5 a 500. `AccionAdministrativa` ahora acepta campos propios (personal, cupo, monto), una validación previa y un mensaje de éxito que depende de la respuesta.
+
+- **"Nueva reserva"** (`reservas/NuevaReserva.tsx`), solo en el detalle de un ticket abierto por un hogar y sin resolver:
+  - el cliente es el del ticket (`idUsuario`);
+  - dirección y método de pago salen de lo que el hogar ya guardó; vienen escogidos la dirección principal y el método predeterminado;
+  - categoría del catálogo; empresa buscada en el servidor entre las certificadas; cupo, servicio y adicionales de esa empresa;
+  - el resumen muestra servicio, adicionales, subtotal, ITBIS (el porcentaje de la configuración, redondeado hacia arriba como el servidor) y total antes de confirmar;
+  - envía `idTicket`, `idUsuario` e `idMetodoPago`, sin `idEmpresa`, con una `Idempotency-Key` fija mientras el formulario esté abierto (un reintento no duplica);
+  - al crear, muestra el código, que queda agendada hasta que el hogar pague, y el enlace de pago con su vencimiento.
+- **Detalle de la reserva** (`reservas/AccionesReserva.tsx`):
+  - "Asignar personal" o "Reasignar personal" (solo confirmada), escogiendo de `personal-sugerido`;
+  - "Editar instrucciones" (mientras no esté completada ni cancelada);
+  - "Cancelar por intervención", ahora con el diálogo común y motivo de 5 a 500.
+- **"Reprogramar"** (`reservas/ReprogramarReserva.tsx`), solo en el detalle de un ticket ligado a la reserva (del hogar o de la empresa), y solo si está agendada o confirmada:
+  - ofrece los cupos de los próximos 30 días de la empresa de la reserva (los llenos salen deshabilitados);
+  - si hay personal asignado, el diálogo avisa antes que puede perder la asignación y que la reserva quedaría confirmada sin personal;
+  - si la API responde `personalRetirado: true`, el ticket lo dice: "Ana Gómez no puede en el horario nuevo y perdió la asignación. La reserva sigue confirmada sin personal: asigna a otra persona desde la reserva."
+- **Bandeja "Requieren revisión"** (el filtro `requiereRevision=true` del servidor). En una reserva marcada:
+  - "Marcar como completada", con fecha y hora de fin (se envía en hora de Santo Domingo);
+  - "Cancelar y reembolsar", total (lo cobrado que no se ha devuelto) o parcial, con ese mismo tope.
+- **Bitácora:** etiquetas para `crear_reserva`, `editar_reserva`, `asignar_personal`, `reasignar_personal`, `reprogramar_reserva` y `resolver_revision_reserva`.
+
+### Pruebas
+
+En `src/tests/reservasAdmin.test.tsx` hay 8 casos, todos por `validarContrato`:
+
+- **PW-73 Nueva reserva** (PW-61 del anexo):
+  - sale en el ticket del hogar, no en uno de la empresa ni en la lista de reservas;
+  - la búsqueda de empresas va al servidor con `estado=certificada`;
+  - el resumen da 1,800 + 500 = 2,300; ITBIS 18 % = 414; total 2,714;
+  - sin motivo no envía; el cuerpo lleva `idTicket` y no `idEmpresa`, con `Idempotency-Key`;
+  - muestra el enlace de pago y el enlace a la reserva.
+- **PW-74 Reprogramar** (PW-62 del anexo):
+  - no aparece en el detalle de la reserva;
+  - desde el ticket de la empresa avisa antes de la asignación, pide el cupo, envía `idCupo`, `idTicket` y motivo, y muestra el aviso de `personalRetirado`.
+- **PW-75 Revisión** (PW-63 del anexo):
+  - la bandeja pide `requiereRevision=true` al servidor;
+  - completar envía `horaFinReal` con `-04:00`;
+  - el reembolso parcial no pasa de lo cobrado y envía `montoReembolsoCentavos`.
+- **PW-76** Asignar escoge del personal sugerido; las instrucciones se editan; un motivo de 2 caracteres no cancela.
+- **PW-77 Soporte:** ve la reserva y el ticket sin acciones de reservas y no hace ninguna escritura.
+
+Además, `operaciones.test.ts` cubre las 7 rutas nuevas.
+
+### Números
+
+- tsc: 0 errores;
+- lint: 0 errores y 2 avisos (los de `Lista.tsx`, de antes);
+- pruebas: 24 archivos y 209 pruebas;
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
+
+### Consultas para Randy
+
+1. **No hay búsqueda del administrador como la de la app.** `/hogar/empresas` y `/hogar/empresas/{id}/cupos` son del rol hogar, y `GET /admin/empresas` no filtra por sector ni por categoría. Por eso la empresa se busca por nombre entre las certificadas y, al escogerla, se ve si ofrece la categoría; el servidor valida la cobertura al crear. ¿Se pide a CC una lectura `GET /admin/reservas/opciones?idUsuario&idDireccion&idCategoria` (o permitir esas dos rutas al administrador a nombre del hogar)?
+2. **El total del resumen es un cálculo del portal.** Usa los precios de la empresa y el ITBIS de la configuración, redondeado como el servidor; el total real llega en la respuesta. ¿Hace falta una lectura de cotización en el servidor?
+3. **El aviso de personal retirado sale en el ticket.** El diálogo avisa antes de confirmar que puede pasar; después de reprogramar, el aviso definitivo (`personalRetirado: true`) queda en el ticket, porque el diálogo se cierra al terminar. ¿Está bien así?
+4. **Pago de la reserva del administrador.** Queda agendada hasta que el hogar pague con el enlace (consulta 5 del PR del backend). El portal muestra el enlace para pasárselo al hogar. ¿Se le envía también por aviso?

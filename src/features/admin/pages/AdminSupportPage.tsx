@@ -9,6 +9,8 @@ import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/
 import { useAdminAuthStore } from '../store';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { IncidenciasSoporte } from './IncidenciasSoporte';
+import { NuevaReserva } from '../reservas/NuevaReserva';
+import { ReprogramarReserva } from '../reservas/ReprogramarReserva';
 import { useRefresco } from '@/hooks/useRefresco';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -45,6 +47,9 @@ const TIPOS = (Object.keys(TICKET_TYPE_LABELS) as TicketKind[]).map((t) => ({ va
  * quién lo abrió, código, asignados a mí, empresa, fechas y orden), paginación de 25 y actualización
  * al volver a la pestaña y cada 60 s. El detalle se abre en un panel lateral (`?id=`) con el
  * historial de la bitácora. La prioridad la fija el servidor; los reembolsos se gestionan en Pagos.
+ *
+ * Y6 (G6): con `manage_bookings`, "Nueva reserva" en un ticket abierto por un hogar y "Reprogramar" en un ticket ligado a
+ * una reserva (del hogar o de la empresa). Fuera de un ticket no se reprograma.
  */
 const TicketsSoporte: React.FC = () => {
   const puede = usePuede();
@@ -344,6 +349,13 @@ const TicketsSoporte: React.FC = () => {
                       </button>
                     </div>
                   </>
+              )}
+              {/* Y6 (G6): reservas desde un ticket, con `manage_bookings`. Nueva reserva, solo si lo abrió un hogar. */}
+              {detail.status !== 'resuelto' && puede('manage_bookings') && detail.openedBy === 'hogar' && detail.householdId && (
+                <NuevaReserva key={`nueva-${detail.id}`} ticket={detail} idHogar={detail.householdId} />
+              )}
+              {detail.status !== 'resuelto' && puede('manage_bookings') && detail.bookingId && (
+                <ReprogramarReserva key={`reprogramar-${detail.id}`} ticket={detail} idReserva={detail.bookingId} />
               )}
               </EspacioAcciones>
 

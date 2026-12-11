@@ -29,12 +29,18 @@ export interface AccionAdministrativaProps {
   peligrosa?: boolean;
   /** Llama a la API con el motivo ya validado. */
   ejecutar: (motivo: string) => Promise<unknown>;
-  /** Mensaje de éxito. */
-  exito: string;
+  /** Mensaje de éxito; puede depender de lo que respondió la API (por ejemplo, el reembolso). */
+  exito: string | ((resultado: unknown) => string);
   /** Después del éxito: refrescar el detalle o la lista. */
   onHecho?: (resultado: unknown) => void;
   /** §3.4: si la API responde 409 `has_history`, se ofrece esto (por ejemplo, desactivar) con el mismo motivo. */
   siTieneHistorial?: Alternativa;
+  /** Y6: campos propios de la acción (personal, cupo, monto…), arriba del motivo. */
+  children?: React.ReactNode;
+  /** Y6: revisa esos campos antes de enviar; devuelve el error para la persona o `null`. */
+  validar?: () => string | null;
+  /** Y6: al abrir el diálogo (por ejemplo, cargar el personal sugerido). */
+  onAbrir?: () => void;
 }
 
 /**
@@ -52,6 +58,9 @@ export const AccionAdministrativa: React.FC<AccionAdministrativaProps> = ({
   exito,
   onHecho,
   siTieneHistorial,
+  children,
+  validar,
+  onAbrir,
 }) => {
   const puede = usePuede();
   const idMotivo = useId();
@@ -73,10 +82,12 @@ export const AccionAdministrativa: React.FC<AccionAdministrativaProps> = ({
     setConHistorial(false);
   };
 
-  const correr = async (accion: (m: string) => Promise<unknown>, mensaje: string) => {
+  const correr = async (accion: (m: string) => Promise<unknown>, mensaje: AccionAdministrativaProps['exito']) => {
     const problema = errorMotivo(motivo);
     setErrorDelMotivo(problema);
-    if (problema) return;
+    const delFormulario = validar?.() ?? null;
+    setError(delFormulario);
+    if (problema || delFormulario) return;
     setEnviando(true);
     setError(null);
     try {
@@ -85,7 +96,7 @@ export const AccionAdministrativa: React.FC<AccionAdministrativaProps> = ({
       setAbierto(false);
       setMotivo('');
       setConHistorial(false);
-      showToast(mensaje, 'success');
+      showToast(typeof mensaje === 'function' ? mensaje(resultado) : mensaje, 'success');
       onHecho?.(resultado);
     } catch (err) {
       setEnviando(false);
@@ -104,7 +115,14 @@ export const AccionAdministrativa: React.FC<AccionAdministrativaProps> = ({
 
   return (
     <>
-      <button type="button" className={`tbtn${peligrosa ? ' dg' : ''}`} onClick={() => setAbierto(true)}>
+      <button
+        type="button"
+        className={`tbtn${peligrosa ? ' dg' : ''}`}
+        onClick={() => {
+          setAbierto(true);
+          onAbrir?.();
+        }}
+      >
         {etiqueta}
       </button>
       <ConfirmDialog
@@ -123,6 +141,7 @@ export const AccionAdministrativa: React.FC<AccionAdministrativaProps> = ({
               <li key={c}>{c}</li>
             ))}
           </ul>
+          {children}
           <CampoMotivo id={idMotivo} valor={motivo} onCambiar={setMotivo} error={errorDelMotivo} />
           {conHistorial && siTieneHistorial && (
             <div role="alert" style={{ fontSize: 12, color: '#7a4b00', background: '#fff8ec', borderRadius: 10, padding: '8px 10px' }}>

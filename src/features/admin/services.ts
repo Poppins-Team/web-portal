@@ -39,6 +39,10 @@ import type {
   UserAccountDetail,
   VerificationRow,
   VerificationStatus,
+  AdminPaymentSession,
+  NewAdminBookingInput,
+  ReviewResolution,
+  SuggestedStaff,
 } from './types';
 import { apiClient, centavosToRD, clampPageLimit, construirRuta, rdToCentavos, RUTAS } from '@/lib/api';
 import type { Consulta, Pagina, Peticion, Respuesta } from '@/lib/api/tipos';
@@ -520,17 +524,90 @@ export const adminBookingRepo = {
     return mapReservaDetalle(res);
   },
 
-  /** Devuelve el reembolso (RD$) que calculó el servidor. */
+  /** Devuelve el reembolso (RD$) que calculó el servidor. G6: el motivo es de 5 a 500 caracteres. */
   async cancelByIntervention(id: string, motivo: string): Promise<{ status: string; refundRD: number }> {
-    const clean = motivo.trim();
-    if (!clean) throw new Error('Debes indicar el motivo de cancelación por intervención.');
-    const body: Peticion<'/admin/reservas/{id}/cancelar', 'post'> = { motivo: clean };
+    const body: Peticion<'/admin/reservas/{id}/cancelar', 'post'> = { motivo: motivo.trim() };
     const res = await apiClient.post<Respuesta<'/admin/reservas/{id}/cancelar', 'post'>>(
       construirRuta(RUTAS.adminReservaCancelar, { id }),
       body,
       { idempotencyKey: true }
     );
     return { status: res.estado, refundRD: rd(res.reembolsoCentavos) };
+  },
+
+  /**
+   * D-2 (G6): agenda a nombre del hogar con un método que ya guardó y el ticket de su solicitud. La empresa sale del
+   * cupo (no se envía `idEmpresa`). La clave de idempotencia la fija el formulario para que un reintento no duplique.
+   */
+  async create(
+    input: NewAdminBookingInput,
+    motivo: string,
+    claveIdempotencia: string
+  ): Promise<{ booking: AdminBookingDetail; payment: AdminPaymentSession }> {
+    const body: Peticion<'/admin/reservas', 'post'> = {
+      idUsuario: input.householdId,
+      idDireccion: input.addressId,
+      idCategoria: input.categoryId,
+      idCupo: input.slotId,
+      adicionales: input.addonIds,
+      idMetodoPago: input.paymentMethodId,
+      idTicket: input.ticketId,
+      motivo: motivo.trim(),
+      ...(input.rooms !== undefined ? { cantidadHabitaciones: input.rooms } : {}),
+      ...(input.notes?.trim() ? { notas: input.notes.trim() } : {}),
+    };
+    const res = await apiClient.post<Respuesta<'/admin/reservas', 'post'>>(construirRuta(RUTAS.adminReservaCrear), body, {
+      idempotencyKey: claveIdempotencia,
+    });
+    return {
+      booking: mapReservaDetalle(res),
+      payment: { reference: res.sesionPago.referencia, url: res.sesionPago.urlPago, expiresAt: res.sesionPago.expira },
+    };
+  },
+
+  /** Solo las instrucciones del servicio (las notas del hogar); vacías se borran (`null`). No hay notas internas. */
+  async updateInstructions(id: string, instrucciones: string, motivo: string): Promise<AdminBookingDetail> {
+    const body: Peticion<'/admin/reservas/{id}', 'patch'> = { instrucciones: instrucciones.trim() || null, motivo: motivo.trim() };
+    const res = await apiClient.patch<Respuesta<'/admin/reservas/{id}', 'patch'>>(construirRuta(RUTAS.adminReservaActualizar, { id }), body);
+    return mapReservaDetalle(res);
+  },
+
+  /** Las mismas reglas que ve la empresa; vacío si la reserva no está confirmada. */
+  async suggestedStaff(id: string): Promise<SuggestedStaff[]> {
+    const res = await apiClient.get<Respuesta<'/admin/reservas/{id}/personal-sugerido', 'get'>>(
+      construirRuta(RUTAS.adminReservaPersonalSugerido, { id })
+    );
+    return res.elementos.map((p) => ({ id: p.idPersonal, name: nombreCompleto(p) }));
+  },
+
+  /** Asignar (sin personal) o reasignar (DEC-03, sigue confirmada) a alguien del personal sugerido. */
+  async assignStaff(id: string, idPersonal: string, motivo: string, reasignar: boolean): Promise<AdminBookingDetail> {
+    const body: Peticion<'/admin/reservas/{id}/asignar', 'post'> = { idPersonal, motivo: motivo.trim() };
+    const ruta = construirRuta(reasignar ? RUTAS.adminReservaReasignar : RUTAS.adminReservaAsignar, { id });
+    return mapReservaDetalle(await apiClient.post<Respuesta<'/admin/reservas/{id}/asignar', 'post'>>(ruta, body));
+  },
+
+  /**
+   * D-3: otro cupo de la misma empresa, con el ticket del hogar o de la empresa. Si el personal no puede en el horario
+   * nuevo, pierde la asignación (`personalRetirado`) y la reserva sigue confirmada sin personal.
+   */
+  async reschedule(id: string, idCupo: string, idTicket: string, motivo: string): Promise<{ booking: AdminBookingDetail; staffRemoved: boolean }> {
+    const body: Peticion<'/admin/reservas/{id}/reprogramar', 'post'> = { idCupo, idTicket, motivo: motivo.trim() };
+    const res = await apiClient.post<Respuesta<'/admin/reservas/{id}/reprogramar', 'post'>>(construirRuta(RUTAS.adminReservaReprogramar, { id }), body);
+    return { booking: mapReservaDetalle(res), staffRemoved: res.personalRetirado };
+  },
+
+  /** DEC-06: completar con la hora de fin real o cancelar con un reembolso total o parcial (`montoReembolsoCentavos`). */
+  async resolveReview(id: string, resolucion: ReviewResolution, motivo: string): Promise<{ booking: AdminBookingDetail; refundRD: number }> {
+    const body: Peticion<'/admin/reservas/{id}/resolver-revision', 'post'> =
+      resolucion.action === 'completar'
+        ? { accion: 'completar', horaFinReal: resolucion.finishedAt, motivo: motivo.trim() }
+        : { accion: 'cancelar', montoReembolsoCentavos: rdToCentavos(resolucion.refundRD), motivo: motivo.trim() };
+    const res = await apiClient.post<Respuesta<'/admin/reservas/{id}/resolver-revision', 'post'>>(
+      construirRuta(RUTAS.adminReservaResolverRevision, { id }),
+      body
+    );
+    return { booking: mapReservaDetalle(res), refundRD: rd(res.reembolsoCentavos) };
   },
 };
 
@@ -831,6 +908,7 @@ function mapMensaje(m: {
 function mapTicketDetalle(t: ApiTicketDetalle): SupportTicketDetail {
   return {
     ...mapTicketFila(t),
+    householdId: t.idUsuario,
     resolution: t.resolucion,
     resolvedAt: t.fechaResolucion,
     messages: t.mensajes.map(mapMensaje),

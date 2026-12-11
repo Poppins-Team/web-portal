@@ -50,6 +50,13 @@ const ACCION: Record<string, string> = {
   editar_personal: 'Editó los datos del personal',
   subir_documentos_personal: 'Subió documentos a nombre del personal',
   cambiar_foto_personal: 'Cambió la foto del personal',
+  // Reservas desde el backoffice (BACKEND-3 G6)
+  crear_reserva: 'Creó la reserva a nombre del hogar',
+  editar_reserva: 'Editó las instrucciones de la reserva',
+  asignar_personal: 'Asignó el personal',
+  reasignar_personal: 'Reasignó el personal',
+  reprogramar_reserva: 'Reprogramó la reserva',
+  resolver_revision_reserva: 'Resolvió la revisión de la reserva',
 };
 
 /** Etiqueta en palabras de una acción de la bitácora; una acción que no conoce se muestra tal cual. */
