@@ -295,3 +295,11 @@ Además, `operaciones.test.ts` cubre las 21 rutas nuevas, con el motivo en JSON 
 3. **La alta asistida no reusa el registro público.** El formulario de `/registro/empresa` lleva contraseña, los tres documentos y el consentimiento, y se envía como multipart. La alta del backoffice es JSON y no lleva nada de eso. Por eso usa su propio formulario sobre `FormularioEntidad`; los documentos se suben después, desde la misma sección del portal. Lo demás (datos, zonas, servicios, cupos y responsables) usa los formularios del portal.
 4. **Cupos de solo 30 días.** La lista del backoffice muestra los próximos 30 días, porque el servidor acepta hasta 31. ¿Hace falta escoger otro rango?
 5. **Repetir cada semana.** Si se crea un cupo para varias semanas, cada `POST` lleva el mismo motivo y la bitácora anota una fila por cupo. ¿Está bien así?
+
+### Respuestas de Randy (2026-12-11)
+
+1. **Banco, cuenta y logo en la ficha:** sí. Se pide a CC como adenda: `banco`, `numeroCuentaEnmascarado` y `logoUrl` como campos opcionales de lectura en `GET /admin/empresas/{id}`, con la cuenta solo enmascarada. El portal los usa cuando estén en el contrato; mientras tanto sigue el aviso "No se ve desde el backoffice".
+2. **`duplicate_company` sin campo:** se queda así. El error junto al RNC y al correo es suficiente; no hay cambio de backend.
+3. **Alta asistida con su propio formulario:** aprobado. El registro público lleva contraseña, documentos y consentimiento.
+4. **Cupos de 30 días:** aprobado. Si luego hace falta más rango, se agrega un selector de fechas.
+5. **Mismo motivo en cada cupo repetido:** aprobado. Una fila de bitácora por cupo, con el mismo motivo.
