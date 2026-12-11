@@ -239,7 +239,7 @@ describe('PW-71 · Una trabajadora no cambia de empresa (409 staff_company_chang
   });
 });
 
-describe('PW-72 · Soporte ve el personal sin botones (view_companies sin manage_staff)', () => {
+describe('PW-72 · Soporte ve el personal sin botones (view_accounts sin manage_staff); finanzas no lo ve', () => {
   it('no hay alta, ni guardar, ni foto, ni documentos', async () => {
     sesionAdmin('soporte');
     api = apiPersonal();
@@ -251,5 +251,21 @@ describe('PW-72 · Soporte ve el personal sin botones (view_companies sin manage
     expect(within(ficha).queryByRole('button', { name: /foto/ })).not.toBeInTheDocument();
     expect(within(ficha).queryByRole('form', { name: /documentos/ })).not.toBeInTheDocument();
     expect(['POST', 'PUT', 'PATCH', 'DELETE'].flatMap((m) => peticiones(m))).toHaveLength(0);
+  });
+
+  it('finanzas no ve la pestaña Personal (G8: leer el personal pide view_accounts)', async () => {
+    sesionAdmin('finanzas');
+    api = apiPersonal();
+    render(
+      <MemoryRouter initialEntries={[`/admin/empresas?id=${EMPRESA}`]}>
+        <Routes>
+          <Route path="*" element={<AdminCompaniesPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    const gestion = await screen.findByRole('region', { name: 'Gestión de la empresa' });
+    expect(within(gestion).getByRole('tab', { name: 'Cupos' })).toBeInTheDocument();
+    expect(within(gestion).queryByRole('tab', { name: 'Personal' })).not.toBeInTheDocument();
+    expect(peticiones('GET', '/personal')).toHaveLength(0);
   });
 });

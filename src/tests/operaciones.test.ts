@@ -22,6 +22,7 @@ import {
   staffRepository,
 } from '@/repositories';
 import {
+  adminAdjustmentRepo,
   adminAuditRepo,
   adminBookingRepo,
   adminCatalogRepo,
@@ -681,6 +682,52 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect(peticion().cuerpo).toEqual({ titulo: 'Documentos', mensaje: 'Suba su cédula', destino: 'personal', idDestino: ID, motivo: MOTIVO });
   });
 
+  it('Y7.4 · ajustes: listar, crear, anular con motivo; la liquidación devuelve ajustes y total por empresa', async () => {
+    const AJUSTE = uuid(741);
+    const MOTIVO = 'Daño reportado por el hogar en la reserva';
+    const ajuste = ejemplo('POST', '/admin/ajustes', {
+      idAjuste: AJUSTE,
+      idEmpresa: ID,
+      empresa: 'Limpieza Brillante',
+      idReserva: ID2,
+      codigoReserva: 'POP-1',
+      tipo: 'cargo',
+      montoCentavos: 50000,
+      motivo: MOTIVO,
+      estadoLiquidacion: 'por_liquidar',
+      fechaLiquidacion: null,
+      anulado: false,
+    });
+    api = instalarApiFalsa({
+      'GET /admin/ajustes': (p: PeticionRegistrada) => ({ elementos: p.consulta.pagina === '1' ? [ajuste] : [], pagina: Number(p.consulta.pagina), limite: 50, total: 1 }),
+      'POST /admin/ajustes': ajuste,
+      [`POST /admin/ajustes/${AJUSTE}/anular`]: { ...ajuste, anulado: true },
+      'POST /admin/liquidaciones': {
+        liquidados: 1,
+        ajustes: [{ ...ajuste, estadoLiquidacion: 'liquidada', fechaLiquidacion: '2026-12-11T10:00:00-04:00' }],
+        empresas: [{ idEmpresa: ID, pagos: 1, netoPagosCentavos: 30000, cargosCentavos: 50000, abonosCentavos: 0, totalCentavos: -20000 }],
+      },
+    });
+    const peticion = () => api!.ultima();
+
+    const pagina1 = await adminAdjustmentRepo.list({ tipo: 'cargo', estadoLiquidacion: 'por_liquidar', anulado: 'false', idEmpresa: ID });
+    expect(peticion().consulta).toEqual({ tipo: 'cargo', estadoLiquidacion: 'por_liquidar', anulado: 'false', idEmpresa: ID, pagina: '1', limite: '25' });
+    expect(pagina1.items[0]).toMatchObject({ kind: 'cargo', amountRD: 500, bookingCode: 'POP-1', voided: false });
+    expect(await adminAdjustmentRepo.pendingFor(ID)).toHaveLength(1);
+    expect(peticion().consulta).toMatchObject({ idEmpresa: ID, estadoLiquidacion: 'por_liquidar', anulado: 'false', limite: '50' });
+
+    await adminAdjustmentRepo.create({ companyId: ID, bookingId: ID2, kind: 'cargo', amountRD: 500 }, MOTIVO);
+    expect(peticion().cuerpo).toEqual({ idEmpresa: ID, idReserva: ID2, tipo: 'cargo', montoCentavos: 50000, motivo: MOTIVO });
+    await adminAdjustmentRepo.create({ companyId: ID, kind: 'abono', amountRD: 12.5 }, MOTIVO);
+    expect(peticion().cuerpo).toEqual({ idEmpresa: ID, tipo: 'abono', montoCentavos: 1250, motivo: MOTIVO });
+    expect((await adminAdjustmentRepo.void(AJUSTE, 'Se creó por error')).voided).toBe(true);
+    expect(peticion().cuerpo).toEqual({ motivo: 'Se creó por error' });
+
+    const liquidacion = await adminFinanceRepo.settle([ID2]);
+    expect(liquidacion.adjustments[0]).toMatchObject({ settlement: 'liquidada', amountRD: 500 });
+    expect(liquidacion.companies).toEqual([{ companyId: ID, payments: 1, paymentsNetRD: 300, chargesRD: 500, creditsRD: 0, totalRD: -200 }]);
+  });
+
   it('cuentas y administradores', async () => {
     const cuenta = ejemplo('GET', '/admin/cuentas/{rol}/{id}', { id: ID });
     api = instalarApiFalsa({
@@ -843,7 +890,8 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
       montoCentavos: 50050,
       motivo: 'Servicio incompleto',
     });
-    expect(await adminFinanceRepo.settle([ID, ID2])).toBe(2);
+    // Sin ajustes ni empresas en la respuesta (son opcionales), el resultado queda vacío.
+    expect(await adminFinanceRepo.settle([ID, ID2])).toEqual({ settled: 2, adjustments: [], companies: [] });
     const conciliacion = await adminFinanceRepo.getReconciliation('2026-03-10');
     expect(conciliacion.differences.length).toBeGreaterThan(0);
     await adminFinanceRepo.listPendingRefunds();

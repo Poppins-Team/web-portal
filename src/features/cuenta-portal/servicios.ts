@@ -12,6 +12,7 @@ export type TipoAviso = ApiAviso['tipo'];
 /** Nombre de cada tipo de aviso para la bandeja. */
 export const ETIQUETA_AVISO: Record<TipoAviso, string> = {
   reserva_confirmada: 'Reserva confirmada',
+  reserva_reprogramada: 'Reserva reprogramada',
   personal_asignado: 'Personal asignado',
   personal_en_camino: 'Personal en camino',
   servicio_iniciado: 'Servicio iniciado',

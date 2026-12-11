@@ -178,6 +178,10 @@ export const RUTAS = {
   adminPagoDetalle: { metodo: 'GET', plantilla: '/admin/pagos/{id}' },
   adminPagoReembolsar: { metodo: 'POST', plantilla: '/admin/pagos/{id}/reembolsar' },
   adminLiquidaciones: { metodo: 'POST', plantilla: '/admin/liquidaciones' },
+  // Ajustes de dinero (BACKEND-3 G8)
+  adminAjustes: { metodo: 'GET', plantilla: '/admin/ajustes' },
+  adminAjusteCrear: { metodo: 'POST', plantilla: '/admin/ajustes' },
+  adminAjusteAnular: { metodo: 'POST', plantilla: '/admin/ajustes/{id}/anular' },
   adminPagosConciliacion: { metodo: 'GET', plantilla: '/admin/pagos/conciliacion' },
   adminReembolsosPendientes: { metodo: 'GET', plantilla: '/admin/reembolsos/pendientes' },
   adminBitacora: { metodo: 'GET', plantilla: '/admin/bitacora' },

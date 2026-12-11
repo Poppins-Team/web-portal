@@ -343,6 +343,8 @@ export interface Reconciliation {
     gatewayResult: string | null;
     gatewayAmountRD: number | null;
   }[];
+  /** G8: los ajustes creados ese día, aparte (no pasan por la pasarela ni cuentan en `reviewed`). */
+  adjustments: AdminAdjustment[];
 }
 
 /* ---------------------------------- Config / bitácora / reportes ---------------------------------- */
@@ -388,6 +390,8 @@ export interface AdminReport {
   byCategory: { key: string; payments: number; grossRD: number; refundedRD: number; commissionRD: number; netRD: number }[];
   byMethod: { key: string; payments: number; grossRD: number; refundedRD: number; commissionRD: number; netRD: number }[];
   totals: { payments: number; grossRD: number; refundedRD: number; commissionRD: number; netRD: number } | null;
+  /** G8, ingresos: cargos y abonos sin anular del rango, aparte; no entran en `totals`. */
+  adjustments: { charges: { count: number; amountRD: number }; credits: { count: number; amountRD: number } } | null;
   rows: { key: string; count: number }[];
   trend: { month: string; reviews: number; average: number }[];
 }
@@ -443,3 +447,45 @@ export interface AdminNoticeInput {
   target: NoticeTarget;
 }
 
+/* ------------------------------ Ajustes de dinero (BACKEND-3 G8) ------------------------------ */
+/** Cargo: descuenta del neto que se le paga a la empresa. Abono: lo suma. */
+export type AdjustmentKind = 'cargo' | 'abono';
+
+export interface AdminAdjustment {
+  id: string;
+  companyId: string;
+  companyName: string;
+  bookingId: string | null;
+  bookingCode: string | null;
+  kind: AdjustmentKind;
+  amountRD: number;
+  reason: string;
+  adminId: string;
+  settlement: SettlementStatus;
+  settledAt: string | null;
+  voided: boolean;
+  createdAt: string;
+}
+
+export interface NewAdjustmentInput {
+  companyId: string;
+  bookingId?: string;
+  kind: AdjustmentKind;
+  amountRD: number;
+}
+
+/** Lo que se le paga a una empresa en una liquidación: neto de los pagos − cargos + abonos (puede ser negativo). */
+export interface SettlementCompany {
+  companyId: string;
+  payments: number;
+  paymentsNetRD: number;
+  chargesRD: number;
+  creditsRD: number;
+  totalRD: number;
+}
+
+export interface SettlementResult {
+  settled: number;
+  adjustments: AdminAdjustment[];
+  companies: SettlementCompany[];
+}

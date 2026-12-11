@@ -556,12 +556,94 @@ Va en su propio commit, después del de Y7. `GET /admin/empresas/{id}` ya trae `
 - se quitó `sinDatosBancarios`; el banco viaja solo si cambia, como los demás campos;
 - PW-62 (`empresas.test.tsx`) y el caso de Y4 de `operaciones.test.ts` lo comprueban.
 
-### Pendiente
-
-- **Y7.4, ajustes de dinero** (Finanzas → Ajustes, "Nuevo ajuste", "Anular" y los ajustes en la liquidación; PW-66 del anexo): espera a G8.
-
 ### Consultas para Randy
 
 1. **El resumen de `GET /admin/empresas` en el contrato dice "superadmin y operaciones"**, pero el backend la protege con `view_companies`, que tienen los cuatro niveles. El portal sigue a `GET /yo`: soporte busca empresas para un aviso. ¿Le pedimos a CC que corrija el texto del contrato?
 2. **No hay una lista de avisos enviados.** El aviso queda en la bitácora (`enviar_aviso`, con título y destino), pero no hay un `GET` de los avisos del administrador ni de su entrega. ¿Hace falta una pantalla de avisos enviados?
 3. **El asunto del ticket va en el primer mensaje** (consulta 9 del backend). El portal lo muestra en su propia línea del hilo. Si se agrega una columna `asunto`, el portal la mostraría en el encabezado del ticket.
+
+### Respuestas de Randy (2026-12-11)
+
+1. **Texto de `GET /admin/empresas` en el contrato:** lo corrige CC.
+2. **Lista de avisos enviados:** no hace falta.
+3. **Asunto del ticket:** se queda en el primer mensaje.
+
+## Y7.4 — Ajustes de dinero (G8)
+
+Sigue en la rama `feature/newest1`: solo commit local, sin push ni PR. Cubre el punto 4 de Y7 (PW-66 del anexo).
+
+### Contrato y línea base
+
+- **Contrato:** backend `7101aa8` (PR #39, rama `feature/newest1` del backend; G7 llegó ahí por avance rápido). `contrato/ORIGEN.md` está al día, y `esquema.d.ts` y `restricciones.ts` se regeneraron con `npm run contrato:tipos`.
+- **Línea base con el contrato nuevo:** tsc daba 3 errores, todos por el tipo de aviso nuevo `reserva_reprogramada` (2 en `destinos.ts` y 1 en `servicios.ts`). Las pruebas pasaban (25 archivos y 222).
+- **Rutas nuevas de G8 (3 operaciones), con `finance_adjustments` (superadmin y finanzas):**
+  - `GET /admin/ajustes`;
+  - `POST /admin/ajustes`;
+  - `POST /admin/ajustes/{id}/anular`.
+- **Cambios en rutas existentes:**
+  - `POST /admin/liquidaciones` responde además `ajustes` y `empresas` (neto de los pagos, cargos, abonos y total por empresa);
+  - la conciliación del día y el reporte de ingresos traen `ajustes`;
+  - `GET /notificaciones` puede traer `reserva_reprogramada`;
+  - leer el personal desde el administrador pide `view_accounts`.
+
+### Qué trae
+
+- **Pestaña "Ajustes" en Finanzas** (`finanzas/AjustesFinanzas.tsx`, `?vista=ajustes`), solo con `finance_adjustments`:
+  - filtros en la URL, resueltos en el servidor: tipo, liquidación (por liquidar o liquidada), anulados, fechas y empresa (el nombre de la empresa en la tabla filtra por ella);
+  - la tabla muestra fecha, empresa, reserva, tipo, monto (− para un cargo, + para un abono), motivo y estado: "Por liquidar", "Liquidada el …" o "Anulado".
+- **"+ Nuevo ajuste"** (`finanzas/NuevoAjuste.tsx`):
+  - cargo o abono, con lo que significa cada uno para la empresa;
+  - la empresa se busca en el servidor, como en los avisos;
+  - reserva opcional, de las de esa empresa (solo si el nivel puede ver reservas);
+  - monto en pesos, de RD$ 0.01 a RD$ 1,000,000; viaja en centavos;
+  - el diálogo dice cuánto se le descuenta o se le suma en su próxima liquidación y pide el motivo.
+- **"Anular"**: solo en un ajuste por liquidar y sin anular. El diálogo dice que no se puede deshacer y que ya no entra en ninguna liquidación, y pide el motivo.
+- **Liquidar con ajustes** (`finanzas/LiquidarPagos.tsx`):
+  - antes de confirmar, el diálogo lee en el servidor los ajustes por liquidar de cada empresa de los pagos escogidos y muestra, por empresa, el neto de los pagos, los cargos, los abonos y el total, más la lista de ajustes que entran;
+  - si el total de una empresa sale negativo, el diálogo lo advierte antes de confirmar: "Poppins debe cobrar RD$ X a la empresa.";
+  - ese cálculo es una vista previa del portal. Al confirmar, el resultado ("Liquidación registrada") muestra lo que devolvió el servidor: el total por empresa, la misma advertencia si sale negativo y los ajustes incluidos.
+- **Conciliación:** una sección "Ajustes del día", aparte de los pagos revisados.
+- **Reporte de ingresos:** una sección "Ajustes del periodo", con los cargos y los abonos (cantidad y monto).
+- **Bandeja de avisos:** `reserva_reprogramada` sale como "Reserva reprogramada", y "Abrir" lleva a las reservas (`/empresa/reservas` o `/admin/reservas`).
+- **Bitácora:** etiquetas para `crear_ajuste`, `anular_ajuste`, `liquidar_ajuste` y `liquidar_pago`.
+- **Pestaña "Personal" de la empresa:** ahora pide `view_accounts`. Ver la corrección de abajo.
+
+### Corrección de lo que dijo Y5
+
+En Y5 escribí que, si el backend cambiaba el permiso para leer el personal, el portal lo tomaría solo. **No era cierto:** la pestaña "Personal" de la ficha se mostraba con `view_companies`, que finanzas sigue teniendo. Con el permiso nuevo, finanzas habría visto la pestaña y un error 403 al abrirla. Ahora la pestaña pide `view_accounts`, que viene de `GET /yo`, y finanzas no la ve ni pide el personal. Lo comprueba `personalAdmin.test.tsx`.
+
+### Pruebas
+
+En `src/tests/ajustesAdmin.test.tsx` hay 6 casos, todos por `validarContrato`:
+
+- **PW-83 Ajustes:**
+  - operaciones no ve la pestaña ni pide ajustes;
+  - finanzas crea un cargo ligado a una reserva: empresa buscada en el servidor, reservas de esa empresa, consecuencias en el diálogo, nada sin motivo y el cuerpo exacto en centavos.
+- **PW-84 Anular:** sin "Anular" en un ajuste liquidado ni en uno anulado. Anular envía `{ motivo }` y el ajuste sale anulado.
+- **PW-85 Liquidación con ajustes:**
+  - con 3 pagos de 2 empresas, el diálogo pide los ajustes por liquidar de cada empresa, muestra RD$ −200 y RD$ 500, y solo advierte a la empresa en negativo ("Poppins debe cobrar RD$ 200 a la empresa."). No se envía nada antes de confirmar; al confirmar envía `idsPago` y muestra el resultado del servidor con los 2 ajustes incluidos;
+  - sin saldo negativo no hay advertencia.
+- **PW-86 Conciliación:** los ajustes del día salen aparte, con su estado.
+
+Además:
+
+- `personalAdmin.test.tsx`: finanzas no ve "Personal" ni pide el personal;
+- `cuenta.test.tsx`: "Reserva reprogramada" en la bandeja de la empresa, y "Abrir" lleva a las reservas;
+- `operaciones.test.ts`: cubre las 3 rutas nuevas, el monto en centavos y la respuesta nueva de la liquidación.
+
+### Números
+
+- tsc: 0 errores;
+- lint: 0 errores y 2 avisos (los de `Lista.tsx`, de antes);
+- pruebas: 26 archivos y 231 pruebas;
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
+
+### Pendiente
+
+- **Y8, prueba de humo** contra la API publicada.
+
+### Consultas para Randy
+
+1. **Saldo negativo (consulta 12 del backend).** El portal advierte "Poppins debe cobrar RD$ X a la empresa", pero no hay ruta para cobrarlo ni para pasarlo a la siguiente liquidación: queda solo en la respuesta y en los ajustes liquidados. ¿Cómo se cobra? Mientras se decide, ¿basta con la advertencia?
+2. **Ajustes de una empresa sin pagos por liquidar (consulta 11 del backend).** Solo entran en una liquidación que tenga algún pago de esa empresa. Un abono a una empresa que ya no recibe reservas no se paga nunca. Si CC agrega `idsEmpresa` a la liquidación, el portal necesitaría un botón "Liquidar solo ajustes".
+3. **La vista previa es del portal.** El total por empresa del diálogo se calcula con los pagos escogidos y los ajustes leídos al abrirlo. Si otro administrador crea o anula un ajuste mientras tanto, el resultado del servidor puede ser distinto. El resultado que se muestra después es siempre el del servidor. ¿Basta así?
