@@ -654,7 +654,7 @@ Y0 a Y7.4 aprobados y en `main`, sin correcciones. El backend publicó G9 y M-02
 
 ## Y7 (cierre) — "Liquidar solo ajustes" (G9)
 
-PR aparte, rama `feature/web-5-liquidar-solo-ajustes`, desde `main`. Cierra la consulta 2 de Y7.4.
+Rama `feature/newest1`, PR #28 (el mismo de Y8). Cierra la consulta 2 de Y7.4.
 
 ### Contrato
 
@@ -684,14 +684,16 @@ PR aparte, rama `feature/web-5-liquidar-solo-ajustes`, desde `main`. Cierra la c
   - sin ajustes por liquidar, el diálogo lo dice.
 - `operaciones.test.ts`: la liquidación con `idsPago` y la de `idsEmpresa` envían cada una su cuerpo exacto.
 
-### Consultas para Randy
+### Respuestas de Randy (2026-12-11)
 
-1. **Un abono sin pagos:** "Liquidar solo ajustes" liquida el abono, pero no hay ninguna ruta que registre el pago real a la empresa. ¿Se paga fuera del sistema, como el saldo negativo?
-2. **Confirmación extra:** la advertencia del saldo negativo no bloquea. Si Randy prefiere que pida una confirmación extra cuando el total sale negativo, es un cambio pequeño; hoy solo advierte.
+PR #28 aprobado, sin correcciones de código.
+
+1. **Un abono sin pagos:** se paga fuera del sistema, igual que el saldo negativo.
+2. **Confirmación extra con saldo negativo:** no se agrega; basta la advertencia actual.
 
 ## Y8 — Prueba de humo y entrega
 
-PR aparte, rama `feature/web-5-y8-prueba-de-humo`, apilada sobre `feature/web-5-liquidar-solo-ajustes` (el cierre de Y7): si ese PR entra primero a `main`, este queda limpio. Usa el contrato de `207c706` (G9), que es el publicado.
+Rama `feature/newest1`, PR #28: va en el mismo PR que el cierre de Y7, en el commit siguiente. Usa el contrato de `207c706` (G9), que es el publicado.
 
 ### Lo que NO se pudo hacer, y por qué
 
@@ -734,7 +736,7 @@ Sin eso, no hay forma de que yo abra una sesión de administrador. No intenté o
 
 ### Dónde el Anexo A y el backend no coinciden
 
-La prueba no lo esconde: `DESVIACIONES` dice lo que hace hoy el portal, que sigue a `GET /yo`. Son tres, y las tres son consultas para Randy.
+La prueba no lo esconde: `DESVIACIONES` dice lo que hace hoy el portal, que sigue a `GET /yo`. Son tres, y las tres se respondieron (ver "Respuestas de Randy" abajo).
 
 ### Números
 
@@ -743,9 +745,13 @@ La prueba no lo esconde: `DESVIACIONES` dice lo que hace hoy el portal, que sigu
 - pruebas: 27 archivos y 282 pruebas;
 - `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
 
-### Consultas para Randy
+### Respuestas de Randy (2026-12-11)
 
-1. **Sectores y catálogo (Anexo A: soporte y finanzas "Ver").** El backend lee sectores con `manage_sectors` y el catálogo con `manage_catalog`, y ninguna la tienen soporte ni finanzas. El portal no les muestra "Servicios". Si deben verlo, hace falta una capacidad de lectura en el backend (por ejemplo `view_catalog`); si no, el Anexo A se corrige a "—".
-2. **Configuración (Anexo A: solo superadmin).** `view_settings` la tienen los cuatro niveles, así que operaciones, soporte y finanzas ven la configuración en solo lectura. ¿Se deja así o `view_settings` pasa a solo superadmin?
-3. **Administradores (Anexo A: solo superadmin).** `GET /admin/cuentas` pide `view_accounts` sin importar el `rol`, así que operaciones y soporte listan a los administradores desde el filtro "Administradores" de Usuarios. Crear administradores y cambiar su nivel sí es solo de superadmin. ¿Se deja la lista visible o se restringe `rol=administrador` a superadmin?
-4. **El recorrido en vivo.** Para hacerlo faltan las credenciales de las cuentas de demostración y el segundo factor de los administradores (no hay superadmin de demostración). ¿Quién lo hace, o cómo se me entregan sin ponerlas en el repositorio? Con eso se completa la tabla de arriba, perfil por perfil, y se prueban las acciones de dinero y los avisos solo con cuentas y registros de prueba.
+PR #28 aprobado, sin correcciones de código. El código no cambia por estas respuestas: `DESVIACIONES` en `perfilesAdmin.test.tsx` describe lo que hace el portal, y eso se queda igual.
+
+1. **Sectores y catálogo:** el backend se queda como está y el portal sigue sin mostrarles "Servicios" a soporte y finanzas. El Anexo A pasa a "—" para esos dos niveles. No se crea `view_catalog`.
+2. **Configuración:** el backend se queda como está. Operaciones, soporte y finanzas la ven en solo lectura. El Anexo A pasa a "Ver" para esos tres niveles. Operaciones necesita leer el ITBIS para el resumen de nueva reserva.
+3. **Administradores:** se acepta que operaciones y soporte listen a los administradores. Crear y cambiar el nivel sigue siendo solo de superadmin. Queda documentado en el Anexo A y no hay cambio de backend.
+4. **Recorrido en vivo:** lo hace Randy con la tabla de "Perfiles (PW-88)" de arriba. No hacen falta credenciales ni segundo factor, y no se piden.
+
+Con esto, Y0 a Y8 queda cerrada en lo que depende del portal. Lo único pendiente es el recorrido en vivo, que hace Randy.
