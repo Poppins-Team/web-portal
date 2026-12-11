@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { companyRepository } from '@/repositories';
+import { esCancelado } from '@/repositories';
 import type { CompanyVerification, CompanyVerificationRecord } from '@/types';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { getErrorMessage } from '@/lib/api';
 import { formatDateTime } from '@/utils/format';
 import { showToast } from '@/utils/toast';
+import { useEnBackoffice, useRepositoriosEmpresa, useSoloLecturaEmpresa } from './repositoriosEmpresa';
 
 const ESTADO: Record<CompanyVerificationRecord['status'], { texto: string; clase: string }> = {
   pendiente: { texto: 'En revisión', clase: 'b-warn' },
@@ -29,8 +30,14 @@ const CAMPOS: { clave: Clave; etiqueta: string }[] = [
 /**
  * X4 (TRANS-010) · Verificación de la empresa pendiente: `GET /empresa/verificacion` (historial y
  * observaciones del rechazo) y reenvío de los tres documentos con `POST /empresa/verificacion/documentos`.
+ *
+ * Y4: en el backoffice sube los documentos a nombre de la empresa (`POST /admin/empresas/{id}/verificacion/documentos`,
+ * multipart con el motivo como campo de texto).
  */
 export const VerificacionEmpresa: React.FC = () => {
+  const { empresa: companyRepository } = useRepositoriosEmpresa();
+  const enBackoffice = useEnBackoffice();
+  const soloLectura = useSoloLecturaEmpresa();
   const [datos, setDatos] = useState<CompanyVerification | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [archivos, setArchivos] = useState<Record<Clave, File | null>>({ rnc: null, poliza: null, representanteLegal: null });
@@ -45,7 +52,7 @@ export const VerificacionEmpresa: React.FC = () => {
     } catch (err) {
       setError(err);
     }
-  }, []);
+  }, [companyRepository]);
 
   useEffect(() => {
     void cargar();
@@ -64,8 +71,12 @@ export const VerificacionEmpresa: React.FC = () => {
       setDatos(await companyRepository.resubmitDocuments({ rnc, poliza, representanteLegal }));
       setArchivos({ rnc: null, poliza: null, representanteLegal: null });
       setReemplazar(false);
-      showToast('Enviamos tus documentos. El equipo de Poppins los revisará.', 'success');
+      showToast(
+        enBackoffice ? 'Subimos los documentos. Operaciones recibe el aviso para revisarlos.' : 'Enviamos tus documentos. El equipo de Poppins los revisará.',
+        'success'
+      );
     } catch (err) {
+      if (esCancelado(err)) return;
       setErrorEnvio(getErrorMessage(err, 'No se pudieron enviar los documentos.'));
     } finally {
       setEnviando(false);
@@ -79,7 +90,8 @@ export const VerificacionEmpresa: React.FC = () => {
   const historial = [...datos.history].sort((a, b) => b.sentAt.localeCompare(a.sentAt));
   const ultima = historial[0];
   const rechazada = ultima?.status === 'rechazada';
-  const mostrarFormulario = rechazada || !ultima || reemplazar;
+  const mostrarFormulario = !soloLectura && (rechazada || !ultima || reemplazar);
+  const pendienteDeEmpresa = datos.companyStatus === 'pendiente';
 
   return (
     <section aria-label="Verificación" className="proto-card" style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -89,17 +101,21 @@ export const VerificacionEmpresa: React.FC = () => {
 
       {rechazada ? (
         <div role="status" style={{ background: '#fff0f2', border: '1px solid #f2b8c2', borderRadius: 10, padding: '10px 14px', fontSize: 13, color: '#720026' }}>
-          <strong>Poppins rechazó tu último envío.</strong>
+          <strong>{enBackoffice ? 'Se rechazó el último envío de la empresa.' : 'Poppins rechazó tu último envío.'}</strong>
           <div style={{ marginTop: 4 }}>Observaciones: {ultima.observations ?? 'Sin observaciones.'}</div>
           <div style={{ marginTop: 4 }}>Corrige lo indicado y vuelve a enviar los tres documentos.</div>
         </div>
       ) : ultima?.status === 'pendiente' ? (
         <div role="status" className="proto-muted" style={{ fontSize: 13 }}>
-          Estamos revisando los documentos que enviaste el {formatDateTime(ultima.sentAt)}.
+          {enBackoffice ? 'Hay documentos en revisión, enviados el' : 'Estamos revisando los documentos que enviaste el'} {formatDateTime(ultima.sentAt)}.
         </div>
       ) : null}
 
-      {mostrarFormulario ? (
+      {enBackoffice && !pendienteDeEmpresa ? (
+        <div className="proto-muted" style={{ fontSize: 12.5 }}>
+          Los documentos solo se suben mientras la empresa está pendiente.
+        </div>
+      ) : mostrarFormulario ? (
         <form onSubmit={enviar} style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-label="Reenviar documentos">
           {CAMPOS.map((c) => (
             <label key={c.clave} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600 }}>
@@ -134,7 +150,7 @@ export const VerificacionEmpresa: React.FC = () => {
             )}
           </div>
         </form>
-      ) : (
+      ) : soloLectura ? null : (
         <button type="button" className="tbtn" style={{ alignSelf: 'flex-start' }} onClick={() => setReemplazar(true)}>
           Reemplazar los documentos enviados
         </button>

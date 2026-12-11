@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ACCIONES_RESALTADAS, etiquetaAccion } from './acciones';
 import { Drawer } from '@/components/ui/Drawer';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -48,38 +49,16 @@ interface HistorialProps {
   idEntidad: string;
 }
 
-const ACCION: Record<string, string> = {
-  certificar_empresa: 'Certificó la empresa',
-  rechazar_empresa: 'Rechazó la certificación',
-  suspender_empresa: 'Suspendió la empresa',
-  reactivar_empresa: 'Reactivó la empresa',
-  cambiar_comision: 'Cambió la comisión',
-  aprobar_personal: 'Aprobó la verificación',
-  rechazar_personal: 'Rechazó la verificación',
-  cancelar_reserva: 'Canceló la reserva',
-  reembolsar_pago: 'Reembolsó el pago',
-  suspender_cuenta: 'Suspendió la cuenta',
-  reactivar_cuenta: 'Reactivó la cuenta',
-  editar_credenciales: 'Cambió las credenciales',
-  eliminar_cuenta: 'Eliminó la cuenta',
-  moderar_resena: 'Moderó la reseña',
-  resolver_ticket: 'Resolvió el ticket',
-  asignar_ticket: 'Asignó el ticket',
-  crear_cuenta: 'Creó la cuenta',
-  editar_perfil: 'Editó los datos',
-  crear_direccion: 'Agregó una dirección',
-  editar_direccion: 'Editó una dirección',
-  eliminar_direccion: 'Borró una dirección',
-  crear_telefono: 'Agregó un teléfono',
-  editar_telefono: 'Editó un teléfono',
-  eliminar_telefono: 'Borró un teléfono',
-  eliminar_metodo_pago: 'Borró un método de pago',
-  crear_sector: 'Creó el sector',
-  editar_sector: 'Editó el sector',
-  activar_sector: 'Reactivó el sector',
-  desactivar_sector: 'Desactivó el sector',
-  eliminar_sector: 'Eliminó el sector',
-};
+
+/** Marca visible de una acción resaltada. */
+export function MarcaResaltada({ accion }: { accion: string }) {
+  if (!ACCIONES_RESALTADAS.has(accion)) return null;
+  return (
+    <span className="proto-badge b-warn" style={{ marginLeft: 6 }}>
+      Dato legal
+    </span>
+  );
+}
 
 /**
  * Historial de la entidad (`GET /admin/bitacora?entidad&idEntidad`). La bitácora solo la puede leer
@@ -125,7 +104,8 @@ export function HistorialBitacora({ entidad, idEntidad }: HistorialProps) {
         <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12, lineHeight: 1.6 }}>
           {eventos.map((e) => (
             <li key={e.id}>
-              <b>{ACCION[e.action] ?? e.action}</b> · {e.adminName} · {formatDateTime(e.date)}
+              <b>{etiquetaAccion(e.action)}</b>
+              <MarcaResaltada accion={e.action} /> · {e.adminName} · {formatDateTime(e.date)}
               {e.reason && (
                 <div style={{ fontSize: 11.5 }}>
                   Motivo: {e.reason}

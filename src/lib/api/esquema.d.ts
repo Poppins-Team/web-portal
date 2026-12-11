@@ -3346,7 +3346,125 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Alta asistida de una empresa pendiente con su responsable principal sin contraseña (D-1); los documentos se suben después (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "razonSocial": "Limpieza Total SRL",
+                     *       "nombreComercial": "Limpieza Total",
+                     *       "rnc": "101234567",
+                     *       "correoEmpresarial": "contacto@limpiezatotal.do",
+                     *       "telefonoContacto": "809-555-0110",
+                     *       "direccionFiscal": "Av. Abraham Lincoln 100, Santo Domingo",
+                     *       "idSectores": [
+                     *         "00000000-0000-4000-8000-000000000001"
+                     *       ],
+                     *       "responsable": {
+                     *         "nombres": "Luis",
+                     *         "apellidos": "Pérez",
+                     *         "correo": "luis@limpiezatotal.do",
+                     *         "versionPolitica": "1.0"
+                     *       },
+                     *       "motivo": "Alta pedida por la empresa en la oficina"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevaEmpresaAdmin"];
+                };
+            };
+            responses: {
+                /** @description Empresa creada */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EmpresaCreada"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sector no encontrado o inactivo */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description RNC o correo empresarial ya registrados (duplicate_company), o correo del responsable en uso (account_not_created) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3460,7 +3578,111 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Cambiar todos los datos de la empresa, también razón social, RNC, correo empresarial y dirección fiscal; la cuenta bancaria se escribe completa y se guarda cifrada (superadmin y operaciones; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "rnc": "101234568",
+                     *       "motivo": "Corrección del RNC según la constancia de la DGII"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioEmpresaAdmin"];
+                };
+            };
+            responses: {
+                /** @description Perfil */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PerfilEmpresa"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description RNC o correo empresarial de otra empresa (duplicate_company) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/empresas/{id}/certificar": {
@@ -3692,6 +3914,567 @@ export interface paths {
         };
         trace?: never;
     };
+    "/admin/empresas/{id}/cupos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cupos de la empresa en un rango (por defecto, los próximos 31 días) (todos los niveles; aal2) */
+        get: {
+            parameters: {
+                query?: {
+                    desde?: string;
+                    hasta?: string;
+                    pagina?: number;
+                    limite?: number;
+                };
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Página de cupos */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PaginaCupos"];
+                    };
+                };
+                /** @description Rango inválido (máximo 31 días) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Abrir un cupo futuro a nombre de la empresa (mismas reglas; advertencia si la capacidad supera al personal) (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "inicio": "2030-01-07T13:00:00.000Z",
+                     *       "fin": "2030-01-07T16:00:00.000Z",
+                     *       "capacidad": 2,
+                     *       "motivo": "Cupo pedido por la empresa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevoCupoAdmin"];
+                };
+            };
+            responses: {
+                /** @description Cupo creado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CupoEmpresa"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Ya hay un cupo en esa franja (duplicate_slot) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/empresas/{id}/cupos/{idCupo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Borrar un cupo sin reservas (superadmin y operaciones; aal2) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "Cupo abierto por error"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Cupo borrado */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description El cupo tiene reservas (slot_has_bookings) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Cambiar la capacidad o el horario de un cupo (superadmin y operaciones; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "capacidad": 3,
+                     *       "motivo": "La empresa sumó personal"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioCupoAdmin"];
+                };
+            };
+            responses: {
+                /** @description Cupo */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CupoEmpresa"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Capacidad menor que los ocupados, cupo con reservas, pasado o franja repetida */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/empresas/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Subir el logo a nombre de la empresa (JPG o PNG, sin metadatos) (superadmin y operaciones; aal2) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        logo: string;
+                        /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+                        motivo?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Perfil con el logo nuevo */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PerfilEmpresa"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/empresas/{id}/reactivar": {
         parameters: {
             query?: never;
@@ -3921,6 +4704,885 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/empresas/{id}/responsables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Responsables de la empresa (todos los niveles; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Responsables */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListaResponsables"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Invitar a un responsable sin contraseña (D-1): Auth le envía el correo para fijarla (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "nombres": "Marta",
+                     *       "apellidos": "Díaz",
+                     *       "correo": "marta@limpiezatotal.do",
+                     *       "versionPolitica": "1.0",
+                     *       "motivo": "Nueva encargada de la empresa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["InvitarResponsableAdmin"];
+                };
+            };
+            responses: {
+                /** @description Responsable invitado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ResponsableInvitado"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No se pudo crear la cuenta con esos datos (account_not_created) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/empresas/{id}/servicios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Categorías que ofrece la empresa con su precio y duración (todos los niveles; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Servicios */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListaServiciosEmpresa"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/empresas/{id}/servicios-adicionales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Servicios adicionales que ofrece la empresa (todos los niveles; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Adicionales */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListaAdicionalesEmpresa"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/empresas/{id}/servicios-adicionales/{idServicioAdicional}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Ofrecer un adicional o cambiar su precio o activo (superadmin y operaciones; aal2) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "precioCentavos": 55000,
+                     *       "motivo": "Nuevo precio acordado con la empresa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PrecioAdicionalAdmin"];
+                };
+            };
+            responses: {
+                /** @description Adicional */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdicionalEmpresa"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Dejar de ofrecer un adicional (superadmin y operaciones; aal2) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "La empresa ya no ofrece el adicional"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Adicional retirado */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/empresas/{id}/servicios/{idCategoria}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Ofrecer una categoría o cambiar precio, duración, descripción o activo (las reservas existentes conservan su precio) (superadmin y operaciones; aal2) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "precioCentavos": 260000,
+                     *       "motivo": "Nuevo precio acordado con la empresa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PrecioServicioAdmin"];
+                };
+            };
+            responses: {
+                /** @description Servicio */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServicioEmpresa"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Dejar de ofrecer una categoría (superadmin y operaciones; aal2) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "La empresa ya no ofrece el servicio"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Servicio retirado */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/empresas/{id}/suspender": {
         parameters: {
             query?: never;
@@ -4039,6 +5701,564 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/empresas/{id}/verificacion/documentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Subir los tres documentos a nombre de la empresa pendiente: abre la verificación y avisa a operaciones (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        rnc: string;
+                        /** Format: binary */
+                        poliza: string;
+                        /** Format: binary */
+                        representante_legal: string;
+                        /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+                        motivo?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Envío registrado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VerificacionEmpresa"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description La empresa no está pendiente (company_not_pending) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/empresas/{id}/zonas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Zonas de cobertura de la empresa (todos los niveles; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Zonas */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListaZonas"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Agregar una zona a la empresa (con idSector o texto) (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "idSector": "00000000-0000-4000-8000-000000000001",
+                     *       "motivo": "La empresa amplía su cobertura"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevaZonaAdmin"];
+                };
+            };
+            responses: {
+                /** @description Zona creada */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ZonaEmpresa"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/empresas/{id}/zonas/{idZona}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Borrar una zona sin personal (superadmin y operaciones; aal2) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "La empresa dejó de cubrir la zona"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Zona borrada */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description La zona tiene personal (zone_has_staff) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Editar una zona de la empresa (superadmin y operaciones; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "zona": "Piantini",
+                     *       "motivo": "Corrección pedida por la empresa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioZonaAdmin"];
+                };
+            };
+            responses: {
+                /** @description Zona */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ZonaEmpresa"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/incidencias": {
@@ -5699,6 +7919,126 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/responsables/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Cambiar nombres, apellidos o teléfono de un responsable (suspender, reactivar y borrar siguen por /admin/cuentas/responsable/{id}) (superadmin y operaciones; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "telefono": "809-555-0111",
+                     *       "motivo": "El responsable cambió de número"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioResponsableAdmin"];
+                };
+            };
+            responses: {
+                /** @description Cuenta */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Cuenta"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Responsable no encontrado (account_not_found) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/sectores": {
@@ -20535,6 +22875,13 @@ export interface components {
             fin?: unknown;
             capacidad?: number;
         };
+        CambioCupoAdmin: {
+            inicio?: unknown;
+            fin?: unknown;
+            capacidad?: number;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         CambioDireccion: {
             alias?: string | null;
             calle?: string;
@@ -20572,6 +22919,26 @@ export interface components {
         CambioDisponibilidad: {
             /** @enum {string} */
             estadoDisponibilidad: "disponible" | "no_disponible" | "vacaciones";
+        };
+        CambioEmpresaAdmin: {
+            /** @description Queda resaltado en la bitácora (fila propia) */
+            razonSocial?: string;
+            /** @description Queda resaltado en la bitácora (fila propia); uno de otra empresa es 409 duplicate_company */
+            rnc?: string;
+            /**
+             * Format: email
+             * @description Uno de otra empresa es 409 duplicate_company
+             */
+            correoEmpresarial?: string;
+            direccionFiscal?: string;
+            nombreComercial?: string;
+            descripcion?: string | null;
+            telefonoContacto?: string;
+            banco?: string | null;
+            /** @description Se escribe completo y se guarda cifrado (DEC-11); al leerlo solo se ven los últimos 4 dígitos */
+            numeroCuenta?: string | null;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         CambioHogarAdmin: {
             nombres?: string;
@@ -20612,6 +22979,7 @@ export interface components {
             descripcion?: string | null;
             telefonoContacto?: string;
             banco?: string | null;
+            /** @description Se escribe completo y se guarda cifrado (DEC-11); al leerlo solo se ven los últimos 4 dígitos */
             numeroCuenta?: string | null;
         };
         CambioPersonal: {
@@ -20635,6 +23003,14 @@ export interface components {
                 tipo: "reserva_confirmada" | "personal_asignado" | "personal_en_camino" | "servicio_iniciado" | "servicio_completado" | "pago_procesado" | "resena_recibida" | "ticket_respondido" | "incidencia_reportada" | "reserva_cancelada" | "reembolso_procesado" | "ticket_abierto" | "verificacion_pendiente";
                 activo: boolean;
             }[];
+        };
+        CambioResponsableAdmin: {
+            nombres?: string;
+            apellidos?: string;
+            /** @description null lo borra */
+            telefono?: string | null;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         CambioSector: {
             nombre?: string;
@@ -20668,6 +23044,17 @@ export interface components {
              * @description Sector del catálogo (GET /catalogo/sectores); con él, zona y provincia toman sus valores
              */
             idSector?: string;
+        };
+        CambioZonaAdmin: {
+            zona?: string;
+            provincia?: string;
+            /**
+             * Format: uuid
+             * @description Sector del catálogo (GET /catalogo/sectores); con él, zona y provincia toman sus valores
+             */
+            idSector?: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         CancelarReserva: {
             motivo: string;
@@ -20944,6 +23331,13 @@ export interface components {
                 }[];
             }[];
         };
+        EmpresaCreada: {
+            empresa: components["schemas"]["PerfilEmpresa"];
+            /** Format: uuid */
+            idResponsable: string;
+            /** @description Si Auth envió el correo para fijar la contraseña; si no, la persona lo pide con "olvidé mi contraseña" */
+            correoEnviado: boolean;
+        };
         EmpresaDestacada: {
             /** Format: uuid */
             idEmpresa: string;
@@ -21159,6 +23553,15 @@ export interface components {
             contrasena: string;
             versionPolitica: string;
         };
+        InvitarResponsableAdmin: {
+            nombres: string;
+            apellidos: string;
+            /** Format: email */
+            correo: string;
+            versionPolitica: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         LeerTodas: {
             actualizadas: number;
         };
@@ -21324,6 +23727,30 @@ export interface components {
             /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
             motivo: string;
         };
+        NuevaEmpresaAdmin: {
+            razonSocial: string;
+            nombreComercial: string;
+            rnc: string;
+            /** Format: email */
+            correoEmpresarial: string;
+            telefonoContacto: string;
+            direccionFiscal: string;
+            descripcion?: string;
+            /** @description Zonas de cobertura: sectores del catálogo (GET /catalogo/sectores); uno inexistente o inactivo es 404 */
+            idSectores: string[];
+            /** @description Responsable principal: su cuenta nace sin contraseña y recibe el correo para fijarla (D-1) */
+            responsable: {
+                nombres: string;
+                apellidos: string;
+                /** Format: email */
+                correo: string;
+                telefono?: string;
+                /** @description Versión de la política de privacidad que la persona aceptó al pedir el alta (queda con canal alta_por_administrador) */
+                versionPolitica: string;
+            };
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         NuevaIncidencia: {
             /** @enum {string} */
             tipo: "acceso_denegado" | "cliente_ausente" | "condiciones_inseguras" | "dano_material" | "otro";
@@ -21360,6 +23787,19 @@ export interface components {
              */
             idSector?: string;
         };
+        NuevaZonaAdmin: {
+            /** @description Obligatoria si no llega idSector (texto libre mientras los clientes pasan a la lista, D-4) */
+            zona?: string;
+            /** @description Obligatoria si no llega idSector */
+            provincia?: string;
+            /**
+             * Format: uuid
+             * @description Sector del catálogo (GET /catalogo/sectores); con él, zona y provincia toman sus valores
+             */
+            idSector?: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         NuevoAdministrador: {
             nombres: string;
             apellidos: string;
@@ -21377,6 +23817,13 @@ export interface components {
             inicio: unknown;
             fin: unknown;
             capacidad: number;
+        };
+        NuevoCupoAdmin: {
+            inicio: unknown;
+            fin: unknown;
+            capacidad: number;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         NuevoHogarAdmin: {
             nombres: string;
@@ -22052,6 +24499,14 @@ export interface components {
             /** @description false pausa el adicional: no se puede reservar */
             activo?: boolean;
         };
+        PrecioAdicionalAdmin: {
+            /** @description Obligatorio al ofrecer el adicional por primera vez */
+            precioCentavos?: number;
+            /** @description false pausa el adicional: no se puede reservar */
+            activo?: boolean;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         PrecioServicio: {
             /** @description Obligatorio al ofrecer la categoría por primera vez */
             precioCentavos?: number;
@@ -22061,6 +24516,18 @@ export interface components {
             descripcion?: string | null;
             /** @description false pausa la oferta: deja de salir en la comparación y no se puede reservar */
             activo?: boolean;
+        };
+        PrecioServicioAdmin: {
+            /** @description Obligatorio al ofrecer la categoría por primera vez */
+            precioCentavos?: number;
+            /** @description Obligatorio al ofrecer la categoría por primera vez */
+            duracionMinutos?: number;
+            /** @description Lo que incluye el servicio; los hogares lo ven en la ficha de la empresa */
+            descripcion?: string | null;
+            /** @description false pausa la oferta: deja de salir en la comparación y no se puede reservar */
+            activo?: boolean;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         Preferencias: {
             elementos: {
@@ -22469,6 +24936,21 @@ export interface components {
             /** @description Fecha ISO 8601 */
             fechaInvitacion: string;
             fechaActivacion: string | null;
+        };
+        ResponsableInvitado: {
+            /** Format: uuid */
+            idResponsable: string;
+            nombres: string;
+            apellidos: string;
+            correo: string;
+            telefono: string | null;
+            /** @enum {string} */
+            estado: "invitado" | "activo" | "suspendido";
+            /** @description Fecha ISO 8601 */
+            fechaInvitacion: string;
+            fechaActivacion: string | null;
+            /** @description Si Auth envió el correo para fijar la contraseña; si no, la persona lo pide con "olvidé mi contraseña" */
+            correoEnviado?: boolean;
         };
         ResultadoEliminacion: {
             /**

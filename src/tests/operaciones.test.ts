@@ -5,6 +5,11 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import {
+  AvailabilityRepository,
+  CatalogRepository,
+  CompanyRepository,
+  ResponsablesRepository,
+  type DestinoEmpresa,
   availabilityRepository,
   bookingRepository,
   catalogRepository,
@@ -405,6 +410,107 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     ]);
     await adminHogarRepo.removePaymentMethod(ID, SUB, 'Tarjeta robada');
     expect(api.ultima()).toMatchObject({ metodo: 'DELETE', ruta: `/admin/cuentas/hogar/${ID}/metodos-pago/${SUB}`, cuerpo: { motivo: 'Tarjeta robada' } });
+  });
+
+  it('Y4 · empresas y responsables: alta asistida, datos, logo, documentos, zonas, servicios, cupos y responsables con motivo', async () => {
+    const SUB = uuid(401);
+    const MOTIVO = 'Lo pidió la empresa por correo';
+    const destino: DestinoEmpresa = { tipo: 'admin', idEmpresa: ID, pedirMotivo: async () => MOTIVO };
+    const empresa = new CompanyRepository(destino);
+    const catalogo = new CatalogRepository(destino);
+    const cupos = new AvailabilityRepository(destino);
+    const responsables = new ResponsablesRepository(destino);
+    const base = `/admin/empresas/${ID}`;
+    const zona = { idZona: SUB, zona: 'Naco', provincia: 'Distrito Nacional', personal: 0, idSector: ID2 };
+    const cupo = ejemplo('POST', '/admin/empresas/{id}/cupos', { idCupo: SUB, advertencia: 'La capacidad supera al personal asignable' });
+    api = instalarApiFalsa({
+      'POST /admin/empresas': ejemplo('POST', '/admin/empresas', { correoEnviado: false }),
+      [`GET ${base}`]: ejemplo('GET', '/admin/empresas/{id}', { idEmpresa: ID, estado: 'pendiente' }),
+      [`PATCH ${base}`]: ejemplo('PATCH', '/admin/empresas/{id}', { idEmpresa: ID, rnc: '101234567' }),
+      [`PUT ${base}/logo`]: ejemplo('PUT', '/admin/empresas/{id}/logo', { idEmpresa: ID }),
+      [`POST ${base}/verificacion/documentos`]: ejemplo('POST', '/admin/empresas/{id}/verificacion/documentos'),
+      [`GET ${base}/zonas`]: [zona],
+      [`POST ${base}/zonas`]: zona,
+      [`PATCH ${base}/zonas/${SUB}`]: zona,
+      [`DELETE ${base}/zonas/${SUB}`]: undefined,
+      'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
+      [`GET ${base}/servicios`]: ejemplo('GET', '/admin/empresas/{id}/servicios'),
+      [`PUT ${base}/servicios/${SUB}`]: ejemplo('PUT', '/admin/empresas/{id}/servicios/{idCategoria}', { idCategoria: SUB }),
+      [`DELETE ${base}/servicios/${SUB}`]: undefined,
+      'GET /catalogo/servicios-adicionales': ejemplo('GET', '/catalogo/servicios-adicionales'),
+      [`GET ${base}/servicios-adicionales`]: ejemplo('GET', '/admin/empresas/{id}/servicios-adicionales'),
+      [`PUT ${base}/servicios-adicionales/${SUB}`]: ejemplo('PUT', '/admin/empresas/{id}/servicios-adicionales/{idServicioAdicional}'),
+      [`DELETE ${base}/servicios-adicionales/${SUB}`]: undefined,
+      [`GET ${base}/cupos`]: ejemploPagina('GET', '/admin/empresas/{id}/cupos'),
+      [`POST ${base}/cupos`]: cupo,
+      [`PATCH ${base}/cupos/${SUB}`]: { ...cupo, advertencia: undefined },
+      [`DELETE ${base}/cupos/${SUB}`]: undefined,
+      [`GET ${base}/responsables`]: ejemplo('GET', '/admin/empresas/{id}/responsables'),
+      [`POST ${base}/responsables`]: ejemplo('POST', '/admin/empresas/{id}/responsables', { correoEnviado: true }),
+      [`PATCH /admin/responsables/${SUB}`]: ejemplo('PATCH', '/admin/responsables/{id}'),
+    });
+    const peticion = () => api!.ultima();
+
+    const alta = await adminCompanyRepo.create({
+      razonSocial: 'Limpieza Brillante SRL',
+      nombreComercial: 'Limpieza Brillante',
+      rnc: '101234567',
+      correoEmpresarial: 'contacto@brillante.do',
+      telefonoContacto: '809-555-0100',
+      direccionFiscal: 'Av. Abraham Lincoln 100',
+      idSectores: [ID2],
+      responsable: { nombres: 'Laura', apellidos: 'Martínez', correo: 'laura@brillante.do', versionPolitica: '1.0' },
+      motivo: MOTIVO,
+    });
+    expect(alta.correoEnviado).toBe(false);
+
+    // Perfil: la ficha del backoffice no trae banco ni cuenta; el PATCH lleva solo lo que cambió y el motivo.
+    expect(await empresa.getProfile()).toMatchObject({ id: ID, sinDatosBancarios: true, bank: null });
+    expect((await empresa.guardarPerfil({ rnc: '101234567', motivo: MOTIVO })).rnc).toBe('101234567');
+    expect(peticion()).toMatchObject({ metodo: 'PATCH', ruta: base, cuerpo: { rnc: '101234567', motivo: MOTIVO } });
+
+    // Multipart: el motivo viaja como campo de texto.
+    await empresa.uploadLogo(new File(['png'], 'logo.png', { type: 'image/png' }));
+    expect(peticion().formData?.get('motivo')).toBe(MOTIVO);
+    expect((await empresa.getVerification()).companyStatus).toBe('pendiente');
+    const pdf = (n: string) => new File(['%PDF'], n, { type: 'application/pdf' });
+    await empresa.resubmitDocuments({ rnc: pdf('rnc.pdf'), poliza: pdf('poliza.pdf'), representanteLegal: pdf('rep.pdf') });
+    expect(peticion().ruta).toBe(`${base}/verificacion/documentos`);
+    expect(peticion().formData?.get('motivo')).toBe(MOTIVO);
+    expect(peticion().cabeceras['Idempotency-Key']).toBeUndefined();
+
+    expect(await empresa.listZones()).toEqual([{ id: SUB, zone: 'Naco', province: 'Distrito Nacional', staffCount: 0, sectorId: ID2 }]);
+    await empresa.createZone({ sectorId: ID2 });
+    expect(peticion().cuerpo).toEqual({ idSector: ID2, motivo: MOTIVO });
+    await empresa.updateZone(SUB, { sectorId: ID2 });
+    await empresa.deleteZone(SUB);
+    expect(peticion()).toMatchObject({ metodo: 'DELETE', cuerpo: { motivo: MOTIVO } });
+
+    expect((await catalogo.list()).length).toBeGreaterThan(0);
+    await catalogo.save(SUB, { price: 1500, durationMinutes: 120 }, 'Precio nuevo acordado');
+    expect(peticion().cuerpo).toEqual({ motivo: 'Precio nuevo acordado', precioCentavos: 150000, duracionMinutos: 120 });
+    await catalogo.stopOffering(SUB);
+    expect(peticion()).toMatchObject({ metodo: 'DELETE', ruta: `${base}/servicios/${SUB}`, cuerpo: { motivo: MOTIVO } });
+    expect((await catalogo.listAddons()).length).toBeGreaterThan(0);
+    await catalogo.saveAddon(SUB, { paused: true });
+    expect(peticion().cuerpo).toEqual({ motivo: MOTIVO, activo: false });
+    await catalogo.removeAddon(SUB);
+
+    await cupos.listSlots({ from: '2026-03-09', to: '2026-03-31', page: 1, limit: 20 });
+    expect(peticion().consulta).toMatchObject({ desde: '2026-03-09T00:00:00-04:00', hasta: '2026-03-31T23:59:00-04:00', pagina: '1', limite: '20' });
+    const creado = await cupos.createSlot({ date: '2026-03-10', startTime: '09:00', endTime: '12:00', capacity: 8 }, 'Temporada alta');
+    expect(creado).toEqual({ id: SUB, advertencia: 'La capacidad supera al personal asignable' });
+    expect(peticion().cuerpo).toEqual({ motivo: 'Temporada alta', inicio: '2026-03-10T09:00:00-04:00', fin: '2026-03-10T12:00:00-04:00', capacidad: 8 });
+    expect((await cupos.updateSlot(SUB, { capacity: 2 }, 'Menos personal')).advertencia).toBeNull();
+    await cupos.deleteSlot(SUB, 'Se cerró la franja');
+    expect(peticion()).toMatchObject({ metodo: 'DELETE', cuerpo: { motivo: 'Se cerró la franja' } });
+
+    expect((await responsables.list()).length).toBeGreaterThan(0);
+    const invitado = await responsables.invite({ firstName: 'Pedro', lastName: 'Gómez', email: 'pedro@brillante.do', policyVersion: '1.0' }, MOTIVO);
+    expect(invitado.correoEnviado).toBe(true);
+    expect(peticion().cuerpo).toEqual({ nombres: 'Pedro', apellidos: 'Gómez', correo: 'pedro@brillante.do', versionPolitica: '1.0', motivo: MOTIVO });
+    await responsables.update(SUB, { telefono: null, motivo: MOTIVO });
+    expect(peticion()).toMatchObject({ metodo: 'PATCH', ruta: `/admin/responsables/${SUB}` });
   });
 
   it('cuentas y administradores', async () => {

@@ -4,9 +4,43 @@ import { apiClient, construirRuta, RUTAS } from '@/lib/api';
 import type { Peticion, Respuesta } from '@/lib/api/tipos';
 import { refPersonal } from '@/lib/api/mapeo';
 import { fechaSD, horaSD, isoSD } from '@/utils/dates';
+import { ConDestino } from './destinoEmpresa';
 
 type ApiAgenda = Respuesta<'/empresa/agenda', 'get'>;
 type ApiReservaAgenda = ApiAgenda['sinAsignar'][number];
+type ApiCupo = Respuesta<'/admin/empresas/{id}/cupos', 'post'>;
+
+/** Cupo de la lista del backoffice (`GET /admin/empresas/{id}/cupos`). */
+export interface CupoLista {
+  id: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  capacity: number;
+  occupied: number;
+  free: number;
+  /** Reservas que lo referencian: con alguna no se borra ni cambia de horario. */
+  bookings: number;
+}
+
+/** Resultado de crear o editar un cupo: la API avisa (no bloquea) si la capacidad supera al personal (DEC-16). */
+export interface CupoGuardado {
+  id: string;
+  advertencia: string | null;
+}
+
+function mapCupoLista(c: ApiCupo): CupoLista {
+  return {
+    id: c.idCupo,
+    date: fechaSD(c.inicio),
+    startTime: horaSD(c.inicio),
+    endTime: horaSD(c.fin),
+    capacity: c.capacidad,
+    occupied: c.ocupados,
+    free: c.libres,
+    bookings: c.reservas,
+  };
+}
 
 function mapReservaAgenda(r: ApiReservaAgenda): AgendaBooking {
   const personal = refPersonal(r.personal);
@@ -43,7 +77,7 @@ function mapCupo(c: ApiAgenda['cupos'][number]): AgendaSlot {
  * Agenda y cupos de la empresa (`/empresa/agenda`, `/empresa/cupos`). Los instantes se envían con el
  * desplazamiento de Santo Domingo (el contrato exige zona horaria).
  */
-export class AvailabilityRepository implements IAvailabilityRepository {
+export class AvailabilityRepository extends ConDestino implements IAvailabilityRepository {
   async getAgenda(range: { from: string; to: string; view: 'dia' | 'semana' | 'mes' }): Promise<Agenda> {
     const res = await apiClient.get<ApiAgenda>(construirRuta(RUTAS.empresaAgenda), {
       query: {
@@ -61,33 +95,56 @@ export class AvailabilityRepository implements IAvailabilityRepository {
     };
   }
 
-  async createSlot(input: {
-    date: string;
-    startTime: string;
-    endTime: string;
-    capacity: number;
-  }): Promise<void> {
+  /** Cupos de una página, del más próximo al más lejano (rango de hasta 31 días). */
+  async listSlots(range: { from: string; to: string; page: number; limit: number }): Promise<{ items: CupoLista[]; total: number }> {
+    const res = await apiClient.get<Respuesta<'/admin/empresas/{id}/cupos', 'get'>>(this.ruta(RUTAS.empresaCupos, RUTAS.adminEmpresaCupos), {
+      query: { desde: isoSD(range.from, '00:00'), hasta: isoSD(range.to, '23:59'), pagina: range.page, limite: range.limit },
+    });
+    return { items: res.elementos.map(mapCupoLista), total: res.total };
+  }
+
+  async createSlot(
+    input: { date: string; startTime: string; endTime: string; capacity: number },
+    motivoEscrito?: string
+  ): Promise<CupoGuardado> {
+    const motivo = await this.motivo({ titulo: 'Abrir cupo', consecuencias: ['Los hogares pueden reservar en esa franja.'] }, motivoEscrito);
     const body: Peticion<'/empresa/cupos', 'post'> = {
+      ...motivo,
       inicio: isoSD(input.date, input.startTime),
       fin: isoSD(input.date, input.endTime),
       capacidad: input.capacity,
     };
-    await apiClient.post(construirRuta(RUTAS.empresaCupoCrear), body);
+    const res = await apiClient.post<ApiCupo | undefined>(this.ruta(RUTAS.empresaCupoCrear, RUTAS.adminEmpresaCupoCrear), body);
+    return { id: res?.idCupo ?? '', advertencia: res?.advertencia ?? null };
   }
 
   async updateSlot(
     id: string,
-    input: { date?: string; startTime?: string; endTime?: string; capacity?: number }
-  ): Promise<void> {
-    const body: Peticion<'/empresa/cupos/{id}', 'patch'> = {};
+    input: { date?: string; startTime?: string; endTime?: string; capacity?: number },
+    motivoEscrito?: string
+  ): Promise<CupoGuardado> {
+    const motivo = await this.motivo({ titulo: 'Editar cupo', consecuencias: ['El cupo cambia para las reservas nuevas.'] }, motivoEscrito);
+    const body: Peticion<'/empresa/cupos/{id}', 'patch'> & { motivo?: string } = { ...motivo };
     if (input.date && input.startTime) body.inicio = isoSD(input.date, input.startTime);
     if (input.date && input.endTime) body.fin = isoSD(input.date, input.endTime);
     if (input.capacity !== undefined) body.capacidad = input.capacity;
-    await apiClient.patch(construirRuta(RUTAS.empresaCupoActualizar, { id }), body);
+    const res = await apiClient.patch<ApiCupo | undefined>(
+      this.ruta(RUTAS.empresaCupoActualizar, RUTAS.adminEmpresaCupoActualizar, { portal: { id }, admin: { idCupo: id } }),
+      body
+    );
+    return { id, advertencia: res?.advertencia ?? null };
   }
 
-  async deleteSlot(id: string): Promise<void> {
-    await apiClient.delete(construirRuta(RUTAS.empresaCupoEliminar, { id }));
+  async deleteSlot(id: string, motivoEscrito?: string): Promise<void> {
+    const motivo = await this.motivo(
+      { titulo: 'Borrar cupo', consecuencias: ['Los hogares dejan de ver esa franja.', 'Si tiene reservas, no se borra.'], peligrosa: true },
+      motivoEscrito
+    );
+    await apiClient.delete(
+      this.ruta(RUTAS.empresaCupoEliminar, RUTAS.adminEmpresaCupoEliminar, { portal: { id }, admin: { idCupo: id } }),
+      undefined,
+      motivo.motivo ? motivo : undefined
+    );
   }
 }
 

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { staffRepository } from '@/repositories';
+import { Link } from 'react-router-dom';
+import { esCancelado } from '@/repositories';
 import type { CompanyManager } from '@/types';
-import { useAuthStore, useSoloLectura } from '@/store/authStore';
+import { useAuthStore } from '@/store/authStore';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { getErrorMessage } from '@/lib/api';
@@ -9,6 +10,12 @@ import { VERSION_POLITICA } from '@/config/politica';
 import { formatDateDO } from '@/utils/format';
 import { showToast } from '@/utils/toast';
 import { ACCOUNT_TEXTS, validatePasswordRules } from '@/features/account/passwordUtils';
+import { useEnBackoffice, useRepositoriosEmpresa, useSoloLecturaEmpresa } from '@/features/company-profile/repositoriosEmpresa';
+import { CampoMotivo } from '@/features/admin/gestion/CampoMotivo';
+import { errorMotivo } from '@/features/admin/gestion/motivo';
+import { FormularioEntidad, type CampoFormulario } from '@/features/admin/gestion/FormularioEntidad';
+import { AVISO_CORREO_NO_ENVIADO } from '@/features/admin/hogares/comun';
+import type { Peticion } from '@/lib/api/tipos';
 
 const ESTADO: Record<CompanyManager['status'], { texto: string; clase: string }> = {
   invitado: { texto: 'Invitado', clase: 'b-warn' },
@@ -26,13 +33,29 @@ const campo: React.CSSProperties = {
 };
 const etiqueta: React.CSSProperties = { fontSize: 12, fontWeight: 600, display: 'flex', flexDirection: 'column', gap: 4 };
 
+const CAMPOS_EDITAR: CampoFormulario[] = [
+  { nombre: 'nombres', etiqueta: 'Nombres' },
+  { nombre: 'apellidos', etiqueta: 'Apellidos' },
+  { nombre: 'telefono', etiqueta: 'Teléfono (opcional)', placeholder: '809-555-0101', ayuda: 'Déjalo vacío para borrarlo.' },
+];
+
 /**
  * X5 (DEC-10) · Usuarios del portal: los responsables de la empresa (`GET /empresa/responsables`) y la
  * invitación de uno nuevo (`POST /empresa/responsables`). La cuenta invitada se activa al entrar por
  * primera vez con la contraseña inicial.
+ *
+ * Y4: la misma pantalla sirve al backoffice (`/admin/empresas/{id}/responsables`). Allí se invita sin contraseña (Auth
+ * le envía el correo para fijarla; si `correoEnviado` es `false`, se avisa), con motivo, y se editan nombres, apellidos
+ * y teléfono con `PATCH /admin/responsables/{id}`. Suspender, reactivar y borrar siguen en Usuarios.
  */
 export const UsuariosPortalView: React.FC = () => {
-  const soloLectura = useSoloLectura();
+  const { responsables } = useRepositoriosEmpresa();
+  const enBackoffice = useEnBackoffice();
+  const soloLectura = useSoloLecturaEmpresa();
+  const [motivo, setMotivo] = useState('');
+  const [errorDelMotivo, setErrorDelMotivo] = useState<string | null>(null);
+  const [sinCorreo, setSinCorreo] = useState(false);
+  const [editando, setEditando] = useState<CompanyManager | null>(null);
   const versionVigente = useAuthStore((s) => s.user?.versionPoliticaVigente) ?? VERSION_POLITICA;
   const [lista, setLista] = useState<CompanyManager[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -48,11 +71,11 @@ export const UsuariosPortalView: React.FC = () => {
   const cargar = useCallback(async () => {
     try {
       setError(null);
-      setLista(await staffRepository.listManagers());
+      setLista(await responsables.list());
     } catch (err) {
       setError(err);
     }
-  }, []);
+  }, [responsables]);
 
   useEffect(() => {
     void cargar();
@@ -63,26 +86,43 @@ export const UsuariosPortalView: React.FC = () => {
     setErrorInvitacion(null);
     if (!nombres.trim() || !apellidos.trim()) return setErrorInvitacion('Escribe nombres y apellidos.');
     if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(correo.trim())) return setErrorInvitacion('Escribe un correo válido.');
-    const reglas = validatePasswordRules(contrasena, contrasena);
-    if (!reglas.hasMinLength || !reglas.hasLettersAndNumbers) return setErrorInvitacion(ACCOUNT_TEXTS.weakPassword);
+    if (!enBackoffice) {
+      const reglas = validatePasswordRules(contrasena, contrasena);
+      if (!reglas.hasMinLength || !reglas.hasLettersAndNumbers) return setErrorInvitacion(ACCOUNT_TEXTS.weakPassword);
+    }
     if (!acepto) return setErrorInvitacion('Confirma que la persona aceptó la política de privacidad.');
+    const problema = enBackoffice ? errorMotivo(motivo) : null;
+    setErrorDelMotivo(problema);
+    if (problema) return;
     setEnviando(true);
+    setSinCorreo(false);
     try {
-      const nuevo = await staffRepository.inviteManager({
-        firstName: nombres,
-        lastName: apellidos,
-        email: correo,
-        password: contrasena,
-        policyVersion: versionVigente,
-      });
-      showToast(`Invitamos a ${nuevo.firstName} ${nuevo.lastName}. Entra al portal con su correo y la contraseña inicial.`, 'success');
+      const { responsable: nuevo, correoEnviado } = await responsables.invite(
+        {
+          firstName: nombres,
+          lastName: apellidos,
+          email: correo,
+          password: enBackoffice ? undefined : contrasena,
+          policyVersion: versionVigente,
+        },
+        enBackoffice ? motivo.trim() : undefined
+      );
+      showToast(
+        enBackoffice
+          ? `Invitamos a ${nuevo.firstName} ${nuevo.lastName}.`
+          : `Invitamos a ${nuevo.firstName} ${nuevo.lastName}. Entra al portal con su correo y la contraseña inicial.`,
+        'success'
+      );
+      setSinCorreo(correoEnviado === false);
       setNombres('');
       setApellidos('');
       setCorreo('');
       setContrasena('');
       setAcepto(false);
+      setMotivo('');
       await cargar();
     } catch (err) {
+      if (esCancelado(err)) return;
       setErrorInvitacion(getErrorMessage(err, 'No se pudo invitar a la persona.'));
     } finally {
       setEnviando(false);
@@ -108,6 +148,7 @@ export const UsuariosPortalView: React.FC = () => {
                 <th>Estado</th>
                 <th>Invitado</th>
                 <th>Activo desde</th>
+                {enBackoffice && <th>Acciones</th>}
               </tr>
             </thead>
             <tbody>
@@ -122,6 +163,18 @@ export const UsuariosPortalView: React.FC = () => {
                   </td>
                   <td>{formatDateDO(r.invitedAt)}</td>
                   <td>{r.activatedAt ? formatDateDO(r.activatedAt) : '—'}</td>
+                  {enBackoffice && (
+                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {!soloLectura && (
+                        <button type="button" className="tbtn" onClick={() => setEditando(r)} aria-label={`Editar: ${r.firstName} ${r.lastName}`}>
+                          Editar
+                        </button>
+                      )}
+                      <Link className="tbtn" to={`/admin/usuarios?id=responsable.${r.id}`}>
+                        Cuenta
+                      </Link>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -129,13 +182,43 @@ export const UsuariosPortalView: React.FC = () => {
         )}
       </div>
 
+      {editando && (
+        <section className="proto-card" aria-label="Editar responsable">
+          <FormularioEntidad
+            key={editando.id}
+            titulo={`Editar a ${editando.firstName} ${editando.lastName}`}
+            operacion="PATCH /admin/responsables/{id}"
+            modo="editar"
+            campos={CAMPOS_EDITAR}
+            valoresIniciales={{ nombres: editando.firstName, apellidos: editando.lastName, telefono: editando.phone ?? '' }}
+            enviar={(cuerpo) => responsables.update(editando.id, cuerpo as Peticion<'/admin/responsables/{id}', 'patch'>)}
+            onHecho={() => {
+              showToast('Guardamos los datos del responsable.', 'success');
+              setEditando(null);
+              void cargar();
+            }}
+            onCancelar={() => setEditando(null)}
+          />
+        </section>
+      )}
+
+      {sinCorreo && (
+        <p role="alert" style={{ margin: 0, padding: '8px 10px', borderRadius: 8, background: '#fff4e5', color: '#8a4b00', fontSize: 12.5 }}>
+          {AVISO_CORREO_NO_ENVIADO}
+        </p>
+      )}
+
       {!soloLectura && (
         <section className="proto-card" aria-label="Invitar responsable">
           <div className="cardhead" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
             <h2 className="t" style={{ margin: 0 }}>
               Invitar a otra persona
             </h2>
-            <div className="proto-muted">Tendrá el mismo acceso que tú al portal de la empresa.</div>
+            <div className="proto-muted">
+              {enBackoffice
+                ? 'Tendrá el mismo acceso que los demás responsables. Le llega un correo para fijar su contraseña.'
+                : 'Tendrá el mismo acceso que tú al portal de la empresa.'}
+            </div>
           </div>
           <form onSubmit={invitar} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -152,15 +235,20 @@ export const UsuariosPortalView: React.FC = () => {
               Correo
               <input style={campo} type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} />
             </label>
-            <label style={etiqueta}>
-              Contraseña inicial
-              <input style={campo} type="password" autoComplete="new-password" maxLength={72} value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
-            </label>
-            <div className="proto-muted">Al menos 8 caracteres, con letras y números. Compártela por un medio seguro.</div>
+            {!enBackoffice && (
+              <>
+                <label style={etiqueta}>
+                  Contraseña inicial
+                  <input style={campo} type="password" autoComplete="new-password" maxLength={72} value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
+                </label>
+                <div className="proto-muted">Al menos 8 caracteres, con letras y números. Compártela por un medio seguro.</div>
+              </>
+            )}
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5 }}>
               <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} />
               La persona aceptó la política de privacidad de Poppins (versión {versionVigente}).
             </label>
+            {enBackoffice && <CampoMotivo id="invitar-motivo" valor={motivo} onCambiar={setMotivo} error={errorDelMotivo} />}
             {errorInvitacion && (
               <div role="alert" style={{ color: '#a8071a', fontSize: 12.5 }}>
                 {errorInvitacion}

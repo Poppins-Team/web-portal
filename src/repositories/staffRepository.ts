@@ -4,6 +4,7 @@ import { apiClient, construirRuta, RUTAS } from '@/lib/api';
 import type { Esq, Peticion, Respuesta } from '@/lib/api/tipos';
 import { nombreCompleto } from '@/lib/api/mapeo';
 import { validarArchivosPeticion } from '@/config/limites';
+import { responsablesRepository } from './responsablesRepository';
 
 type ApiPersonal = Respuesta<'/empresa/personal', 'get'>[number];
 type ApiDetalle = Respuesta<'/empresa/personal/{id}', 'get'>;
@@ -26,23 +27,8 @@ function mapPersonal(p: ApiPersonal): Staff {
   };
 }
 
-type ApiResponsable = Respuesta<'/empresa/responsables', 'get'>[number];
-
 /** Foto del personal: JPG o PNG (la API quita los metadatos). */
 export const TIPOS_FOTO = ['image/jpeg', 'image/png'];
-
-function mapResponsable(r: ApiResponsable): CompanyManager {
-  return {
-    id: r.idResponsable,
-    firstName: r.nombres,
-    lastName: r.apellidos,
-    email: r.correo,
-    phone: r.telefono,
-    status: r.estado,
-    invitedAt: r.fechaInvitacion,
-    activatedAt: r.fechaActivacion ?? null,
-  };
-}
 
 function mapDetalle(p: ApiDetalle): StaffDetail {
   return {
@@ -162,9 +148,9 @@ export class StaffRepository implements IStaffRepository {
     return mapDetalle(res);
   }
 
+  /** Delegan en `responsablesRepository` (Y4: el mismo repositorio sirve al portal y al backoffice). */
   async listManagers(): Promise<CompanyManager[]> {
-    const res = await apiClient.get<Respuesta<'/empresa/responsables', 'get'>>(construirRuta(RUTAS.empresaResponsables));
-    return res.map(mapResponsable);
+    return responsablesRepository.list();
   }
 
   async inviteManager(input: {
@@ -174,19 +160,7 @@ export class StaffRepository implements IStaffRepository {
     password: string;
     policyVersion: string;
   }): Promise<CompanyManager> {
-    const body: Peticion<'/empresa/responsables', 'post'> = {
-      nombres: input.firstName.trim(),
-      apellidos: input.lastName.trim(),
-      correo: input.email.trim(),
-      contrasena: input.password,
-      versionPolitica: input.policyVersion,
-    };
-    const res = await apiClient.post<Respuesta<'/empresa/responsables', 'post'>>(
-      construirRuta(RUTAS.empresaResponsableInvitar),
-      body,
-      { idempotencyKey: true }
-    );
-    return mapResponsable(res);
+    return (await responsablesRepository.invite(input)).responsable;
   }
 }
 

@@ -19,6 +19,7 @@ import {
   toISODate,
 } from '@/utils/dates';
 import { STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
+import { FormularioCupo, type DatosCupo } from './FormularioCupo';
 
 type ViewMode = 'dia' | 'semana' | 'mes';
 
@@ -31,14 +32,7 @@ const evtClass = (category: string) => {
   return EVT_CLASSES[h];
 };
 
-interface SlotForm {
-  id: string | null;
-  date: string;
-  startTime: string;
-  endTime: string;
-  capacity: number;
-  repeatWeeks: number;
-}
+type SlotForm = DatosCupo;
 
 interface AssignPlan {
   booking: AgendaBooking;
@@ -74,9 +68,6 @@ export const CalendarPageView: React.FC = () => {
   const [mode, setMode] = useState<ViewMode>('semana');
   const [anchor, setAnchor] = useState<Date>(() => parseLocalDate(hoyEnSantoDomingo()));
   const [form, setForm] = useState<SlotForm | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [repeatLog, setRepeatLog] = useState<string[]>([]);
   const [plans, setPlans] = useState<AssignPlan[] | null>(null);
   const [planning, setPlanning] = useState(false);
   const [assigning, setAssigning] = useState(false);
@@ -130,103 +121,20 @@ export const CalendarPageView: React.FC = () => {
   // ---------- Cupos: crear, editar, borrar ----------
   const openCreate = (date: string, startTime = '08:00', endTime = '10:00') => {
     if (soloLectura) return;
-    setFormError(null);
-    setRepeatLog([]);
-    setForm({ id: null, date, startTime, endTime, capacity: 1, repeatWeeks: 1 });
+    setForm({ id: null, date, startTime, endTime, capacity: 1 });
   };
 
   const openEdit = (slot: AgendaSlot) => {
-    setFormError(null);
-    setRepeatLog([]);
     setForm({
       id: slot.id,
       date: slot.date,
       startTime: slot.startTime,
       endTime: slot.endTime,
       capacity: slot.capacity,
-      repeatWeeks: 1,
     });
   };
 
-  const validateForm = (f: SlotForm): string | null => {
-    if (!f.date || !f.startTime || !f.endTime) return 'Completa la fecha y las horas del cupo.';
-    if (f.endTime <= f.startTime) return 'La hora de fin debe ser posterior a la de inicio.';
-    if (!Number.isInteger(f.capacity) || f.capacity < 1 || f.capacity > 50) {
-      return 'La capacidad debe ser un número entero entre 1 y 50.';
-    }
-    return null;
-  };
 
-  const saveSlot = async () => {
-    if (!form) return;
-    const invalid = validateForm(form);
-    if (invalid) {
-      setFormError(invalid);
-      return;
-    }
-    setSaving(true);
-    setFormError(null);
-    try {
-      if (form.id) {
-        await availabilityRepository.updateSlot(form.id, {
-          date: form.date,
-          startTime: form.startTime,
-          endTime: form.endTime,
-          capacity: form.capacity,
-        });
-        showToast('Cupo actualizado.', 'success');
-        setForm(null);
-      } else {
-        // "Repetir cada semana": mismo POST una vez por semana; se informa el resultado de cada uno.
-        const weeks = Math.max(1, Math.min(12, Math.floor(form.repeatWeeks) || 1));
-        const log: string[] = [];
-        let failed = false;
-        for (let i = 0; i < weeks; i++) {
-          const date = toISODate(addDays(parseLocalDate(form.date), i * 7));
-          try {
-            await availabilityRepository.createSlot({
-              date,
-              startTime: form.startTime,
-              endTime: form.endTime,
-              capacity: form.capacity,
-            });
-            log.push(`${date}: cupo creado`);
-          } catch (err) {
-            failed = true;
-            log.push(`${date}: ${getErrorMessage(err, 'No se pudo crear el cupo')}`);
-          }
-        }
-        setRepeatLog(log);
-        if (!failed) {
-          showToast(weeks > 1 ? `${weeks} cupos creados.` : 'Cupo creado.', 'success');
-          setForm(null);
-        } else if (weeks === 1) {
-          setFormError(log[0].replace(/^[^:]+: /, ''));
-        }
-      }
-      await load(true);
-    } catch (err) {
-      setFormError(getErrorMessage(err, 'No se pudo guardar el cupo.'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const deleteSlot = async () => {
-    if (!form?.id) return;
-    setSaving(true);
-    setFormError(null);
-    try {
-      await availabilityRepository.deleteSlot(form.id);
-      showToast('Cupo eliminado.', 'success');
-      setForm(null);
-      await load(true);
-    } catch (err) {
-      setFormError(getErrorMessage(err, 'No se pudo eliminar el cupo.'));
-    } finally {
-      setSaving(false);
-    }
-  };
 
   // ---------- Asignar todo (vista previa + una por una) ----------
   const openAssignAll = async () => {
@@ -572,70 +480,15 @@ export const CalendarPageView: React.FC = () => {
         onClose={() => setForm(null)}
         title={form?.id ? 'Editar cupo' : 'Abrir cupo'}
         description="Un cupo es una franja horaria con la cantidad de servicios que la empresa puede atender."
-        footer={
-          form && (
-            <div style={{ display: 'flex', gap: 8, width: '100%' }}>
-              {form.id && !soloLectura && (
-                <button className="tbtn dg" disabled={saving} onClick={deleteSlot}>
-                  Eliminar
-                </button>
-              )}
-              <button className="tbtn" style={{ marginLeft: 'auto' }} onClick={() => setForm(null)}>
-                Cerrar
-              </button>
-              {!soloLectura && (
-                <button className="tbtn pri" disabled={saving} onClick={saveSlot}>
-                  {saving ? 'Guardando…' : form.id ? 'Guardar cambios' : 'Crear cupo'}
-                </button>
-              )}
-            </div>
-          )
-        }
       >
         {form && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 12.5 }}>
-            {formError && (
-              <div role="alert" style={{ padding: '10px 12px', background: '#fbe7e7', color: 'var(--red)', borderRadius: 10, border: '1px solid #f2c9c9' }}>
-                {formError}
-              </div>
-            )}
-            <label>
-              Fecha
-              <input type="date" className="fselect" style={{ width: '100%' }} value={form.date} disabled={soloLectura}
-                onChange={(e) => setForm({ ...form, date: e.target.value })} />
-            </label>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <label style={{ flex: 1 }}>
-                Inicio
-                <input type="time" className="fselect" style={{ width: '100%' }} value={form.startTime} disabled={soloLectura}
-                  onChange={(e) => setForm({ ...form, startTime: e.target.value })} />
-              </label>
-              <label style={{ flex: 1 }}>
-                Fin
-                <input type="time" className="fselect" style={{ width: '100%' }} value={form.endTime} disabled={soloLectura}
-                  onChange={(e) => setForm({ ...form, endTime: e.target.value })} />
-              </label>
-            </div>
-            <label>
-              Capacidad (servicios simultáneos, 1 a 50)
-              <input type="number" min={1} max={50} className="fselect" style={{ width: '100%' }} value={form.capacity} disabled={soloLectura}
-                onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })} />
-            </label>
-            {!form.id && (
-              <label>
-                Repetir cada semana por (semanas)
-                <input type="number" min={1} max={12} className="fselect" style={{ width: '100%' }} value={form.repeatWeeks}
-                  onChange={(e) => setForm({ ...form, repeatWeeks: Number(e.target.value) })} />
-              </label>
-            )}
-            {repeatLog.length > 0 && (
-              <ul style={{ margin: 0, paddingLeft: 18 }} className="proto-muted">
-                {repeatLog.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <FormularioCupo
+            key={form.id ?? `${form.date}-${form.startTime}`}
+            cupo={form}
+            soloLectura={soloLectura}
+            onCambio={() => load(true)}
+            onCerrar={() => setForm(null)}
+          />
         )}
       </Drawer>
 

@@ -175,7 +175,8 @@ describe('PW-44 y PW-56 · Zonas: solo sectores de la lista, cambio de sector y 
     const piantini = within(seccion).getAllByTestId('zona')[0];
     fireEvent.click(within(piantini).getByRole('button', { name: 'Borrar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Borrar zona' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('La zona tiene personal asignado: muévalo a otra zona antes de borrarla');
+    // Y4: el 409 `zone_has_staff` se explica con palabras simples.
+    expect(await screen.findByRole('alert')).toHaveTextContent('esta zona tiene personal asignado. Pasa a esas personas a otra zona');
     expect(within(seccion).getByText('Piantini')).toBeInTheDocument();
     expect(api.peticiones.filter((p) => p.metodo === 'DELETE')).toHaveLength(1);
   });

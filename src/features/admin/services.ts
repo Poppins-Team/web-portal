@@ -278,6 +278,15 @@ export const adminCompanyRepo = {
     return mapEmpresaDetalle(res);
   },
 
+  /**
+   * Alta asistida (BACKEND-3 G4, D-1): la empresa nace pendiente y el responsable principal sin contraseña; Auth le
+   * envía el correo para fijarla. `correoEnviado: false` = el correo no salió y la persona usa «Olvidé mi contraseña».
+   */
+  async create(cuerpo: Peticion<'/admin/empresas', 'post'>): Promise<{ idEmpresa: string; nombre: string; correoEnviado: boolean }> {
+    const res = await apiClient.post<Respuesta<'/admin/empresas', 'post'>>(construirRuta(RUTAS.adminEmpresaCrear), cuerpo);
+    return { idEmpresa: res.empresa.idEmpresa, nombre: res.empresa.nombreComercial, correoEnviado: res.correoEnviado };
+  },
+
   async certify(id: string): Promise<AdminCompanyDetail> {
     const res = await apiClient.post<ApiEmpresaDetalle>(construirRuta(RUTAS.adminEmpresaCertificar, { id }), {});
     return mapEmpresaDetalle(res);

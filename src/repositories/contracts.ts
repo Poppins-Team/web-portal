@@ -127,10 +127,11 @@ export interface ICompanyTicketRepository {
 
 export interface IAvailabilityRepository {
   getAgenda(range: { from: string; to: string; view: 'dia' | 'semana' | 'mes' }): Promise<Agenda>;
-  createSlot(input: { date: string; startTime: string; endTime: string; capacity: number }): Promise<void>;
+  /** Devuelve la advertencia de la API cuando la capacidad supera al personal (DEC-16); no bloquea. */
+  createSlot(input: { date: string; startTime: string; endTime: string; capacity: number }): Promise<{ id: string; advertencia: string | null }>;
   updateSlot(
     id: string,
     input: { date?: string; startTime?: string; endTime?: string; capacity?: number }
-  ): Promise<void>;
+  ): Promise<{ id: string; advertencia: string | null }>;
   deleteSlot(id: string): Promise<void>;
 }

@@ -1,6 +1,8 @@
 // Reglas de los cuerpos JSON de las peticiones, sacadas de contrato/openapi.yaml (ORDEN-ALAN-WEB-5, Y1).
 // El portal valida los formularios con ellas sin cargar el contrato entero: solo se copian el tipo, si es
-// obligatorio, los largos, los rangos y los valores permitidos de cada campo de primer nivel.
+// obligatorio, los largos, los rangos, el patrón y los valores permitidos de cada campo. Desde Y4 también los
+// campos de los objetos anidados (por ejemplo, el `responsable` del alta de empresa) y el número de elementos
+// de las listas.
 const METODOS = ['post', 'put', 'patch', 'delete'];
 
 function resolver(doc, esquema) {
@@ -32,9 +34,20 @@ function regla(doc, propiedad) {
     // Los límites de enteros de 53 bits que pone el generador del backend no dicen nada al usuario.
     if (typeof valor === 'number' && Math.abs(valor) < 9007199254740991) salida[nombre] = valor;
   }
+  for (const [clave, nombre] of [['minItems', 'minElementos'], ['maxItems', 'maxElementos']]) {
+    if (typeof base[clave] === 'number') salida[nombre] = base[clave];
+  }
   if (Array.isArray(base.enum)) salida.opciones = base.enum;
   if (base.format) salida.formato = base.format;
+  if (typeof base.pattern === 'string') salida.patron = base.pattern;
+  if (salida.tipo === 'object' && base.properties) Object.assign(salida, cuerpoDe(doc, base));
   return salida;
+}
+
+function cuerpoDe(doc, objeto) {
+  const campos = {};
+  for (const nombre of Object.keys(objeto.properties).sort()) campos[nombre] = regla(doc, objeto.properties[nombre]);
+  return { requeridos: [...(objeto.required ?? [])].sort(), campos };
 }
 
 /** `{ "POST /admin/sectores": { requeridos: [...], campos: { nombre: { tipo, minLargo, ... } } } }`, ordenado. */
@@ -47,9 +60,7 @@ export function restriccionesDelContrato(doc) {
       if (!esquema) continue;
       const cuerpo = resolver(doc, esquema);
       if (!cuerpo.properties) continue;
-      const campos = {};
-      for (const nombre of Object.keys(cuerpo.properties).sort()) campos[nombre] = regla(doc, cuerpo.properties[nombre]);
-      salida[`${metodo.toUpperCase()} ${plantilla}`] = { requeridos: [...(cuerpo.required ?? [])].sort(), campos };
+      salida[`${metodo.toUpperCase()} ${plantilla}`] = cuerpoDe(doc, cuerpo);
     }
   }
   return salida;
@@ -60,7 +71,9 @@ export function textoRestricciones(doc) {
     '/**\n * Generado por `npm run contrato:tipos` desde contrato/openapi.yaml: reglas de los cuerpos JSON de las\n' +
     ' * peticiones (ORDEN-ALAN-WEB-5, Y1). No editar a mano.\n */\n\n' +
     'export interface ReglaCampo {\n  tipo: string;\n  nulo?: boolean;\n  minLargo?: number;\n  maxLargo?: number;\n' +
-    '  minimo?: number;\n  maximo?: number;\n  opciones?: readonly (string | number | boolean)[];\n  formato?: string;\n}\n\n' +
+    '  minimo?: number;\n  maximo?: number;\n  minElementos?: number;\n  maxElementos?: number;\n' +
+    '  opciones?: readonly (string | number | boolean)[];\n  formato?: string;\n  patron?: string;\n' +
+    '  /** Solo en los objetos anidados. */\n  requeridos?: readonly string[];\n  campos?: Readonly<Record<string, ReglaCampo>>;\n}\n\n' +
     'export interface ReglasCuerpo {\n  requeridos: readonly string[];\n  campos: Readonly<Record<string, ReglaCampo>>;\n}\n\n' +
     `export const RESTRICCIONES = ${JSON.stringify(restriccionesDelContrato(doc), null, 2)} as const satisfies Record<string, ReglasCuerpo>;\n\n` +
     'export type OperacionConCuerpo = keyof typeof RESTRICCIONES;\n'

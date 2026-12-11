@@ -4,10 +4,15 @@ import { apiClient, construirRuta, RUTAS } from '@/lib/api';
 import type { Peticion, Respuesta } from '@/lib/api/tipos';
 import { validarArchivosPeticion } from '@/config/limites';
 import { addDays, hoyEnSantoDomingo, isoSD, parseLocalDate, toISODate } from '@/utils/dates';
+import { ConDestino } from './destinoEmpresa';
 
 type ApiPerfil = Respuesta<'/empresa/perfil', 'get'>;
 type ApiZona = Respuesta<'/empresa/zonas', 'get'>[number];
 type ApiVerificacion = Respuesta<'/empresa/verificacion', 'get'>;
+type ApiEmpresaAdmin = Respuesta<'/admin/empresas/{id}', 'get'>;
+
+/** Cuerpo del guardado del perfil: el del portal o el del backoffice (este con datos legales y motivo). */
+export type CambiosPerfil = Peticion<'/empresa/perfil', 'patch'> | Peticion<'/admin/empresas/{id}', 'patch'>;
 
 /** Logo: JPG o PNG (la API quita los metadatos). */
 export const TIPOS_LOGO = ['image/jpeg', 'image/png'];
@@ -16,17 +21,41 @@ function mapZona(z: ApiZona): CompanyZone {
   return { id: z.idZona, zone: z.zona, province: z.provincia, staffCount: z.personal, sectorId: z.idSector ?? null };
 }
 
-function mapVerificacion(v: ApiVerificacion): CompanyVerification {
-  return {
-    companyStatus: v.estado,
-    history: v.historial.map((h) => ({
+function mapHistorial(historial: ApiVerificacion['historial']): CompanyVerification['history'] {
+  return historial.map((h) => ({
       id: h.idVerificacion,
       status: h.estado,
       observations: h.observaciones,
       sentAt: h.fechaEnvio,
       decidedAt: h.fechaDecision ?? null,
       documents: h.documentos ?? [],
-    })),
+  }));
+}
+
+function mapVerificacion(v: ApiVerificacion): CompanyVerification {
+  return { companyStatus: v.estado, history: mapHistorial(v.historial) };
+}
+
+/** La ficha del backoffice como perfil: sin banco, cuenta ni logo (no vienen en `EmpresaAdmin`). */
+function perfilDeFicha(e: ApiEmpresaAdmin): CompanyProfile {
+  return {
+    id: e.idEmpresa,
+    legalName: e.razonSocial,
+    commercialName: e.nombreComercial,
+    rnc: e.rnc,
+    email: e.correoEmpresarial,
+    phone: e.telefono,
+    address: e.direccionFiscal,
+    description: e.descripcion,
+    logoUrl: null,
+    bank: null,
+    maskedAccountNumber: null,
+    status: e.estado,
+    certifiedAt: e.fechaCertificacion ?? null,
+    commissionRate: e.tasaComision,
+    rating: e.calificacionPromedio,
+    totalReviews: e.totalResenas,
+    sinDatosBancarios: true,
   };
 }
 
@@ -51,9 +80,27 @@ export function mapPerfil(p: ApiPerfil): CompanyProfile {
   };
 }
 
-export class CompanyRepository implements ICompanyRepository {
+/**
+ * Perfil, zonas y verificación de la empresa. Con destino `admin` (Y4) usa las rutas `/admin/empresas/{id}/...`
+ * y envía el motivo en cada escritura (en el cuerpo JSON o como campo de texto del multipart).
+ */
+export class CompanyRepository extends ConDestino implements ICompanyRepository {
   async getProfile(): Promise<CompanyProfile> {
+    const admin = this.admin;
+    if (admin) {
+      const ficha = await apiClient.get<ApiEmpresaAdmin>(construirRuta(RUTAS.adminEmpresaDetalle, { id: admin.idEmpresa }));
+      return perfilDeFicha(ficha);
+    }
     const res = await apiClient.get<ApiPerfil>(construirRuta(RUTAS.empresaPerfil));
+    return mapPerfil(res);
+  }
+
+  /**
+   * Guarda los cambios del formulario del perfil tal como los arma `FormularioEntidad` (solo lo que cambió).
+   * En el backoffice el cuerpo ya trae el motivo y puede traer los datos legales.
+   */
+  async guardarPerfil(cambios: CambiosPerfil): Promise<CompanyProfile> {
+    const res = await apiClient.patch<ApiPerfil>(this.ruta(RUTAS.empresaPerfilActualizar, RUTAS.adminEmpresaActualizar), cambios);
     return mapPerfil(res);
   }
 
@@ -104,7 +151,7 @@ export class CompanyRepository implements ICompanyRepository {
   }
 
   async listZones(): Promise<CompanyZone[]> {
-    const res = await apiClient.get<Respuesta<'/empresa/zonas', 'get'>>(construirRuta(RUTAS.empresaZonas));
+    const res = await apiClient.get<Respuesta<'/empresa/zonas', 'get'>>(this.ruta(RUTAS.empresaZonas, RUTAS.adminEmpresaZonas));
     return res.map(mapZona);
   }
 
@@ -112,35 +159,66 @@ export class CompanyRepository implements ICompanyRepository {
     if (!TIPOS_LOGO.includes(file.type)) throw new Error('El logo debe ser una imagen JPG o PNG.');
     const sizeError = validarArchivosPeticion([file]);
     if (sizeError) throw new Error(sizeError);
+    const { motivo } = await this.motivo({
+      titulo: 'Cambiar el logo',
+      consecuencias: ['Los hogares ven el logo nuevo en la ficha de la empresa.', 'El cambio queda en la bitácora a tu nombre.'],
+    });
     const formData = new FormData();
     formData.append('logo', file);
-    const res = await apiClient.put<ApiPerfil>(construirRuta(RUTAS.empresaPerfilLogo), formData);
+    // Multipart: el motivo viaja como campo de texto (BACKEND-3 G4).
+    if (motivo) formData.append('motivo', motivo);
+    const res = await apiClient.put<ApiPerfil>(this.ruta(RUTAS.empresaPerfilLogo, RUTAS.adminEmpresaLogo), formData);
     return mapPerfil(res);
   }
 
   /** DEC-08 (Y2): la zona se escoge de la lista de sectores; el nombre y la provincia los pone el servidor. */
-  async createZone(data: { sectorId: string }): Promise<CompanyZone> {
-    const body: Peticion<'/empresa/zonas', 'post'> = { idSector: data.sectorId };
-    const res = await apiClient.post<Respuesta<'/empresa/zonas', 'post'>>(construirRuta(RUTAS.empresaZonaCrear), body);
+  async createZone(data: { sectorId: string; sectorName?: string }): Promise<CompanyZone> {
+    const motivo = await this.motivo({
+      titulo: 'Agregar zona',
+      consecuencias: [`La empresa empieza a cubrir ${data.sectorName ?? 'el sector escogido'}.`, 'Los hogares de ese sector la pueden reservar.'],
+    });
+    const body: Peticion<'/empresa/zonas', 'post'> = { idSector: data.sectorId, ...motivo };
+    const res = await apiClient.post<Respuesta<'/empresa/zonas', 'post'>>(this.ruta(RUTAS.empresaZonaCrear, RUTAS.adminEmpresaZonaCrear), body);
     return mapZona(res);
   }
 
   /** Cambia el sector de la zona (también para vincular una zona de texto libre de antes de la lista). */
-  async updateZone(id: string, data: { sectorId: string }): Promise<CompanyZone> {
-    const body: Peticion<'/empresa/zonas/{id}', 'patch'> = { idSector: data.sectorId };
+  async updateZone(id: string, data: { sectorId: string; sectorName?: string }): Promise<CompanyZone> {
+    const motivo = await this.motivo({
+      titulo: 'Cambiar el sector de la zona',
+      consecuencias: [`La zona pasa a ${data.sectorName ?? 'el sector escogido'}.`, 'El personal asignado a la zona se queda en ella.'],
+    });
+    const body: Peticion<'/empresa/zonas/{id}', 'patch'> = { idSector: data.sectorId, ...motivo };
     const res = await apiClient.patch<Respuesta<'/empresa/zonas/{id}', 'patch'>>(
-      construirRuta(RUTAS.empresaZonaActualizar, { id }),
+      this.ruta(RUTAS.empresaZonaActualizar, RUTAS.adminEmpresaZonaActualizar, { portal: { id }, admin: { idZona: id } }),
       body
     );
     return mapZona(res);
   }
 
-  /** 409 `zone_has_staff` si la zona tiene personal: el mensaje de la API se muestra tal cual. */
-  async deleteZone(id: string): Promise<void> {
-    await apiClient.delete<void>(construirRuta(RUTAS.empresaZonaEliminar, { id }));
+  /** 409 `zone_has_staff` si la zona tiene personal: la pantalla lo explica con palabras simples. */
+  async deleteZone(id: string, nombre?: string): Promise<void> {
+    const motivo = await this.motivo({
+      titulo: 'Borrar zona',
+      consecuencias: [`La empresa deja de cubrir ${nombre ?? 'esta zona'}.`, 'Si tiene personal asignado, no se borra.'],
+      peligrosa: true,
+    });
+    await apiClient.delete<void>(
+      this.ruta(RUTAS.empresaZonaEliminar, RUTAS.adminEmpresaZonaEliminar, { portal: { id }, admin: { idZona: id } }),
+      undefined,
+      motivo.motivo ? motivo : undefined
+    );
   }
 
   async getVerification(): Promise<CompanyVerification> {
+    const admin = this.admin;
+    if (admin) {
+      // El backoffice no tiene `/verificacion`: el historial viene en la ficha de la empresa.
+      const ficha = await apiClient.get<ApiEmpresaAdmin>(construirRuta(RUTAS.adminEmpresaDetalle, { id: admin.idEmpresa }));
+      // En la ficha cada documento trae su id y su tipo; el historial del portal solo lista los tipos.
+      const historial = ficha.verificaciones.map((v) => ({ ...v, documentos: v.documentos.map((d) => d.tipo) }));
+      return { companyStatus: ficha.estado, history: mapHistorial(historial) };
+    }
     const res = await apiClient.get<ApiVerificacion>(construirRuta(RUTAS.empresaVerificacion));
     return mapVerificacion(res);
   }
@@ -149,14 +227,20 @@ export class CompanyRepository implements ICompanyRepository {
   async resubmitDocuments(documents: CompanyDocuments): Promise<CompanyVerification> {
     const sizeError = validarArchivosPeticion([documents.rnc, documents.poliza, documents.representanteLegal]);
     if (sizeError) throw new Error(sizeError);
+    const { motivo } = await this.motivo({
+      titulo: 'Subir documentos a nombre de la empresa',
+      consecuencias: ['Se abre una verificación nueva con estos tres documentos.', 'Operaciones recibe el aviso para revisarla.'],
+    });
     const formData = new FormData();
     formData.append('rnc', documents.rnc);
     formData.append('poliza', documents.poliza);
     formData.append('representante_legal', documents.representanteLegal);
+    if (motivo) formData.append('motivo', motivo);
     const res = await apiClient.post<Respuesta<'/empresa/verificacion/documentos', 'post'>>(
-      construirRuta(RUTAS.empresaVerificacionDocumentos),
+      this.ruta(RUTAS.empresaVerificacionDocumentos, RUTAS.adminEmpresaDocumentos),
       formData,
-      { idempotencyKey: true }
+      // La ruta del backoffice no declara `Idempotency-Key`.
+      this.admin ? undefined : { idempotencyKey: true }
     );
     return mapVerificacion(res);
   }

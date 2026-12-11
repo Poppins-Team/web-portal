@@ -18,6 +18,15 @@ function errorDeCampo(regla: ReglaCampo, valor: unknown): string | null {
       return regla.minLargo === 1 ? 'Obligatorio.' : `Usa al menos ${regla.minLargo} caracteres.`;
     }
     if (regla.maxLargo !== undefined && largo > regla.maxLargo) return `Usa como máximo ${regla.maxLargo} caracteres.`;
+    if (regla.patron !== undefined && !new RegExp(regla.patron).test(valor.trim())) {
+      return regla.formato === 'email' ? 'Escribe un correo válido.' : 'Revisa el formato.';
+    }
+  }
+  if (regla.tipo === 'array' && Array.isArray(valor)) {
+    if (regla.minElementos !== undefined && valor.length < regla.minElementos) {
+      return regla.minElementos === 1 ? 'Escoge al menos uno.' : `Escoge al menos ${regla.minElementos}.`;
+    }
+    if (regla.maxElementos !== undefined && valor.length > regla.maxElementos) return `Escoge como máximo ${regla.maxElementos}.`;
   }
   if ((regla.tipo === 'number' || regla.tipo === 'integer') && typeof valor === 'number') {
     if (Number.isNaN(valor)) return 'Escribe un número.';
@@ -29,30 +38,44 @@ function errorDeCampo(regla: ReglaCampo, valor: unknown): string | null {
   return null;
 }
 
-/**
- * Errores del cuerpo según el contrato de `operacion` ("MÉTODO /plantilla"). Revisa los obligatorios y los
- * campos que traen valor. Los campos que el contrato no conoce se señalan, porque el servidor los rechaza.
- */
-export function validarCuerpo(operacion: OperacionConCuerpo, cuerpo: Record<string, unknown>): ErroresCampo {
-  const reglas = RESTRICCIONES[operacion];
-  const errores: ErroresCampo = {};
-  for (const campo of reglas.requeridos) {
-    if (vacio(cuerpo[campo])) errores[campo] = 'Obligatorio.';
+function validarObjeto(
+  reglas: { requeridos?: readonly string[]; campos?: Readonly<Record<string, ReglaCampo>> },
+  cuerpo: Record<string, unknown>,
+  prefijo: string,
+  errores: ErroresCampo
+) {
+  for (const campo of reglas.requeridos ?? []) {
+    if (vacio(cuerpo[campo])) errores[prefijo + campo] = 'Obligatorio.';
   }
   for (const [campo, valor] of Object.entries(cuerpo)) {
-    if (errores[campo] || valor === undefined) continue;
-    const regla = (reglas.campos as Record<string, ReglaCampo>)[campo];
+    const clave = prefijo + campo;
+    if (errores[clave] || valor === undefined) continue;
+    const regla = (reglas.campos ?? {})[campo];
     if (!regla) {
-      errores[campo] = 'El servidor no acepta este campo.';
+      errores[clave] = 'El servidor no acepta este campo.';
       continue;
     }
     if (valor === null) {
-      if (!regla.nulo) errores[campo] = 'Obligatorio.';
+      if (!regla.nulo) errores[clave] = 'Obligatorio.';
+      continue;
+    }
+    if (regla.tipo === 'object' && regla.campos && typeof valor === 'object' && !Array.isArray(valor)) {
+      validarObjeto(regla, valor as Record<string, unknown>, `${clave}.`, errores);
       continue;
     }
     const error = errorDeCampo(regla, valor);
-    if (error) errores[campo] = error;
+    if (error) errores[clave] = error;
   }
+}
+
+/**
+ * Errores del cuerpo según el contrato de `operacion` ("MÉTODO /plantilla"). Revisa los obligatorios y los
+ * campos que traen valor. Los campos que el contrato no conoce se señalan, porque el servidor los rechaza. Los de
+ * un objeto anidado salen con su ruta: `responsable.correo`.
+ */
+export function validarCuerpo(operacion: OperacionConCuerpo, cuerpo: Record<string, unknown>): ErroresCampo {
+  const errores: ErroresCampo = {};
+  validarObjeto(RESTRICCIONES[operacion], cuerpo, '', errores);
   return errores;
 }
 
