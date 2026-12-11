@@ -246,6 +246,8 @@ export interface TicketMessage {
 }
 
 export interface SupportTicketDetail extends SupportTicketRow {
+  /** Hogar que abrió el ticket (`idUsuario`); `null` si lo abrió la empresa. */
+  householdId: string | null;
   resolution: string | null;
   resolvedAt: string | null;
   messages: TicketMessage[];
@@ -389,3 +391,55 @@ export interface AdminReport {
   rows: { key: string; count: number }[];
   trend: { month: string; reviews: number; average: number }[];
 }
+
+/* ------------------------- Reservas desde el backoffice (Y6, G6) ------------------------- */
+export interface NewAdminBookingInput {
+  householdId: string;
+  addressId: string;
+  categoryId: string;
+  slotId: string;
+  addonIds: string[];
+  rooms?: number;
+  notes?: string;
+  paymentMethodId: string;
+  ticketId: string;
+}
+
+/** Sesión de cobro que abre la pasarela: la reserva queda agendada hasta que el hogar pague. */
+export interface AdminPaymentSession {
+  reference: string;
+  url: string;
+  expiresAt: string;
+}
+
+export interface SuggestedStaff {
+  id: string;
+  name: string;
+}
+
+export type ReviewResolution = { action: 'completar'; finishedAt: string } | { action: 'cancelar'; refundRD: number };
+
+/* ------------------------- Tickets, incidencias y avisos (BACKEND-3 G7) ------------------------- */
+/** A nombre de quién se abre un ticket: un hogar o un responsable de empresa. */
+export type TicketOnBehalf = { kind: 'hogar'; householdId: string } | { kind: 'responsable'; managerId: string };
+
+export interface NewAdminTicketInput {
+  onBehalf: TicketOnBehalf;
+  bookingId?: string;
+  type: TicketKind;
+  priority: TicketPriority;
+  subject: string;
+  message: string;
+}
+
+/** A quién va un aviso manual: una cuenta (hogar, responsable o personal), los responsables de una empresa o un rol. */
+export type NoticeTarget =
+  | { kind: 'usuario' | 'responsable' | 'personal' | 'empresa'; id: string }
+  | { kind: 'rol'; role: 'hogar' | 'responsable' | 'personal' };
+
+export interface AdminNoticeInput {
+  title: string;
+  message: string;
+  target: NoticeTarget;
+}
+

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { catalogRepository, companyRepository, staffRepository } from '@/repositories';
+import { Link } from 'react-router-dom';
+import { esCancelado } from '@/repositories';
 import { TIPOS_FOTO } from '@/repositories/staffRepository';
+import { useEnBackoffice, useRepositoriosEmpresa } from '@/features/company-profile/repositoriosEmpresa';
 import type { CatalogService, CompanyZone, StaffAvailability, StaffChanges, StaffDetail, StaffSchedule } from '@/types';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -10,6 +12,7 @@ import { formatDateDO } from '@/utils/format';
 import { showToast } from '@/utils/toast';
 import { validatePasswordRules, ACCOUNT_TEXTS } from '@/features/account/passwordUtils';
 import type { AccionCuenta } from './DialogoCuentaPersonal';
+import { mensajePersonal } from './conflictos';
 
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const DISPONIBILIDAD: Record<StaffAvailability, string> = {
@@ -52,8 +55,13 @@ interface Props {
 /**
  * X5 (WEB-010, TRANS-012, MOB-003) · Ficha del personal: foto, datos de trabajo (`PATCH /empresa/personal/{id}`),
  * acceso a la app (`PATCH …/credenciales`), verificación con reenvío de documentos y estado de la cuenta.
+ *
+ * Y5: la misma ficha en el backoffice (`/admin/personal/{id}`, con motivo en cada escritura). Ahí no salen el acceso a
+ * la app ni las acciones de la cuenta: esas siguen en Cuentas.
  */
 export const FichaPersonal: React.FC<Props> = ({ id, soloLectura, alCambiar, alPedirAccion }) => {
+  const { personal: staffRepository, empresa: companyRepository, catalogo: catalogRepository } = useRepositoriosEmpresa();
+  const enBackoffice = useEnBackoffice();
   const [ficha, setFicha] = useState<StaffDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [zonas, setZonas] = useState<CompanyZone[]>([]);
@@ -100,7 +108,7 @@ export const FichaPersonal: React.FC<Props> = ({ id, soloLectura, alCambiar, alP
     } catch (err) {
       setError(err);
     }
-  }, [id]);
+  }, [id, staffRepository, companyRepository, catalogRepository]);
 
   useEffect(() => {
     void cargar();
@@ -117,7 +125,7 @@ export const FichaPersonal: React.FC<Props> = ({ id, soloLectura, alCambiar, alP
       showToast('Guardamos la foto.', 'success');
       alCambiar();
     } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo subir la foto.'), 'error');
+      if (!esCancelado(err)) showToast(getErrorMessage(err, 'No se pudo subir la foto.'), 'error');
     } finally {
       setOcupado(null);
       if (archivoFoto.current) archivoFoto.current.value = '';
@@ -147,7 +155,7 @@ export const FichaPersonal: React.FC<Props> = ({ id, soloLectura, alCambiar, alP
       showToast('Guardamos los datos.', 'success');
       alCambiar();
     } catch (err) {
-      setErrorDatos(getErrorMessage(err, 'No se pudieron guardar los datos.'));
+      if (!esCancelado(err)) setErrorDatos(mensajePersonal(err, 'No se pudieron guardar los datos.'));
     } finally {
       setOcupado(null);
     }
@@ -193,7 +201,7 @@ export const FichaPersonal: React.FC<Props> = ({ id, soloLectura, alCambiar, alP
       showToast('Enviamos los documentos. Poppins los revisará.', 'success');
       alCambiar();
     } catch (err) {
-      setErrorDocumentos(getErrorMessage(err, 'No se pudieron enviar los documentos.'));
+      if (!esCancelado(err)) setErrorDocumentos(getErrorMessage(err, 'No se pudieron enviar los documentos.'));
     } finally {
       setOcupado(null);
     }
@@ -325,7 +333,7 @@ export const FichaPersonal: React.FC<Props> = ({ id, soloLectura, alCambiar, alP
         </form>
       </Bloque>
 
-      {!soloLectura && (
+      {!soloLectura && !enBackoffice && (
         <Bloque titulo="Acceso a la app">
           <form onSubmit={guardarAcceso} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div className="proto-muted">Hoy entra con {ficha.email}.</div>
@@ -368,7 +376,7 @@ export const FichaPersonal: React.FC<Props> = ({ id, soloLectura, alCambiar, alP
           ))
         )}
         {!soloLectura && ficha.status !== 'aprobada' && (
-          <form onSubmit={reenviar} aria-label="Reenviar documentos del personal" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <form onSubmit={reenviar} aria-label={verificaciones.length === 0 ? 'Subir documentos del personal' : 'Reenviar documentos del personal'} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <label style={etiqueta}>
               Cédula de identidad
               <input type="file" accept=".pdf,image/jpeg,image/png" onChange={(e) => setCedula(e.target.files?.[0] ?? null)} />
@@ -383,13 +391,20 @@ export const FichaPersonal: React.FC<Props> = ({ id, soloLectura, alCambiar, alP
               </div>
             )}
             <button type="submit" className="tbtn pri" style={{ alignSelf: 'flex-start' }} disabled={bloqueado || !cedula || !antecedentes}>
-              {ocupado === 'documentos' ? 'Enviando…' : 'Reenviar documentos'}
+              {ocupado === 'documentos' ? 'Enviando…' : verificaciones.length === 0 ? 'Subir documentos' : 'Reenviar documentos'}
             </button>
           </form>
         )}
       </Bloque>
 
-      {!soloLectura && (
+      {enBackoffice && (
+        <div className="proto-muted">
+          Suspender, reactivar, eliminar o cambiar el acceso a la app se hace desde Cuentas.{' '}
+          <Link to={`/admin/usuarios?id=personal.${ficha.id}`}>Abrir la cuenta</Link>
+        </div>
+      )}
+
+      {!soloLectura && !enBackoffice && (
         <Bloque titulo="Cuenta">
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" className="tbtn" disabled={bloqueado} onClick={() => alPedirAccion(ficha.accountStatus === 'suspendida' ? 'reactivar' : 'suspender', ficha)}>

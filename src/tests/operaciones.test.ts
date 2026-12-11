@@ -9,6 +9,7 @@ import {
   CatalogRepository,
   CompanyRepository,
   ResponsablesRepository,
+  StaffRepository,
   type DestinoEmpresa,
   availabilityRepository,
   bookingRepository,
@@ -28,6 +29,7 @@ import {
   adminConfigRepo,
   adminFinanceRepo,
   adminIncidentRepo,
+  adminNoticeRepo,
   adminReportRepo,
   adminReviewRepo,
   adminSectorRepo,
@@ -425,7 +427,13 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     const cupo = ejemplo('POST', '/admin/empresas/{id}/cupos', { idCupo: SUB, advertencia: 'La capacidad supera al personal asignable' });
     api = instalarApiFalsa({
       'POST /admin/empresas': ejemplo('POST', '/admin/empresas', { correoEnviado: false }),
-      [`GET ${base}`]: ejemplo('GET', '/admin/empresas/{id}', { idEmpresa: ID, estado: 'pendiente' }),
+      [`GET ${base}`]: ejemplo('GET', '/admin/empresas/{id}', {
+        idEmpresa: ID,
+        estado: 'pendiente',
+        banco: 'Banco Popular',
+        numeroCuentaEnmascarado: '•••• 5678',
+        logoUrl: null,
+      }),
       [`PATCH ${base}`]: ejemplo('PATCH', '/admin/empresas/{id}', { idEmpresa: ID, rnc: '101234567' }),
       [`PUT ${base}/logo`]: ejemplo('PUT', '/admin/empresas/{id}/logo', { idEmpresa: ID }),
       [`POST ${base}/verificacion/documentos`]: ejemplo('POST', '/admin/empresas/{id}/verificacion/documentos'),
@@ -464,8 +472,8 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     });
     expect(alta.correoEnviado).toBe(false);
 
-    // Perfil: la ficha del backoffice no trae banco ni cuenta; el PATCH lleva solo lo que cambió y el motivo.
-    expect(await empresa.getProfile()).toMatchObject({ id: ID, sinDatosBancarios: true, bank: null });
+    // Perfil: la ficha del backoffice trae banco y cuenta enmascarada (adenda de G7); el PATCH lleva solo lo que cambió y el motivo.
+    expect(await empresa.getProfile()).toMatchObject({ id: ID, bank: 'Banco Popular', maskedAccountNumber: '•••• 5678', logoUrl: null });
     expect((await empresa.guardarPerfil({ rnc: '101234567', motivo: MOTIVO })).rnc).toBe('101234567');
     expect(peticion()).toMatchObject({ metodo: 'PATCH', ruta: base, cuerpo: { rnc: '101234567', motivo: MOTIVO } });
 
@@ -511,6 +519,166 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect(peticion().cuerpo).toEqual({ nombres: 'Pedro', apellidos: 'Gómez', correo: 'pedro@brillante.do', versionPolitica: '1.0', motivo: MOTIVO });
     await responsables.update(SUB, { telefono: null, motivo: MOTIVO });
     expect(peticion()).toMatchObject({ metodo: 'PATCH', ruta: `/admin/responsables/${SUB}` });
+  });
+
+  it('Y5 · personal: lista, alta sin contraseña ni documentos, ficha, edición, foto y documentos con motivo', async () => {
+    const SUB = uuid(501);
+    const MOTIVO = 'Lo pidió la empresa por correo';
+    const personal = new StaffRepository({ tipo: 'admin', idEmpresa: ID, pedirMotivo: async () => MOTIVO });
+    const detalle = ejemplo('GET', '/admin/personal/{id}', { idPersonal: SUB });
+    api = instalarApiFalsa({
+      [`GET /admin/empresas/${ID}/personal`]: ejemplo('GET', '/admin/empresas/{id}/personal'),
+      [`POST /admin/empresas/${ID}/personal`]: ejemplo('POST', '/admin/empresas/{id}/personal', { idPersonal: SUB, correoEnviado: false }),
+      [`GET /admin/personal/${SUB}`]: detalle,
+      [`PATCH /admin/personal/${SUB}`]: detalle,
+      [`PUT /admin/personal/${SUB}/foto`]: detalle,
+      [`POST /admin/personal/${SUB}/documentos`]: detalle,
+    });
+    const peticion = () => api!.ultima();
+
+    expect((await personal.list()).length).toBeGreaterThan(0);
+    const alta = await personal.create(
+      {
+        firstName: ' Ana ',
+        lastName: 'Gómez',
+        email: 'ana@limpia.do',
+        zoneId: ID2,
+        categoryIds: [ID],
+        schedule: [{ day: 1, start: '08:00', end: '17:00' }],
+        policyVersion: '1.0',
+        idCard: null,
+        criminalRecord: null,
+      },
+      'Alta pedida por la empresa'
+    );
+    expect(alta).toMatchObject({ personal: { id: SUB }, correoEnviado: false });
+    expect(peticion().cuerpo).toEqual({
+      nombres: 'Ana',
+      apellidos: 'Gómez',
+      correo: 'ana@limpia.do',
+      versionPolitica: '1.0',
+      idZona: ID2,
+      categorias: [ID],
+      horarios: [{ dia: 1, horaInicio: '08:00', horaFin: '17:00' }],
+      motivo: 'Alta pedida por la empresa',
+    });
+    expect(peticion().cabeceras['Idempotency-Key']).toBeUndefined();
+
+    expect((await personal.getById(SUB)).id).toBe(SUB);
+    await personal.update(SUB, { availability: 'vacaciones' });
+    expect(peticion()).toMatchObject({ metodo: 'PATCH', ruta: `/admin/personal/${SUB}`, cuerpo: { estadoDisponibilidad: 'vacaciones', motivo: MOTIVO } });
+
+    await personal.uploadPhoto(SUB, new File(['jpg'], 'ana.jpg', { type: 'image/jpeg' }));
+    expect(peticion().formData?.get('motivo')).toBe(MOTIVO);
+    await personal.resubmitDocuments(SUB, {
+      idCard: new File(['x'], 'cedula.pdf', { type: 'application/pdf' }),
+      criminalRecord: new File(['x'], 'antecedentes.pdf', { type: 'application/pdf' }),
+    });
+    expect(peticion()).toMatchObject({ metodo: 'POST', ruta: `/admin/personal/${SUB}/documentos` });
+    expect(peticion().formData?.get('motivo')).toBe(MOTIVO);
+  });
+
+  it('Y6 · reservas: alta desde un ticket, instrucciones, personal sugerido, asignar, reasignar, reprogramar y revisión con motivo', async () => {
+    const SUB = uuid(601);
+    const TICKET = uuid(602);
+    const CUPO = uuid(603);
+    const MOTIVO = 'El cliente lo pidió en el ticket';
+    const reserva = ejemplo('GET', '/admin/reservas/{id}', { idReserva: SUB });
+    api = instalarApiFalsa({
+      'POST /admin/reservas': ejemplo('POST', '/admin/reservas', {
+        idReserva: SUB,
+        estado: 'agendada',
+        sesionPago: { referencia: 'REF-1', urlPago: 'https://pasarela.do/pagar/REF-1', expira: '2026-12-11T10:25:00-04:00' },
+      }),
+      [`PATCH /admin/reservas/${SUB}`]: reserva,
+      [`GET /admin/reservas/${SUB}/personal-sugerido`]: { elementos: [{ idPersonal: ID, nombres: 'Ana', apellidos: 'Gómez' }] },
+      [`POST /admin/reservas/${SUB}/asignar`]: reserva,
+      [`POST /admin/reservas/${SUB}/reasignar`]: reserva,
+      [`POST /admin/reservas/${SUB}/reprogramar`]: ejemplo('POST', '/admin/reservas/{id}/reprogramar', { idReserva: SUB, personalRetirado: true }),
+      [`POST /admin/reservas/${SUB}/resolver-revision`]: ejemplo('POST', '/admin/reservas/{id}/resolver-revision', { idReserva: SUB, reembolsoCentavos: 50000 }),
+    });
+    const peticion = () => api!.ultima();
+
+    const creada = await adminBookingRepo.create(
+      { householdId: ID, addressId: ID2, categoryId: ID, slotId: CUPO, addonIds: [], paymentMethodId: ID2, ticketId: TICKET, notes: '  ' },
+      MOTIVO,
+      'clave-de-prueba-123'
+    );
+    expect(creada.payment).toEqual({ reference: 'REF-1', url: 'https://pasarela.do/pagar/REF-1', expiresAt: '2026-12-11T10:25:00-04:00' });
+    // La empresa sale del cupo: no se envía idEmpresa; la clave de idempotencia es la del formulario.
+    expect(peticion().cuerpo).toEqual({ idUsuario: ID, idDireccion: ID2, idCategoria: ID, idCupo: CUPO, adicionales: [], idMetodoPago: ID2, idTicket: TICKET, motivo: MOTIVO });
+    expect(peticion().cabeceras['Idempotency-Key']).toBe('clave-de-prueba-123');
+
+    await adminBookingRepo.updateInstructions(SUB, '  ', MOTIVO);
+    expect(peticion().cuerpo).toEqual({ instrucciones: null, motivo: MOTIVO });
+    expect(await adminBookingRepo.suggestedStaff(SUB)).toEqual([{ id: ID, name: 'Ana Gómez' }]);
+    await adminBookingRepo.assignStaff(SUB, ID, MOTIVO, false);
+    expect(peticion()).toMatchObject({ ruta: `/admin/reservas/${SUB}/asignar`, cuerpo: { idPersonal: ID, motivo: MOTIVO } });
+    await adminBookingRepo.assignStaff(SUB, ID, MOTIVO, true);
+    expect(peticion().ruta).toBe(`/admin/reservas/${SUB}/reasignar`);
+    expect((await adminBookingRepo.reschedule(SUB, CUPO, TICKET, MOTIVO)).staffRemoved).toBe(true);
+    expect(peticion().cuerpo).toEqual({ idCupo: CUPO, idTicket: TICKET, motivo: MOTIVO });
+    await adminBookingRepo.resolveReview(SUB, { action: 'completar', finishedAt: '2026-12-10T15:30:00-04:00' }, MOTIVO);
+    expect(peticion().cuerpo).toEqual({ accion: 'completar', horaFinReal: '2026-12-10T15:30:00-04:00', motivo: MOTIVO });
+    const revisada = await adminBookingRepo.resolveReview(SUB, { action: 'cancelar', refundRD: 500 }, MOTIVO);
+    expect(peticion().cuerpo).toEqual({ accion: 'cancelar', montoReembolsoCentavos: 50000, motivo: MOTIVO });
+    expect(revisada.refundRD).toBe(500);
+  });
+
+  it('Y7 · tickets a nombre de otro, reabrir, tipo y prioridad, incidencia y avisos, todo con motivo', async () => {
+    const SUB = uuid(701);
+    const RESERVA = uuid(702);
+    const MOTIVO = 'El hogar llamó al centro de servicio';
+    const ticket = ejemplo('GET', '/admin/tickets/{id}', { idTicket: SUB });
+    api = instalarApiFalsa({
+      'POST /admin/tickets': ticket,
+      [`POST /admin/tickets/${SUB}/reabrir`]: ticket,
+      [`PATCH /admin/tickets/${SUB}`]: ticket,
+      'POST /admin/incidencias': ejemplo('POST', '/admin/incidencias', { idReserva: RESERVA }),
+      'POST /admin/notificaciones': ejemplo('POST', '/admin/notificaciones', { destino: 'rol', rol: 'hogar', estado: 'en_cola' }),
+    });
+    const peticion = () => api!.ultima();
+
+    await adminTicketRepo.create(
+      { onBehalf: { kind: 'hogar', householdId: ID }, bookingId: RESERVA, type: 'cobro_incorrecto', priority: 'alta', subject: ' Cobro doble ', message: 'Le cobraron dos veces' },
+      MOTIVO
+    );
+    expect(peticion().cuerpo).toEqual({
+      idUsuario: ID,
+      idReserva: RESERVA,
+      tipo: 'cobro_incorrecto',
+      prioridad: 'alta',
+      asunto: 'Cobro doble',
+      mensaje: 'Le cobraron dos veces',
+      motivo: MOTIVO,
+    });
+    await adminTicketRepo.create(
+      { onBehalf: { kind: 'responsable', managerId: ID2 }, type: 'solicitud_categoria', priority: 'baja', subject: 'Nueva categoría', message: 'Quieren ofrecer jardinería' },
+      MOTIVO
+    );
+    expect(peticion().cuerpo).toEqual({
+      idResponsable: ID2,
+      tipo: 'solicitud_categoria',
+      prioridad: 'baja',
+      asunto: 'Nueva categoría',
+      mensaje: 'Quieren ofrecer jardinería',
+      motivo: MOTIVO,
+    });
+
+    await adminTicketRepo.reopen(SUB, MOTIVO);
+    expect(peticion()).toMatchObject({ ruta: `/admin/tickets/${SUB}/reabrir`, cuerpo: { motivo: MOTIVO } });
+    await adminTicketRepo.reclassify(SUB, { priority: 'alta' }, MOTIVO);
+    expect(peticion()).toMatchObject({ metodo: 'PATCH', cuerpo: { prioridad: 'alta', motivo: MOTIVO } });
+    expect(peticion().cuerpo).not.toHaveProperty('tipo');
+
+    expect((await adminIncidentRepo.create(RESERVA, 'acceso_denegado', ' Nadie abre ', MOTIVO)).bookingId).toBe(RESERVA);
+    expect(peticion().cuerpo).toEqual({ idReserva: RESERVA, tipo: 'acceso_denegado', descripcion: 'Nadie abre', motivo: MOTIVO });
+
+    // Los avisos llegan también a la app: nunca sin motivo.
+    expect((await adminNoticeRepo.send({ title: 'Mantenimiento', message: 'El domingo', target: { kind: 'rol', role: 'hogar' } }, MOTIVO)).status).toBe('en_cola');
+    expect(peticion().cuerpo).toEqual({ titulo: 'Mantenimiento', mensaje: 'El domingo', destino: 'rol', rol: 'hogar', motivo: MOTIVO });
+    await adminNoticeRepo.send({ title: 'Documentos', message: 'Suba su cédula', target: { kind: 'personal', id: ID } }, MOTIVO);
+    expect(peticion().cuerpo).toEqual({ titulo: 'Documentos', mensaje: 'Suba su cédula', destino: 'personal', idDestino: ID, motivo: MOTIVO });
   });
 
   it('cuentas y administradores', async () => {
@@ -630,7 +798,8 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect(api.peticiones.find((p) => p.ruta.endsWith('/mensajes'))?.cuerpo).toEqual({ contenido: 'Estamos revisando tu caso' });
 
     await adminReviewRepo.list({ estadoModeracion: 'reportada' });
-    await adminReviewRepo.moderate(ID, 'oculta');
+    await adminReviewRepo.moderate(ID, 'oculta', 'Lenguaje ofensivo hacia el personal');
+    expect(api.ultima().cuerpo).toEqual({ estado: 'oculta', motivo: 'Lenguaje ofensivo hacia el personal' });
 
     await adminIncidentRepo.list({ estado: 'abierta', tipo: 'dano_material' });
     expect(api.ultima().consulta).toMatchObject({ estado: 'abierta', tipo: 'dano_material' });

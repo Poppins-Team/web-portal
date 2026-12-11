@@ -82,6 +82,13 @@ function operacion(metodo: string, ruta: string): { plantilla: string; op: Opera
   return { plantilla, op };
 }
 
+/** El código de éxito que el contrato declara para la operación (200, 201, 202…), para que la API falsa responda igual. */
+export function codigoExito(metodo: string, ruta: string): number {
+  const { op } = operacion(metodo, ruta);
+  const codigo = Object.keys(op.responses ?? {}).find((c) => c.startsWith('2'));
+  return codigo ? Number(codigo) : 200;
+}
+
 const cache = new Map<string, ValidateFunction>();
 
 function compilar(clave: string, esquema: Esquema, ajv: Ajv2020): ValidateFunction {

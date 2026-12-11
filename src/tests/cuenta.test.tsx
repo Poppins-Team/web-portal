@@ -170,6 +170,37 @@ describe('PW-40 · Bandeja de avisos: contador, marcar uno y todos', () => {
   });
 });
 
+describe('Y7 · Aviso del administrador en la bandeja (G7)', () => {
+  it('empresa: sale como "Aviso de Poppins" con "título: mensaje" y no abre ninguna pantalla', async () => {
+    sesionEmpresa();
+    api = instalarApiFalsa({
+      'GET /notificaciones': {
+        elementos: [
+          {
+            idNotificacion: uuid(34),
+            tipo: 'aviso_administrador',
+            mensaje: 'Mantenimiento: La app estará en mantenimiento el domingo',
+            leida: false,
+            estadoEnvio: 'enviado',
+            fecha: '2026-12-11T09:00:00.000Z',
+          },
+        ],
+        sinLeer: 1,
+        pagina: 1,
+        limite: 20,
+        total: 1,
+      },
+      'GET /empresa/agenda': ejemplo('GET', '/empresa/agenda'),
+    });
+    portalEmpresa('/empresa/avisos');
+    const [aviso] = await screen.findAllByTestId('aviso');
+    expect(within(aviso).getByText('Aviso de Poppins')).toBeInTheDocument();
+    expect(within(aviso).getByText('Mantenimiento: La app estará en mantenimiento el domingo')).toBeInTheDocument();
+    expect(within(aviso).queryByRole('button', { name: 'Abrir' })).not.toBeInTheDocument();
+    expect(within(aviso).getByRole('button', { name: 'Marcar como leído' })).toBeInTheDocument();
+  });
+});
+
 describe('PW-41 · "Mi cuenta": contraseña con la regla y cierre de otras sesiones', () => {
   it('rechaza una contraseña sin números sin llamar a la API; con la regla, la cambia y pide volver a entrar', async () => {
     sesionEmpresa();

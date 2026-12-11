@@ -5,11 +5,13 @@ import {
   companyRepository,
   PORTAL,
   responsablesRepository,
+  staffRepository,
   type AvailabilityRepository,
   type CatalogRepository,
   type CompanyRepository,
   type DestinoEmpresa,
   type ResponsablesRepository,
+  type StaffRepository,
 } from '@/repositories';
 import { useSoloLectura } from '@/store/authStore';
 
@@ -24,8 +26,11 @@ export interface RepositoriosEmpresa {
   catalogo: CatalogRepository;
   cupos: AvailabilityRepository;
   responsables: ResponsablesRepository;
+  personal: StaffRepository;
   /** Backoffice: `true` sin `manage_companies` (las lecturas siguen con `view_companies`). En el portal no se usa. */
   soloLectura?: boolean;
+  /** Backoffice (Y5): `true` sin `manage_staff`. En el portal no se usa. */
+  soloLecturaPersonal?: boolean;
 }
 
 export const REPOSITORIOS_PORTAL: RepositoriosEmpresa = {
@@ -34,6 +39,7 @@ export const REPOSITORIOS_PORTAL: RepositoriosEmpresa = {
   catalogo: catalogRepository,
   cupos: availabilityRepository,
   responsables: responsablesRepository,
+  personal: staffRepository,
 };
 
 export const ContextoEmpresa = createContext<RepositoriosEmpresa>(REPOSITORIOS_PORTAL);
@@ -48,4 +54,11 @@ export function useSoloLecturaEmpresa(): boolean {
   const { soloLectura } = useRepositoriosEmpresa();
   const delPortal = useSoloLectura();
   return soloLectura ?? delPortal;
+}
+
+/** Solo lectura del personal: en el backoffice, sin `manage_staff`; en el portal, por el estado de la empresa. */
+export function useSoloLecturaPersonal(): boolean {
+  const { soloLecturaPersonal } = useRepositoriosEmpresa();
+  const delPortal = useSoloLectura();
+  return soloLecturaPersonal ?? delPortal;
 }

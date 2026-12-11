@@ -6,6 +6,7 @@ import {
   CompanyRepository,
   MotivoCancelado,
   ResponsablesRepository,
+  StaffRepository,
   type AccionConMotivo,
   type DestinoEmpresa,
   type PedirMotivo,
@@ -24,11 +25,13 @@ interface Pendiente {
 /**
  * Pone las pantallas del portal de la empresa a trabajar desde el backoffice (Y4): sus repositorios hablan con
  * `/admin/empresas/{id}/...` y, antes de cada escritura de un clic, este diálogo muestra qué va a pasar y pide el motivo
- * (5 a 500). Los botones aparecen con `manage_companies`; sin ella, todo queda de solo lectura (`view_companies`).
+ * (5 a 500). Los botones aparecen con `manage_companies` (el personal, con `manage_staff`); sin ella, todo queda de
+ * solo lectura (`view_companies`).
  */
 export const ProveedorEmpresaAdmin: React.FC<{ idEmpresa: string; children: React.ReactNode }> = ({ idEmpresa, children }) => {
   const puede = usePuede();
   const soloLectura = !puede('manage_companies');
+  const soloLecturaPersonal = !puede('manage_staff');
   const idMotivo = useId();
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -57,9 +60,11 @@ export const ProveedorEmpresaAdmin: React.FC<{ idEmpresa: string; children: Reac
       catalogo: new CatalogRepository(destino),
       cupos: new AvailabilityRepository(destino),
       responsables: new ResponsablesRepository(destino),
+      personal: new StaffRepository(destino),
       soloLectura,
+      soloLecturaPersonal,
     };
-  }, [idEmpresa, pedirMotivo, soloLectura]);
+  }, [idEmpresa, pedirMotivo, soloLectura, soloLecturaPersonal]);
 
   const cerrar = (resultado: { motivo: string } | null) => {
     const p = actual.current;

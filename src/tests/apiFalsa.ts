@@ -4,7 +4,7 @@
  * respuesta). Una prueba que no cumple el contrato falla aunque el mapeador la acepte.
  */
 import { vi } from 'vitest';
-import { validarContrato, validarEsquema } from './contrato';
+import { codigoExito, validarContrato, validarEsquema } from './contrato';
 
 /** "MÉTODO /plantilla" de cada operación que respondió bien y pasó por `validarContrato` en este archivo de pruebas. */
 export const operacionesProbadas = new Set<string>();
@@ -103,7 +103,7 @@ export function instalarApiFalsa(respuestas: Record<string, Respuesta>, opciones
     operacionesProbadas.add(`${metodo} ${plantilla}`);
     if (valor === undefined) return new Response(null, { status: 204 });
     return new Response(JSON.stringify(valor), {
-      status: metodo === 'POST' && ruta.split('/').length <= 3 ? 201 : 200,
+      status: codigoExito(metodo, ruta),
       headers: { 'Content-Type': 'application/json' },
     });
     } catch (err) {

@@ -4,7 +4,6 @@ import { STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
 import { fechaSD, horaSD } from '@/utils/dates';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { adminBookingRepo, adminCatalogRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { CampoBusqueda, FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
 import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
@@ -12,9 +11,11 @@ import { useNavigate } from 'react-router-dom';
 import { usePuede } from '../capacidades';
 import type { AdminBookingDetail, AdminBookingStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
-import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
-import { getErrorMessage } from '@/lib/api';
+import { Chips, EstadoLista, mensajeError } from '../components/Lista';
 import { showToast } from '@/utils/toast';
+import { AccionesReserva } from '../reservas/AccionesReserva';
+import { NuevaIncidencia } from '../soporte/NuevaIncidencia';
+import { admiteIncidencia } from '../soporte/comun';
 
 const ESTADOS: { valor: '' | AdminBookingStatus; etiqueta: string }[] = [
   { valor: '', etiqueta: 'Todas' },
@@ -37,6 +38,9 @@ const ORDEN = [
  * servicio, empresa, personal, cliente, rango de fechas y orden), paginación de 25 y detalle en un
  * panel lateral (`?id=`) con el historial de la bitácora. Se actualiza al volver a la pestaña y cada
  * 60 s. "Cancelar por intervención" (`manage_bookings`) deja que el servidor calcule el reembolso.
+ *
+ * Y6 (G6): con `manage_bookings`, asignar o reasignar del personal sugerido, editar instrucciones y resolver las que
+ * requieren revisión (bandeja "Requieren revisión"), siempre con motivo. Reprogramar sale solo desde un ticket.
  */
 export const AdminBookingsPage: React.FC = () => {
   const puede = usePuede();
@@ -87,11 +91,6 @@ export const AdminBookingsPage: React.FC = () => {
   const selectedId = url.abierto;
   const [detail, setDetail] = useState<AdminBookingDetail | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
-  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
-  const [cancelReason, setCancelReason] = useState('');
-  const [cancelling, setCancelling] = useState(false);
-
-  const canCancel = puede('manage_bookings');
 
   const loadDetail = useCallback(async (id: string) => {
     if (!id) {
@@ -110,26 +109,10 @@ export const AdminBookingsPage: React.FC = () => {
     void loadDetail(selectedId);
   }, [selectedId, loadDetail]);
 
-  const handleConfirmInterventionCancel = async () => {
+  const trasCambio = () => {
     if (!detail) return;
-    setCancelling(true);
-    try {
-      const res = await adminBookingRepo.cancelByIntervention(detail.id, cancelReason);
-      setCancelDialogOpen(false);
-      setCancelReason('');
-      showToast(
-        `Reserva ${detail.code} cancelada por intervención. Reembolso: ${formatCurrencyRD(res.refundRD)}.`,
-        'warning'
-      );
-      await Promise.all([lista.recargar(), loadDetail(detail.id)]);
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo cancelar la reserva.'), 'error');
-    } finally {
-      setCancelling(false);
-    }
+    void Promise.all([lista.recargar(), loadDetail(detail.id)]);
   };
-
-  const puedeCancelar = canCancel && detail && detail.status !== 'completada' && detail.status !== 'cancelada';
 
   return (
     <div className="proto-pane">
@@ -335,17 +318,10 @@ export const AdminBookingsPage: React.FC = () => {
               )}
 
               <EspacioAcciones>
-                {puedeCancelar && (
-                  <button
-                    className="tbtn dg"
-                    style={{ alignSelf: 'flex-start' }}
-                    onClick={() => {
-                      setCancelReason('');
-                      setCancelDialogOpen(true);
-                    }}
-                  >
-                    ✕ Cancelar por intervención
-                  </button>
+                {puede('manage_bookings') && <AccionesReserva key={`${detail.id}-${detail.status}-${detail.staff?.id ?? ''}`} reserva={detail} onCambio={trasCambio} />}
+                {/* Y7 (G7): incidencia a nombre del personal asignado, con `support_operations`. */}
+                {puede('support_operations') && admiteIncidencia(detail) && (
+                  <NuevaIncidencia key={`incidencia-${detail.id}`} reserva={detail} onCambio={trasCambio} />
                 )}
               </EspacioAcciones>
 
@@ -355,26 +331,6 @@ export const AdminBookingsPage: React.FC = () => {
         </PanelDetalle>
       </div>
 
-      <ConfirmDialog
-        isOpen={cancelDialogOpen}
-        onCancel={() => setCancelDialogOpen(false)}
-        onConfirm={handleConfirmInterventionCancel}
-        title={`¿Cancelar la reserva ${detail?.code ?? ''} por intervención?`}
-        description="Se cancelará la reserva y el servidor calculará el reembolso que corresponde al hogar. Debes indicar el motivo."
-        confirmLabel="Confirmar cancelación"
-        variant="danger"
-        isLoading={cancelling}
-      >
-        <div style={{ marginTop: 10 }}>
-          <input
-            type="text"
-            value={cancelReason}
-            onChange={(e) => setCancelReason(e.target.value)}
-            placeholder="Motivo de la intervención (obligatorio)"
-            style={estiloCampo}
-          />
-        </div>
-      </ConfirmDialog>
     </div>
   );
 };

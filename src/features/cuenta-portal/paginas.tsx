@@ -21,7 +21,7 @@ export const AvisosAdminPage: React.FC = () => {
     <BandejaAvisos
       destino={(tipo) => {
         const ruta = DESTINO_ADMIN[tipo];
-        return puedeEntrar(user, ruta.split('?')[0]) ? ruta : null;
+        return ruta && puedeEntrar(user, ruta.split('?')[0]) ? ruta : null;
       }}
     />
   );
