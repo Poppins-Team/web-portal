@@ -36,7 +36,7 @@ function mapVerificacion(v: ApiVerificacion): CompanyVerification {
   return { companyStatus: v.estado, history: mapHistorial(v.historial) };
 }
 
-/** La ficha del backoffice como perfil: sin banco, cuenta ni logo (no vienen en `EmpresaAdmin`). */
+/** La ficha del backoffice como perfil. Banco, cuenta enmascarada y logo llegan con la adenda de G7 (backend 1c02c0c). */
 function perfilDeFicha(e: ApiEmpresaAdmin): CompanyProfile {
   return {
     id: e.idEmpresa,
@@ -47,15 +47,14 @@ function perfilDeFicha(e: ApiEmpresaAdmin): CompanyProfile {
     phone: e.telefono,
     address: e.direccionFiscal,
     description: e.descripcion,
-    logoUrl: null,
-    bank: null,
-    maskedAccountNumber: null,
+    logoUrl: e.logoUrl ?? null,
+    bank: e.banco ?? null,
+    maskedAccountNumber: e.numeroCuentaEnmascarado ?? null,
     status: e.estado,
     certifiedAt: e.fechaCertificacion ?? null,
     commissionRate: e.tasaComision,
     rating: e.calificacionPromedio,
     totalReviews: e.totalResenas,
-    sinDatosBancarios: true,
   };
 }
 

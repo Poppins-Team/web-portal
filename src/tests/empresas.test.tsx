@@ -72,6 +72,10 @@ const ficha = (sobre: Record<string, unknown> = {}) =>
     zonas: [],
     responsables: [],
     verificaciones: [],
+    // Adenda de G7 (backend 1c02c0c): la ficha trae banco, cuenta enmascarada y logo.
+    banco: 'Banco Popular',
+    numeroCuentaEnmascarado: '•••• 5678',
+    logoUrl: null,
     ...sobre,
   });
 
@@ -227,9 +231,10 @@ describe('PW-62 · Datos de la empresa: el mismo formulario del portal, solo lo 
     });
     const panel = await abrirPestana('Datos, logo y zonas');
     const form = await within(panel).findByRole('form', { name: 'Perfil de la empresa' });
-    // En el backoffice los datos legales se editan; la ficha no trae el banco ni la cuenta.
+    // En el backoffice los datos legales se editan; la ficha trae el banco y la cuenta enmascarada (adenda de G7).
     expect(within(form).getByLabelText('Razón social')).toHaveValue('Limpieza Brillante SRL');
-    expect(within(form).getByText('No se ve desde el backoffice')).toBeInTheDocument();
+    expect(within(form).getByLabelText('Banco')).toHaveValue('Banco Popular');
+    expect(within(form).getByText('•••• 5678')).toBeInTheDocument();
 
     fireEvent.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
     expect(await within(form).findByRole('alert')).toHaveTextContent('No hay cambios que guardar.');

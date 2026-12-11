@@ -82,8 +82,6 @@ export const FormularioPerfilEmpresa: React.FC<FormularioPerfilEmpresaProps> = (
   const enBackoffice = useEnBackoffice();
   const legalesFijos = !enBackoffice;
   const legales = enBackoffice ? 'Datos legales' : 'Datos legales (no editables)';
-  // La ficha del backoffice no trae el banco: sin escribir uno, el campo no viaja.
-  const bancoDesconocido = perfil.sinDatosBancarios === true;
 
   const campos: CampoFormulario[] = [
     { nombre: 'razonSocial', etiqueta: 'Razón social', seccion: legales, soloLectura: legalesFijos },
@@ -94,14 +92,7 @@ export const FormularioPerfilEmpresa: React.FC<FormularioPerfilEmpresaProps> = (
     { nombre: 'nombreComercial', etiqueta: 'Nombre comercial', seccion: 'Datos comerciales' },
     { nombre: 'telefonoContacto', etiqueta: 'Teléfono de contacto', seccion: 'Datos comerciales' },
     { nombre: 'descripcion', etiqueta: 'Descripción', tipo: 'textarea', seccion: 'Datos comerciales' },
-    {
-      nombre: 'banco',
-      etiqueta: 'Banco',
-      seccion: 'Cuenta para liquidaciones',
-      ...(bancoDesconocido
-        ? { aCuerpo: cuentaACuerpo, placeholder: 'La ficha no lo muestra; escribe uno para cambiarlo' }
-        : {}),
-    },
+    { nombre: 'banco', etiqueta: 'Banco', seccion: 'Cuenta para liquidaciones' },
     {
       nombre: 'numeroCuenta',
       etiqueta: 'Número de cuenta',
@@ -111,7 +102,7 @@ export const FormularioPerfilEmpresa: React.FC<FormularioPerfilEmpresaProps> = (
         <CampoCuenta
           {...props}
           soloLectura={soloLectura}
-          actual={bancoDesconocido ? 'No se ve desde el backoffice' : perfil.maskedAccountNumber ?? 'Sin cuenta registrada'}
+          actual={perfil.maskedAccountNumber ?? 'Sin cuenta registrada'}
         />
       ),
     },
@@ -134,7 +125,7 @@ export const FormularioPerfilEmpresa: React.FC<FormularioPerfilEmpresaProps> = (
         nombreComercial: perfil.commercialName,
         telefonoContacto: perfil.phone,
         descripcion: perfil.description ?? '',
-        banco: bancoDesconocido ? undefined : perfil.bank ?? '',
+        banco: perfil.bank ?? '',
         numeroCuenta: undefined,
       }}
       erroresPorCodigo={enBackoffice ? ERRORES : {}}

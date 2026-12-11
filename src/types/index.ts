@@ -291,11 +291,6 @@ export interface CompanyProfile {
   commissionRate: number | null;
   rating: number;
   totalReviews: number;
-  /**
-   * Y4: la ficha del backoffice (`GET /admin/empresas/{id}`) no trae banco, cuenta ni logo. Con `true`, esos
-   * datos no se conocen (no es que estén vacíos) hasta que un guardado devuelva el perfil completo.
-   */
-  sinDatosBancarios?: boolean;
 }
 
 export interface ReviewItem {

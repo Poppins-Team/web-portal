@@ -427,7 +427,13 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     const cupo = ejemplo('POST', '/admin/empresas/{id}/cupos', { idCupo: SUB, advertencia: 'La capacidad supera al personal asignable' });
     api = instalarApiFalsa({
       'POST /admin/empresas': ejemplo('POST', '/admin/empresas', { correoEnviado: false }),
-      [`GET ${base}`]: ejemplo('GET', '/admin/empresas/{id}', { idEmpresa: ID, estado: 'pendiente' }),
+      [`GET ${base}`]: ejemplo('GET', '/admin/empresas/{id}', {
+        idEmpresa: ID,
+        estado: 'pendiente',
+        banco: 'Banco Popular',
+        numeroCuentaEnmascarado: '•••• 5678',
+        logoUrl: null,
+      }),
       [`PATCH ${base}`]: ejemplo('PATCH', '/admin/empresas/{id}', { idEmpresa: ID, rnc: '101234567' }),
       [`PUT ${base}/logo`]: ejemplo('PUT', '/admin/empresas/{id}/logo', { idEmpresa: ID }),
       [`POST ${base}/verificacion/documentos`]: ejemplo('POST', '/admin/empresas/{id}/verificacion/documentos'),
@@ -466,8 +472,8 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     });
     expect(alta.correoEnviado).toBe(false);
 
-    // Perfil: la ficha del backoffice no trae banco ni cuenta; el PATCH lleva solo lo que cambió y el motivo.
-    expect(await empresa.getProfile()).toMatchObject({ id: ID, sinDatosBancarios: true, bank: null });
+    // Perfil: la ficha del backoffice trae banco y cuenta enmascarada (adenda de G7); el PATCH lleva solo lo que cambió y el motivo.
+    expect(await empresa.getProfile()).toMatchObject({ id: ID, bank: 'Banco Popular', maskedAccountNumber: '•••• 5678', logoUrl: null });
     expect((await empresa.guardarPerfil({ rnc: '101234567', motivo: MOTIVO })).rnc).toBe('101234567');
     expect(peticion()).toMatchObject({ metodo: 'PATCH', ruta: base, cuerpo: { rnc: '101234567', motivo: MOTIVO } });
 

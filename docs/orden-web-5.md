@@ -547,6 +547,15 @@ Además:
 - pruebas: 25 archivos y 222 pruebas;
 - `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
 
+### Adenda de G7 en la ficha de la empresa (consulta 1 de Y4)
+
+Va en su propio commit, después del de Y7. `GET /admin/empresas/{id}` ya trae `banco`, `numeroCuentaEnmascarado` y `logoUrl`:
+
+- el formulario del perfil en el backoffice muestra el banco y la cuenta enmascarada, como en el portal; ya no sale "No se ve desde el backoffice";
+- la pestaña "Datos, logo y zonas" muestra el logo actual;
+- se quitó `sinDatosBancarios`; el banco viaja solo si cambia, como los demás campos;
+- PW-62 (`empresas.test.tsx`) y el caso de Y4 de `operaciones.test.ts` lo comprueban.
+
 ### Pendiente
 
 - **Y7.4, ajustes de dinero** (Finanzas → Ajustes, "Nuevo ajuste", "Anular" y los ajustes en la liquidación; PW-66 del anexo): espera a G8.
