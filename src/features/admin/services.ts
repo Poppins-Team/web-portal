@@ -1136,8 +1136,8 @@ export const adminAdjustmentRepo = {
     return pagina(res, res.elementos.map(mapAjuste));
   },
 
-  /** Los ajustes que entrarían en la próxima liquidación de la empresa: por liquidar y sin anular (todas las páginas). */
-  async pendingFor(idEmpresa: string): Promise<AdminAdjustment[]> {
+  /** Los ajustes que entrarían en la próxima liquidación (de la empresa, o de todas): por liquidar y sin anular, todas las páginas. */
+  async pendingFor(idEmpresa?: string): Promise<AdminAdjustment[]> {
     const todos: AdminAdjustment[] = [];
     for (let p = 1; ; p++) {
       const res = await this.list({ idEmpresa, estadoLiquidacion: 'por_liquidar', anulado: 'false', pagina: p, limite: 50 });
@@ -1205,6 +1205,27 @@ function mapPagoDetalle(p: ApiPagoDetalle): AdminPaymentDetail {
   };
 }
 
+/** Tope de `idsEmpresa` en el contrato (`maxItems`). */
+export const MAX_EMPRESAS_LIQUIDACION = 100;
+
+async function enviarLiquidacion(body: Peticion<'/admin/liquidaciones', 'post'>): Promise<SettlementResult> {
+  const res = await apiClient.post<Respuesta<'/admin/liquidaciones', 'post'>>(construirRuta(RUTAS.adminLiquidaciones), body, {
+    idempotencyKey: true,
+  });
+  return {
+    settled: res.liquidados,
+    adjustments: (res.ajustes ?? []).map(mapAjuste),
+    companies: (res.empresas ?? []).map((e) => ({
+      companyId: e.idEmpresa,
+      payments: e.pagos,
+      paymentsNetRD: rd(e.netoPagosCentavos),
+      chargesRD: rd(e.cargosCentavos),
+      creditsRD: rd(e.abonosCentavos),
+      totalRD: rd(e.totalCentavos),
+    })),
+  };
+}
+
 export const adminFinanceRepo = {
   async listPayments(
     filters: Filtros<Consulta<'/admin/pagos', 'get'>> & { estado?: AdminPayment['status'] } = {}
@@ -1238,24 +1259,17 @@ export const adminFinanceRepo = {
    */
   async settle(idsPago: string[]): Promise<SettlementResult> {
     if (idsPago.length === 0) throw new Error('Selecciona al menos un pago por liquidar.');
-    const body: Peticion<'/admin/liquidaciones', 'post'> = { idsPago };
-    const res = await apiClient.post<Respuesta<'/admin/liquidaciones', 'post'>>(
-      construirRuta(RUTAS.adminLiquidaciones),
-      body,
-      { idempotencyKey: true }
-    );
-    return {
-      settled: res.liquidados,
-      adjustments: (res.ajustes ?? []).map(mapAjuste),
-      companies: (res.empresas ?? []).map((e) => ({
-        companyId: e.idEmpresa,
-        payments: e.pagos,
-        paymentsNetRD: rd(e.netoPagosCentavos),
-        chargesRD: rd(e.cargosCentavos),
-        creditsRD: rd(e.abonosCentavos),
-        totalRD: rd(e.totalCentavos),
-      })),
-    };
+    return enviarLiquidacion({ idsPago });
+  },
+
+  /**
+   * G9: liquida solo los ajustes pendientes de esas empresas, sin ningún pago (`idsEmpresa` sin `idsPago`). Las
+   * empresas que no existan responden 404 `company_not_found` y no se liquida nada.
+   */
+  async settleAdjustments(idsEmpresa: string[]): Promise<SettlementResult> {
+    if (idsEmpresa.length === 0) throw new Error('Escoge al menos una empresa.');
+    if (idsEmpresa.length > MAX_EMPRESAS_LIQUIDACION) throw new Error(`Una liquidación admite hasta ${MAX_EMPRESAS_LIQUIDACION} empresas.`);
+    return enviarLiquidacion({ idsEmpresa });
   },
 
   async getReconciliation(fecha: string): Promise<Reconciliation> {

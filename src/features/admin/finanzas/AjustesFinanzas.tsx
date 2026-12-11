@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { adminAdjustmentRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import type { AdjustmentKind, AdminAdjustment, SettlementStatus } from '../types';
+import type { AdjustmentKind, AdminAdjustment, SettlementResult, SettlementStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { EstadoLista } from '../components/Lista';
 import { FiltroActivo, FiltroSelect, RangoFechas } from '../components/Filtros';
@@ -9,6 +9,8 @@ import { formatCurrencyRD, formatDateShort, formatDateTime } from '@/utils/forma
 import { fechaSD } from '@/utils/dates';
 import { EFECTO_AJUSTE, TIPO_AJUSTE } from './comun';
 import { NuevoAjuste } from './NuevoAjuste';
+import { LiquidarSoloAjustes } from './LiquidarSoloAjustes';
+import { ResultadoLiquidacion } from './LiquidarPagos';
 
 const AnularAjuste: React.FC<{ ajuste: AdminAdjustment; onHecho: () => void }> = ({ ajuste, onHecho }) => (
   <AccionAdministrativa
@@ -30,6 +32,7 @@ const AnularAjuste: React.FC<{ ajuste: AdminAdjustment; onHecho: () => void }> =
 /**
  * Finanzas → Ajustes (Y7.4, BACKEND-3 G8, `finance_adjustments`): cargos y abonos a empresas, con filtros del servidor
  * en la URL. "Anular" solo sale en uno por liquidar y sin anular; uno liquidado se corrige con otro ajuste.
+ * "Liquidar solo ajustes" (G9) liquida los de las empresas escogidas sin pagos.
  */
 export const AjustesFinanzas: React.FC = () => {
   const url = useParamsUrl();
@@ -55,6 +58,7 @@ export const AjustesFinanzas: React.FC = () => {
     ['ajustes', tipo, estadoLiquidacion, anulado, idEmpresa, desde, hasta, url.pagina].join('|')
   );
   const recargar = () => void lista.recargar();
+  const [liquidacion, setLiquidacion] = useState<{ resultado: SettlementResult; nombres: Record<string, string> } | null>(null);
 
   return (
     <>
@@ -89,10 +93,20 @@ export const AjustesFinanzas: React.FC = () => {
         />
         <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
         {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
-        <div style={{ marginLeft: 'auto' }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+          <LiquidarSoloAjustes
+            onHecho={(resultado, nombres) => {
+              setLiquidacion({ resultado, nombres });
+              recargar();
+            }}
+          />
           <NuevoAjuste onCreado={recargar} />
         </div>
       </div>
+
+      {liquidacion && (
+        <ResultadoLiquidacion resultado={liquidacion.resultado} nombres={liquidacion.nombres} onCerrar={() => setLiquidacion(null)} />
+      )}
 
       <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
         <p className="proto-muted" style={{ fontSize: 11.5, margin: '0 0 6px' }}>

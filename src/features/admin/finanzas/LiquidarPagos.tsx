@@ -134,6 +134,7 @@ export const LiquidarPagos: React.FC<Props> = ({ pagos, onHecho }) => {
             </li>
             <li>Entran también los ajustes por liquidar (sin anular) de esas empresas, y ya no se podrán anular.</li>
             <li>A cada empresa se le paga el neto de sus pagos, menos los cargos, más los abonos.</li>
+            <li>Si el total de una empresa sale negativo, la liquidación sigue y el saldo se cobra fuera del sistema.</li>
           </ul>
           {cargando && <p className="proto-muted" style={{ fontSize: 12, margin: 0 }}>Leyendo los ajustes pendientes…</p>}
           {!veAjustes && (
@@ -174,7 +175,9 @@ export const ResultadoLiquidacion: React.FC<{ resultado: SettlementResult; nombr
   <section aria-label="Liquidación registrada" className="proto-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
     <div className="cardhead" style={{ marginBottom: 0 }}>
       <div className="t">
-        Liquidación registrada: {resultado.settled} {resultado.settled === 1 ? 'pago' : 'pagos'}
+        {resultado.settled === 0
+          ? `Liquidación de ajustes registrada: ${resultado.adjustments.length} ${resultado.adjustments.length === 1 ? 'ajuste' : 'ajustes'}`
+          : `Liquidación registrada: ${resultado.settled} ${resultado.settled === 1 ? 'pago' : 'pagos'}`}
       </div>
       <button type="button" className="tbtn" onClick={onCerrar}>
         Cerrar
