@@ -82,10 +82,10 @@ export interface IBookingRepository {
 export interface IStaffRepository {
   list(): Promise<Staff[]>;
   getById(id: string): Promise<StaffDetail>;
-  create(input: NewStaffInput): Promise<StaffDetail>;
+  create(input: NewStaffInput, motivo?: string): Promise<{ personal: StaffDetail; correoEnviado: boolean | null }>;
   suspend(id: string): Promise<void>;
   reactivate(id: string): Promise<void>;
-  update(id: string, changes: StaffChanges): Promise<StaffDetail>;
+  update(id: string, changes: StaffChanges, motivo?: string): Promise<StaffDetail>;
   updateCredentials(id: string, changes: { email?: string; password?: string }): Promise<void>;
   remove(id: string): Promise<'eliminado' | 'anonimizado'>;
   uploadPhoto(id: string, file: File): Promise<StaffDetail>;

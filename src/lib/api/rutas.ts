@@ -123,6 +123,13 @@ export const RUTAS = {
   adminEmpresaResponsables: { metodo: 'GET', plantilla: '/admin/empresas/{id}/responsables' },
   adminEmpresaResponsableInvitar: { metodo: 'POST', plantilla: '/admin/empresas/{id}/responsables' },
   adminResponsableActualizar: { metodo: 'PATCH', plantilla: '/admin/responsables/{id}' },
+  // Personal desde el backoffice (BACKEND-3 G5)
+  adminEmpresaPersonal: { metodo: 'GET', plantilla: '/admin/empresas/{id}/personal' },
+  adminEmpresaPersonalCrear: { metodo: 'POST', plantilla: '/admin/empresas/{id}/personal' },
+  adminPersonalDetalle: { metodo: 'GET', plantilla: '/admin/personal/{id}' },
+  adminPersonalActualizar: { metodo: 'PATCH', plantilla: '/admin/personal/{id}' },
+  adminPersonalFoto: { metodo: 'PUT', plantilla: '/admin/personal/{id}/foto' },
+  adminPersonalDocumentos: { metodo: 'POST', plantilla: '/admin/personal/{id}/documentos' },
   adminVerificaciones: { metodo: 'GET', plantilla: '/admin/verificaciones' },
   adminVerificacionDetalle: { metodo: 'GET', plantilla: '/admin/verificaciones/personal/{id}' },
   adminVerificacionAprobar: { metodo: 'POST', plantilla: '/admin/verificaciones/personal/{id}/aprobar' },

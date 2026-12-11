@@ -46,6 +46,10 @@ const ACCION: Record<string, string> = {
   activar_sector: 'Reactivó el sector',
   desactivar_sector: 'Desactivó el sector',
   eliminar_sector: 'Eliminó el sector',
+  // Personal desde el backoffice (BACKEND-3 G5)
+  editar_personal: 'Editó los datos del personal',
+  subir_documentos_personal: 'Subió documentos a nombre del personal',
+  cambiar_foto_personal: 'Cambió la foto del personal',
 };
 
 /** Etiqueta en palabras de una acción de la bitácora; una acción que no conoce se muestra tal cual. */

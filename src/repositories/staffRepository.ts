@@ -5,6 +5,7 @@ import type { Esq, Peticion, Respuesta } from '@/lib/api/tipos';
 import { nombreCompleto } from '@/lib/api/mapeo';
 import { validarArchivosPeticion } from '@/config/limites';
 import { responsablesRepository } from './responsablesRepository';
+import { ConDestino } from './destinoEmpresa';
 
 type ApiPersonal = Respuesta<'/empresa/personal', 'get'>[number];
 type ApiDetalle = Respuesta<'/empresa/personal/{id}', 'get'>;
@@ -46,21 +47,60 @@ function mapDetalle(p: ApiDetalle): StaffDetail {
   };
 }
 
-export class StaffRepository implements IStaffRepository {
+const horarios = (s: NewStaffInput['schedule']) => s.map((h) => ({ dia: h.day, horaInicio: h.start, horaFin: h.end }));
+
+/** Alta de personal: en el backoffice, `correoEnviado` dice si salió el correo para fijar la contraseña; en el portal es `null`. */
+export interface PersonalCreado {
+  personal: StaffDetail;
+  correoEnviado: boolean | null;
+}
+
+/**
+ * Personal de la empresa. En el portal: `/empresa/personal`. En el backoffice (ORDEN-ALAN-WEB-5 Y5, BACKEND-3 G5):
+ * `/admin/empresas/{id}/personal` y `/admin/personal/{id}`, siempre con motivo; el alta va sin contraseña ni documentos
+ * (Auth le envía el correo y los documentos se suben después desde la ficha). Suspender, reactivar, eliminar y el
+ * acceso a la app siguen en Cuentas (`/admin/cuentas/personal/{id}`), no aquí.
+ */
+export class StaffRepository extends ConDestino implements IStaffRepository {
   /** La lista de personal de una empresa no es paginada en la API. */
   async list(): Promise<Staff[]> {
-    const res = await apiClient.get<Respuesta<'/empresa/personal', 'get'>>(
-      construirRuta(RUTAS.empresaPersonal)
-    );
+    const res = await apiClient.get<Respuesta<'/empresa/personal', 'get'>>(this.ruta(RUTAS.empresaPersonal, RUTAS.adminEmpresaPersonal));
     return res.map(mapPersonal);
   }
 
   async getById(id: string): Promise<StaffDetail> {
-    const res = await apiClient.get<ApiDetalle>(construirRuta(RUTAS.empresaPersonalDetalle, { id }));
+    const res = await apiClient.get<ApiDetalle>(this.ruta(RUTAS.empresaPersonalDetalle, RUTAS.adminPersonalDetalle, { portal: { id }, admin: { id } }));
     return mapDetalle(res);
   }
 
-  async create(input: NewStaffInput): Promise<StaffDetail> {
+  async create(input: NewStaffInput, motivoEscrito?: string): Promise<PersonalCreado> {
+    if (this.admin) {
+      const motivo = await this.motivo(
+        {
+          titulo: 'Registrar personal',
+          consecuencias: [
+            'La trabajadora queda pendiente de verificación hasta que Poppins apruebe sus documentos.',
+            'Le llega un correo para fijar su contraseña de la app.',
+          ],
+        },
+        motivoEscrito
+      );
+      const body: Peticion<'/admin/empresas/{id}/personal', 'post'> = {
+        nombres: input.firstName.trim(),
+        apellidos: input.lastName.trim(),
+        correo: input.email.trim(),
+        versionPolitica: input.policyVersion,
+        idZona: input.zoneId,
+        categorias: input.categoryIds,
+        horarios: horarios(input.schedule),
+        motivo: motivo.motivo ?? '',
+      };
+      const res = await apiClient.post<Respuesta<'/admin/empresas/{id}/personal', 'post'>>(
+        this.ruta(RUTAS.empresaPersonalCrear, RUTAS.adminEmpresaPersonalCrear),
+        body
+      );
+      return { personal: mapDetalle(res), correoEnviado: res.correoEnviado ?? null };
+    }
     if (!input.idCard || !input.criminalRecord) {
       throw new Error('Adjunta la cédula y el certificado de antecedentes penales.');
     }
@@ -71,11 +111,11 @@ export class StaffRepository implements IStaffRepository {
       nombres: input.firstName.trim(),
       apellidos: input.lastName.trim(),
       correo: input.email.trim(),
-      contrasena: input.password,
+      contrasena: input.password ?? '',
       versionPolitica: input.policyVersion,
       idZona: input.zoneId,
       categorias: input.categoryIds,
-      horarios: input.schedule.map((h) => ({ dia: h.day, horaInicio: h.start, horaFin: h.end })),
+      horarios: horarios(input.schedule),
     };
     const formData = new FormData();
     formData.append('datos', JSON.stringify(datos));
@@ -85,7 +125,7 @@ export class StaffRepository implements IStaffRepository {
     const res = await apiClient.post<ApiDetalle>(construirRuta(RUTAS.empresaPersonalCrear), formData, {
       idempotencyKey: true,
     });
-    return mapDetalle(res);
+    return { personal: mapDetalle(res), correoEnviado: null };
   }
 
   async suspend(id: string): Promise<void> {
@@ -96,17 +136,26 @@ export class StaffRepository implements IStaffRepository {
     await apiClient.post(construirRuta(RUTAS.empresaPersonalReactivar, { id }));
   }
 
-  async update(id: string, changes: StaffChanges): Promise<StaffDetail> {
-    const body: Peticion<'/empresa/personal/{id}', 'patch'> = {};
+  async update(id: string, changes: StaffChanges, motivoEscrito?: string): Promise<StaffDetail> {
+    const body: Peticion<'/empresa/personal/{id}', 'patch'> & { motivo?: string } = {};
     if (changes.firstName !== undefined) body.nombres = changes.firstName.trim();
     if (changes.lastName !== undefined) body.apellidos = changes.lastName.trim();
     if (changes.zoneId !== undefined) body.idZona = changes.zoneId;
     if (changes.availability !== undefined) body.estadoDisponibilidad = changes.availability;
     if (changes.categoryIds !== undefined) body.categorias = changes.categoryIds;
     if (changes.schedule !== undefined) {
-      body.horarios = changes.schedule.map((h) => ({ dia: h.day, horaInicio: h.start, horaFin: h.end }));
+      body.horarios = horarios(changes.schedule);
     }
-    const res = await apiClient.patch<ApiDetalle>(construirRuta(RUTAS.empresaPersonalActualizar, { id }), body);
+    const consecuencias = ['Los cambios se ven de inmediato en la app de la trabajadora y en el portal de la empresa.'];
+    if (changes.zoneId !== undefined) consecuencias.push('Con la zona nueva, solo se le sugieren reservas de esa zona.');
+    if (changes.availability !== undefined && changes.availability !== 'disponible') {
+      consecuencias.push('Mientras no esté disponible, no se le sugieren reservas nuevas.');
+    }
+    Object.assign(body, await this.motivo({ titulo: 'Guardar datos del personal', consecuencias }, motivoEscrito));
+    const res = await apiClient.patch<ApiDetalle>(
+      this.ruta(RUTAS.empresaPersonalActualizar, RUTAS.adminPersonalActualizar, { portal: { id }, admin: { id } }),
+      body
+    );
     return mapDetalle(res);
   }
 
@@ -129,9 +178,17 @@ export class StaffRepository implements IStaffRepository {
     if (!TIPOS_FOTO.includes(file.type)) throw new Error('La foto debe ser una imagen JPG o PNG.');
     const sizeError = validarArchivosPeticion([file]);
     if (sizeError) throw new Error(sizeError);
+    const { motivo } = await this.motivo({
+      titulo: 'Cambiar la foto',
+      consecuencias: ['La foto nueva reemplaza la anterior en la app del hogar y en el portal de la empresa.'],
+    });
     const formData = new FormData();
     formData.append('foto', file);
-    const res = await apiClient.put<ApiDetalle>(construirRuta(RUTAS.empresaPersonalFoto, { id }), formData);
+    if (motivo) formData.append('motivo', motivo);
+    const res = await apiClient.put<ApiDetalle>(
+      this.ruta(RUTAS.empresaPersonalFoto, RUTAS.adminPersonalFoto, { portal: { id }, admin: { id } }),
+      formData
+    );
     return mapDetalle(res);
   }
 
@@ -139,9 +196,18 @@ export class StaffRepository implements IStaffRepository {
   async resubmitDocuments(id: string, documents: { idCard: File; criminalRecord: File }): Promise<StaffDetail> {
     const sizeError = validarArchivosPeticion([documents.idCard, documents.criminalRecord]);
     if (sizeError) throw new Error(sizeError);
+    const { motivo } = await this.motivo({
+      titulo: 'Subir documentos',
+      consecuencias: ['Poppins revisa la cédula y los antecedentes; hasta aprobarlos, la trabajadora no recibe reservas.'],
+    });
     const formData = new FormData();
     formData.append('cedula', documents.idCard);
     formData.append('antecedentes_penales', documents.criminalRecord);
+    if (motivo) {
+      formData.append('motivo', motivo);
+      const res = await apiClient.post<ApiDetalle>(construirRuta(RUTAS.adminPersonalDocumentos, { id }), formData);
+      return mapDetalle(res);
+    }
     const res = await apiClient.post<ApiDetalle>(construirRuta(RUTAS.empresaPersonalDocumentos, { id }), formData, {
       idempotencyKey: true,
     });

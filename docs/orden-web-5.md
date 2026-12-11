@@ -303,3 +303,77 @@ Además, `operaciones.test.ts` cubre las 21 rutas nuevas, con el motivo en JSON 
 3. **Alta asistida con su propio formulario:** aprobado. El registro público lleva contraseña, documentos y consentimiento.
 4. **Cupos de 30 días:** aprobado. Si luego hace falta más rango, se agrega un selector de fechas.
 5. **Mismo motivo en cada cupo repetido:** aprobado. Una fila de bitácora por cupo, con el mismo motivo.
+
+## Y5 — Personal (G5)
+
+Sigue en la rama `feature/newest1`, sin rama nueva: solo commit local, sin push ni PR.
+
+### Contrato y línea base
+
+- `contrato/openapi.yaml` se copió del backend en `ad840e5` (rama `feature/newest1` del backend, PR #37): G6 sobre G5 (`c5afc12`) sobre `main` (`caf1bdf`). Se usa el mismo contrato para Y5 y Y6. `contrato/ORIGEN.md` quedó con ese commit.
+- `npm run contrato:tipos` regeneró `esquema.d.ts` y `restricciones.ts`.
+- **Rutas nuevas de G5 (6 operaciones):**
+  - `GET` y `POST /admin/empresas/{id}/personal`;
+  - `GET` y `PATCH /admin/personal/{id}`;
+  - `PUT /admin/personal/{id}/foto` y `POST /admin/personal/{id}/documentos`, los dos multipart con `motivo` como campo de texto.
+- **Capacidades nuevas: ninguna.** `ADMIN_CAPABILITIES` es igual en `caf1bdf` y en `ad840e5`:
+  - las escrituras piden `manage_staff` (superadmin y operaciones);
+  - las lecturas piden `view_companies` (los cuatro niveles).
+- **Línea base** con el contrato `ad840e5`, antes de tocar código:
+  - tsc: 0 errores;
+  - lint: 0 errores y 2 avisos (los de `Lista.tsx`);
+  - pruebas: 22 archivos y 194 pruebas;
+  - `npm run build` compila.
+
+### Qué trae
+
+El backoffice usa las mismas pantallas de personal del portal (`StaffListView` y `FichaPersonal`); no hay una segunda versión.
+
+- **Repositorio con destino.** `StaffRepository` extiende `ConDestino`, como los de Y4:
+  - **portal:** `/empresa/personal/...`, sin motivo;
+  - **backoffice:** `/admin/empresas/{id}/personal` y `/admin/personal/{id}/...`, con motivo.
+- **Pestaña "Personal"** en la gestión de la empresa (detalle de Empresas), dentro de `ProveedorEmpresaAdmin`. Se lee con `view_companies`; los botones salen con `manage_staff`, tal como los entrega `GET /yo` (`soloLecturaPersonal` en el contexto, aparte del `manage_companies` del resto de la empresa).
+- **"Nueva trabajadora"** abre el mismo formulario de la empresa, con estas diferencias en el backoffice:
+  - no pide contraseña: Auth le envía el correo para fijarla (D-1);
+  - no pide cédula ni antecedentes: se suben después desde la ficha;
+  - lleva `versionPolitica`, zona, categorías, horario y el motivo escrito en el mismo formulario;
+  - con `correoEnviado: false` muestra el aviso de siempre ("Pídele que use «Olvidé mi contraseña»").
+- **Ficha:** datos, zona, categorías, horario, disponibilidad, foto y documentos.
+  - Guardar envía solo lo que cambió. El motivo sale en el diálogo "Qué va a pasar"; si se cierra, no se envía nada.
+  - La foto y los documentos llevan el motivo como campo del multipart. Si todavía no hay envíos, el botón dice "Subir documentos".
+  - Suspender, reactivar, eliminar y el acceso a la app no salen aquí: siguen en Cuentas (`/admin/cuentas/personal/{id}`). La ficha enlaza a la cuenta.
+- **Errores en palabras simples:**
+  - `409 staff_company_change`: "Esa zona es de otra empresa y una trabajadora no cambia de empresa. Dale de baja en esta y de alta en la otra."
+  - `400 invalid_zone`: "Esa zona ya no existe. Elige otra de la lista."
+- **Bitácora:** etiquetas para `editar_personal`, `subir_documentos_personal` y `cambiar_foto_personal` (`crear_cuenta` ya estaba).
+
+### Pruebas
+
+En `src/tests/personalAdmin.test.tsx` hay 5 casos, todos por `validarContrato`:
+
+- **PW-69 Alta de trabajadora desde el backoffice con el mismo formulario de la empresa** (PW-60 del anexo):
+  - el formulario no tiene contraseña, cédula ni antecedentes;
+  - sin motivo no envía;
+  - el cuerpo lleva nombres, apellidos, correo, `versionPolitica`, zona, categorías, horario y motivo;
+  - con `correoEnviado: false` muestra el aviso.
+- **PW-70 Ficha:**
+  - envía solo `estadoDisponibilidad` y el motivo;
+  - la foto y los documentos llevan `motivo` en el multipart, en las rutas `/admin/personal/{id}/...`;
+  - no salen "Acceso a la app" ni "Cuenta", y el enlace lleva a la cuenta en Usuarios;
+  - cerrar el diálogo del motivo no envía nada.
+- **PW-71** El `409 staff_company_change` se explica con palabras simples.
+- **PW-72 Soporte:** ve la lista y la ficha sin botones y no hace ninguna escritura.
+
+Además, `operaciones.test.ts` cubre las 6 rutas nuevas, con el motivo en JSON y en multipart y sin `Idempotency-Key` en el alta del backoffice.
+
+### Números
+
+- tsc: 0 errores;
+- lint: 0 errores y 2 avisos (los de `Lista.tsx`, de antes);
+- pruebas: 23 archivos y 200 pruebas;
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
+
+### Consultas para Randy
+
+1. **Finanzas ve el personal.** El anexo A dice que finanzas solo ve empresas, pero G5 lee el personal con `view_companies`, que finanzas tiene. El portal sigue a `GET /yo`, así que finanzas ve la pestaña "Personal" sin botones. Si no debe verla, el cambio va en el backend (por ejemplo, leer con `view_accounts`) y el portal lo toma solo.
+2. **Documentos del alta.** El alta del backoffice no lleva documentos; quedan para la ficha. Mientras no se suban, la trabajadora está "Pendiente" sin envíos. ¿Hace falta un aviso en la lista para las que no tienen documentos?

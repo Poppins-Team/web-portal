@@ -175,7 +175,8 @@ export interface NewStaffInput {
   firstName: string;
   lastName: string;
   email: string;
-  password: string;
+  /** Solo en el portal: el backoffice registra sin contraseña y Auth le envía el correo para fijarla (D-1). */
+  password?: string;
   zoneId: string;
   categoryIds: string[];
   schedule: StaffSchedule[];

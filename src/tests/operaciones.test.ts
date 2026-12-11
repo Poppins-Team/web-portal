@@ -9,6 +9,7 @@ import {
   CatalogRepository,
   CompanyRepository,
   ResponsablesRepository,
+  StaffRepository,
   type DestinoEmpresa,
   availabilityRepository,
   bookingRepository,
@@ -511,6 +512,63 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect(peticion().cuerpo).toEqual({ nombres: 'Pedro', apellidos: 'Gómez', correo: 'pedro@brillante.do', versionPolitica: '1.0', motivo: MOTIVO });
     await responsables.update(SUB, { telefono: null, motivo: MOTIVO });
     expect(peticion()).toMatchObject({ metodo: 'PATCH', ruta: `/admin/responsables/${SUB}` });
+  });
+
+  it('Y5 · personal: lista, alta sin contraseña ni documentos, ficha, edición, foto y documentos con motivo', async () => {
+    const SUB = uuid(501);
+    const MOTIVO = 'Lo pidió la empresa por correo';
+    const personal = new StaffRepository({ tipo: 'admin', idEmpresa: ID, pedirMotivo: async () => MOTIVO });
+    const detalle = ejemplo('GET', '/admin/personal/{id}', { idPersonal: SUB });
+    api = instalarApiFalsa({
+      [`GET /admin/empresas/${ID}/personal`]: ejemplo('GET', '/admin/empresas/{id}/personal'),
+      [`POST /admin/empresas/${ID}/personal`]: ejemplo('POST', '/admin/empresas/{id}/personal', { idPersonal: SUB, correoEnviado: false }),
+      [`GET /admin/personal/${SUB}`]: detalle,
+      [`PATCH /admin/personal/${SUB}`]: detalle,
+      [`PUT /admin/personal/${SUB}/foto`]: detalle,
+      [`POST /admin/personal/${SUB}/documentos`]: detalle,
+    });
+    const peticion = () => api!.ultima();
+
+    expect((await personal.list()).length).toBeGreaterThan(0);
+    const alta = await personal.create(
+      {
+        firstName: ' Ana ',
+        lastName: 'Gómez',
+        email: 'ana@limpia.do',
+        zoneId: ID2,
+        categoryIds: [ID],
+        schedule: [{ day: 1, start: '08:00', end: '17:00' }],
+        policyVersion: '1.0',
+        idCard: null,
+        criminalRecord: null,
+      },
+      'Alta pedida por la empresa'
+    );
+    expect(alta).toMatchObject({ personal: { id: SUB }, correoEnviado: false });
+    expect(peticion().cuerpo).toEqual({
+      nombres: 'Ana',
+      apellidos: 'Gómez',
+      correo: 'ana@limpia.do',
+      versionPolitica: '1.0',
+      idZona: ID2,
+      categorias: [ID],
+      horarios: [{ dia: 1, horaInicio: '08:00', horaFin: '17:00' }],
+      motivo: 'Alta pedida por la empresa',
+    });
+    expect(peticion().cabeceras['Idempotency-Key']).toBeUndefined();
+
+    expect((await personal.getById(SUB)).id).toBe(SUB);
+    await personal.update(SUB, { availability: 'vacaciones' });
+    expect(peticion()).toMatchObject({ metodo: 'PATCH', ruta: `/admin/personal/${SUB}`, cuerpo: { estadoDisponibilidad: 'vacaciones', motivo: MOTIVO } });
+
+    await personal.uploadPhoto(SUB, new File(['jpg'], 'ana.jpg', { type: 'image/jpeg' }));
+    expect(peticion().formData?.get('motivo')).toBe(MOTIVO);
+    await personal.resubmitDocuments(SUB, {
+      idCard: new File(['x'], 'cedula.pdf', { type: 'application/pdf' }),
+      criminalRecord: new File(['x'], 'antecedentes.pdf', { type: 'application/pdf' }),
+    });
+    expect(peticion()).toMatchObject({ metodo: 'POST', ruta: `/admin/personal/${SUB}/documentos` });
+    expect(peticion().formData?.get('motivo')).toBe(MOTIVO);
   });
 
   it('cuentas y administradores', async () => {

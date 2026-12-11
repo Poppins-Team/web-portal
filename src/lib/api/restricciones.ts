@@ -734,6 +734,60 @@ export const RESTRICCIONES = {
       }
     }
   },
+  "POST /admin/empresas/{id}/personal": {
+    "requeridos": [
+      "apellidos",
+      "categorias",
+      "correo",
+      "horarios",
+      "idZona",
+      "motivo",
+      "nombres",
+      "versionPolitica"
+    ],
+    "campos": {
+      "apellidos": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "categorias": {
+        "tipo": "array",
+        "minElementos": 1,
+        "maxElementos": 20
+      },
+      "correo": {
+        "tipo": "string",
+        "maxLargo": 254,
+        "formato": "email",
+        "patron": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+      },
+      "horarios": {
+        "tipo": "array",
+        "maxElementos": 21
+      },
+      "idZona": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "nombres": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "versionPolitica": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 50
+      }
+    }
+  },
   "POST /admin/empresas/{id}/rechazar": {
     "requeridos": [
       "observaciones"
@@ -987,6 +1041,50 @@ export const RESTRICCIONES = {
       }
     }
   },
+  "PATCH /admin/personal/{id}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "apellidos": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "categorias": {
+        "tipo": "array",
+        "minElementos": 1,
+        "maxElementos": 20
+      },
+      "estadoDisponibilidad": {
+        "tipo": "string",
+        "opciones": [
+          "disponible",
+          "no_disponible",
+          "vacaciones"
+        ]
+      },
+      "horarios": {
+        "tipo": "array",
+        "maxElementos": 21
+      },
+      "idZona": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "nombres": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      }
+    }
+  },
   "POST /admin/resenas/{id}/moderar": {
     "requeridos": [
       "estado"
@@ -1001,6 +1099,104 @@ export const RESTRICCIONES = {
       }
     }
   },
+  "POST /admin/reservas": {
+    "requeridos": [
+      "adicionales",
+      "idCategoria",
+      "idCupo",
+      "idDireccion",
+      "idMetodoPago",
+      "idTicket",
+      "idUsuario",
+      "motivo"
+    ],
+    "campos": {
+      "adicionales": {
+        "tipo": "array",
+        "maxElementos": 20
+      },
+      "cantidadHabitaciones": {
+        "tipo": "integer",
+        "minimo": 1,
+        "maximo": 50
+      },
+      "idCategoria": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "idCupo": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "idDireccion": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "idMetodoPago": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "idTicket": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "idUsuario": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "notas": {
+        "tipo": "string",
+        "maxLargo": 1000
+      }
+    }
+  },
+  "PATCH /admin/reservas/{id}": {
+    "requeridos": [
+      "instrucciones",
+      "motivo"
+    ],
+    "campos": {
+      "instrucciones": {
+        "tipo": "string",
+        "nulo": true,
+        "maxLargo": 1000
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
+  "POST /admin/reservas/{id}/asignar": {
+    "requeridos": [
+      "idPersonal",
+      "motivo"
+    ],
+    "campos": {
+      "idPersonal": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
   "POST /admin/reservas/{id}/cancelar": {
     "requeridos": [
       "motivo"
@@ -1008,7 +1204,49 @@ export const RESTRICCIONES = {
     "campos": {
       "motivo": {
         "tipo": "string",
-        "minLargo": 3,
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
+  "POST /admin/reservas/{id}/reasignar": {
+    "requeridos": [
+      "idPersonal",
+      "motivo"
+    ],
+    "campos": {
+      "idPersonal": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
+  "POST /admin/reservas/{id}/reprogramar": {
+    "requeridos": [
+      "idCupo",
+      "idTicket",
+      "motivo"
+    ],
+    "campos": {
+      "idCupo": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "idTicket": {
+        "tipo": "string",
+        "formato": "uuid",
+        "patron": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
         "maxLargo": 500
       }
     }
