@@ -5,8 +5,8 @@
  * y "—" muestra "Acceso restringido" sin llamar a la API. Las capacidades vienen de la respuesta simulada de `GET /yo`
  * (copiadas de `ADMIN_CAPABILITIES` del backend en 207c706); el portal no tiene matriz propia.
  *
- * Donde el Anexo A y el backend no coinciden, la prueba no lo esconde: `DESVIACIONES` dice qué hace hoy el portal (que
- * sigue al backend) y cada una es una consulta para Randy en `docs/orden-web-5.md`.
+ * Donde el Anexo A y el backend no coinciden, la prueba no lo esconde: `DESVIACIONES` dice qué hace el portal (que
+ * sigue al backend). Randy las decidió el 11-dic-2026 y el Anexo A se corrige a eso (`docs/orden-web-5.md`).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import React from 'react';
@@ -65,8 +65,9 @@ const ANEXO_A = {
 } as const;
 
 /**
- * Lo que hace hoy el portal donde el Anexo A dice otra cosa. El portal sigue las capacidades de `GET /yo`, y el backend
- * las define así: son las consultas 1 y 2 de Y8 para Randy.
+ * Lo que hace el portal donde el Anexo A original dice otra cosa. El portal sigue las capacidades de `GET /yo`, y el
+ * backend las define así. Randy lo decidió el 11-dic-2026 (PR #28): el backend no cambia y el Anexo A se corrige a lo que
+ * hace el portal. Por eso estas tres filas ya no son una diferencia pendiente, sino el comportamiento acordado.
  */
 const DESVIACIONES: Partial<Record<keyof typeof ANEXO_A, Partial<Record<AdminRole, Acceso>>>> = {
   // El backend lee sectores con `manage_sectors` y el catálogo con `manage_catalog`: solo superadmin y operaciones.
