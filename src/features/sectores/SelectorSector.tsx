@@ -77,7 +77,7 @@ export const SelectorSector: React.FC<SelectorSectorProps> = ({ id, etiqueta, va
           </span>
         )}
         <output id={id} aria-describedby={describedBy} style={{ fontSize: 13, fontWeight: 600 }}>
-          {valor.name} · {valor.province}
+          {valor.province ? `${valor.name} · ${valor.province}` : valor.name}
         </output>
         <button type="button" className="tbtn" onClick={() => onCambiar(null)}>
           Cambiar sector

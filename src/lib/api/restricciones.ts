@@ -189,6 +189,268 @@ export const RESTRICCIONES = {
       }
     }
   },
+  "POST /admin/cuentas/hogar": {
+    "requeridos": [
+      "apellidos",
+      "correo",
+      "motivo",
+      "nombres",
+      "versionPolitica"
+    ],
+    "campos": {
+      "apellidos": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "correo": {
+        "tipo": "string",
+        "maxLargo": 254,
+        "formato": "email"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "nombres": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "telefono": {
+        "tipo": "string"
+      },
+      "versionPolitica": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 50
+      }
+    }
+  },
+  "PATCH /admin/cuentas/hogar/{id}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "apellidos": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "correo": {
+        "tipo": "string",
+        "maxLargo": 254,
+        "formato": "email"
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "nombres": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "telefono": {
+        "tipo": "string",
+        "nulo": true
+      }
+    }
+  },
+  "POST /admin/cuentas/hogar/{id}/direcciones": {
+    "requeridos": [
+      "calle",
+      "ciudad",
+      "motivo"
+    ],
+    "campos": {
+      "alias": {
+        "tipo": "string",
+        "nulo": true,
+        "maxLargo": 60
+      },
+      "calle": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 200
+      },
+      "ciudad": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "idSector": {
+        "tipo": "string",
+        "formato": "uuid"
+      },
+      "latitud": {
+        "tipo": "number",
+        "minimo": 17.3,
+        "maximo": 20
+      },
+      "longitud": {
+        "tipo": "number",
+        "minimo": -72.1,
+        "maximo": -68.2
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "principal": {
+        "tipo": "boolean"
+      },
+      "sector": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      }
+    }
+  },
+  "PATCH /admin/cuentas/hogar/{id}/direcciones/{idDireccion}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "alias": {
+        "tipo": "string",
+        "nulo": true,
+        "maxLargo": 60
+      },
+      "calle": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 200
+      },
+      "ciudad": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      },
+      "idSector": {
+        "tipo": "string",
+        "formato": "uuid"
+      },
+      "latitud": {
+        "tipo": "number",
+        "nulo": true,
+        "minimo": 17.3,
+        "maximo": 20
+      },
+      "longitud": {
+        "tipo": "number",
+        "nulo": true,
+        "minimo": -72.1,
+        "maximo": -68.2
+      },
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "principal": {
+        "tipo": "boolean"
+      },
+      "sector": {
+        "tipo": "string",
+        "minLargo": 1,
+        "maxLargo": 100
+      }
+    }
+  },
+  "DELETE /admin/cuentas/hogar/{id}/direcciones/{idDireccion}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
+  "DELETE /admin/cuentas/hogar/{id}/metodos-pago/{idMetodoPago}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
+  "POST /admin/cuentas/hogar/{id}/telefonos": {
+    "requeridos": [
+      "motivo",
+      "numero",
+      "tipo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "numero": {
+        "tipo": "string"
+      },
+      "principal": {
+        "tipo": "boolean"
+      },
+      "tipo": {
+        "tipo": "string",
+        "opciones": [
+          "movil",
+          "casa",
+          "trabajo"
+        ]
+      }
+    }
+  },
+  "PATCH /admin/cuentas/hogar/{id}/telefonos/{idTelefono}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      },
+      "numero": {
+        "tipo": "string"
+      },
+      "principal": {
+        "tipo": "boolean"
+      },
+      "tipo": {
+        "tipo": "string",
+        "opciones": [
+          "movil",
+          "casa",
+          "trabajo"
+        ]
+      }
+    }
+  },
+  "DELETE /admin/cuentas/hogar/{id}/telefonos/{idTelefono}": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
   "PATCH /admin/cuentas/{rol}/{id}/credenciales": {
     "requeridos": [],
     "campos": {

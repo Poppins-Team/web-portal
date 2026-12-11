@@ -26,6 +26,7 @@ import {
   adminReportRepo,
   adminReviewRepo,
   adminSectorRepo,
+  adminHogarRepo,
   adminTicketRepo,
   adminUserRepo,
   adminVerificationRepo,
@@ -359,6 +360,51 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     expect((await adminSectorRepo.update(ID, { activo: false, motivo: 'Duplicado de Naco' })).active).toBe(false);
     await adminSectorRepo.remove(ID, 'Creado por error');
     expect(api.ultima()).toMatchObject({ metodo: 'DELETE', cuerpo: { motivo: 'Creado por error' } });
+  });
+
+  it('Y3 · hogares: alta, edición, direcciones, teléfonos y métodos de pago con motivo', async () => {
+    const SUB = uuid(301);
+    const hogar = ejemplo('GET', '/admin/cuentas/{rol}/{id}', { id: ID, rol: 'hogar', nombres: 'Ana', apellidos: 'Pérez', telefono: null });
+    const direccion = { idDireccion: SUB, alias: null, calle: 'Calle 1 #2', sector: 'Naco', ciudad: 'Santo Domingo', principal: true, latitud: null, longitud: null, idSector: ID2 };
+    const telefono = { idTelefono: SUB, numero: '809-555-0101', tipo: 'movil', principal: true };
+    const metodo = { idMetodoPago: SUB, tipo: 'tarjeta_credito', marca: 'Visa', ultimosDigitos: '4242', vencimiento: '12/28', predeterminado: true };
+    api = instalarApiFalsa({
+      'POST /admin/cuentas/hogar': { ...hogar, correoEnviado: false },
+      [`PATCH /admin/cuentas/hogar/${ID}`]: { ...hogar, nombres: 'Ana María' },
+      [`GET /admin/cuentas/hogar/${ID}/direcciones`]: { elementos: [direccion] },
+      [`POST /admin/cuentas/hogar/${ID}/direcciones`]: direccion,
+      [`PATCH /admin/cuentas/hogar/${ID}/direcciones/${SUB}`]: direccion,
+      [`DELETE /admin/cuentas/hogar/${ID}/direcciones/${SUB}`]: undefined,
+      [`GET /admin/cuentas/hogar/${ID}/telefonos`]: { elementos: [telefono] },
+      [`POST /admin/cuentas/hogar/${ID}/telefonos`]: telefono,
+      [`PATCH /admin/cuentas/hogar/${ID}/telefonos/${SUB}`]: telefono,
+      [`DELETE /admin/cuentas/hogar/${ID}/telefonos/${SUB}`]: undefined,
+      [`GET /admin/cuentas/hogar/${ID}/metodos-pago`]: { elementos: [metodo] },
+      [`DELETE /admin/cuentas/hogar/${ID}/metodos-pago/${SUB}`]: undefined,
+    });
+    const alta = await adminHogarRepo.create({ nombres: 'Ana', apellidos: 'Pérez', correo: 'ana@correo.do', versionPolitica: '1.0', motivo: 'Lo pidió por teléfono' });
+    expect(alta).toMatchObject({ correoEnviado: false, cuenta: { id: ID, role: 'hogar', firstNames: 'Ana', lastNames: 'Pérez' } });
+    expect((await adminHogarRepo.update(ID, { nombres: 'Ana María', motivo: 'Corrige el nombre' })).firstNames).toBe('Ana María');
+
+    expect(await adminHogarRepo.listAddresses(ID)).toEqual([
+      { id: SUB, alias: null, street: 'Calle 1 #2', sector: 'Naco', city: 'Santo Domingo', main: true, sectorId: ID2 },
+    ]);
+    await adminHogarRepo.createAddress(ID, { calle: 'Calle 1 #2', idSector: ID2, ciudad: 'Santo Domingo', motivo: 'Dirección nueva' });
+    expect(api.ultima().cuerpo).toEqual({ calle: 'Calle 1 #2', idSector: ID2, ciudad: 'Santo Domingo', motivo: 'Dirección nueva' });
+    await adminHogarRepo.updateAddress(ID, SUB, { principal: true, motivo: 'La usa más' });
+    await adminHogarRepo.removeAddress(ID, SUB, 'Ya no vive ahí');
+    expect(api.ultima()).toMatchObject({ metodo: 'DELETE', cuerpo: { motivo: 'Ya no vive ahí' } });
+
+    expect(await adminHogarRepo.listPhones(ID)).toEqual([{ id: SUB, number: '809-555-0101', type: 'movil', main: true }]);
+    await adminHogarRepo.createPhone(ID, { numero: '809-555-0101', tipo: 'movil', motivo: 'Número nuevo' });
+    await adminHogarRepo.updatePhone(ID, SUB, { tipo: 'casa', motivo: 'Es el de la casa' });
+    await adminHogarRepo.removePhone(ID, SUB, 'Ya no lo usa');
+
+    expect(await adminHogarRepo.listPaymentMethods(ID)).toEqual([
+      { id: SUB, type: 'tarjeta_credito', brand: 'Visa', lastDigits: '4242', expiry: '12/28', isDefault: true },
+    ]);
+    await adminHogarRepo.removePaymentMethod(ID, SUB, 'Tarjeta robada');
+    expect(api.ultima()).toMatchObject({ metodo: 'DELETE', ruta: `/admin/cuentas/hogar/${ID}/metodos-pago/${SUB}`, cuerpo: { motivo: 'Tarjeta robada' } });
   });
 
   it('cuentas y administradores', async () => {
