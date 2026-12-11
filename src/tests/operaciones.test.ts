@@ -892,6 +892,12 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     });
     // Sin ajustes ni empresas en la respuesta (son opcionales), el resultado queda vacío.
     expect(await adminFinanceRepo.settle([ID, ID2])).toEqual({ settled: 2, adjustments: [], companies: [] });
+    // G9: solo ajustes de esas empresas, con `idsEmpresa` y sin `idsPago`.
+    await adminFinanceRepo.settleAdjustments([ID2]);
+    expect(api.peticiones.filter((p) => p.ruta === '/admin/liquidaciones').map((p) => p.cuerpo)).toEqual([
+      { idsPago: [ID, ID2] },
+      { idsEmpresa: [ID2] },
+    ]);
     const conciliacion = await adminFinanceRepo.getReconciliation('2026-03-10');
     expect(conciliacion.differences.length).toBeGreaterThan(0);
     await adminFinanceRepo.listPendingRefunds();

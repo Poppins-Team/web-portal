@@ -647,3 +647,111 @@ Además:
 1. **Saldo negativo (consulta 12 del backend).** El portal advierte "Poppins debe cobrar RD$ X a la empresa", pero no hay ruta para cobrarlo ni para pasarlo a la siguiente liquidación: queda solo en la respuesta y en los ajustes liquidados. ¿Cómo se cobra? Mientras se decide, ¿basta con la advertencia?
 2. **Ajustes de una empresa sin pagos por liquidar (consulta 11 del backend).** Solo entran en una liquidación que tenga algún pago de esa empresa. Un abono a una empresa que ya no recibe reservas no se paga nunca. Si CC agrega `idsEmpresa` a la liquidación, el portal necesitaría un botón "Liquidar solo ajustes".
 3. **La vista previa es del portal.** El total por empresa del diálogo se calcula con los pagos escogidos y los ajustes leídos al abrirlo. Si otro administrador crea o anula un ajuste mientras tanto, el resultado del servidor puede ser distinto. El resultado que se muestra después es siempre el del servidor. ¿Basta así?
+
+### Respuestas de Randy (2026-12-11)
+
+Y0 a Y7.4 aprobados y en `main`, sin correcciones. El backend publicó G9 y M-023 está aplicada. Lo que dice el backend sobre las consultas de Y7.4: la 1 (saldo negativo) se resuelve en el contrato de G9, donde el saldo se cobra fuera del sistema y la liquidación sigue; la 2 (ajustes sin pagos) la decidió Randy el 11-dic y se hizo en G9 con `idsEmpresa`. La 3 (vista previa) no tuvo cambios.
+
+## Y7 (cierre) — "Liquidar solo ajustes" (G9)
+
+Rama `feature/newest1`, PR #28 (el mismo de Y8). Cierra la consulta 2 de Y7.4.
+
+### Contrato
+
+- **Contrato:** backend publicado en `main` (`ebe8642`, PR #42); el cambio es el commit `207c706` (G9). `contrato/ORIGEN.md` está al día y los tipos se regeneraron con `npm run contrato:tipos`.
+- **Línea base:** con el contrato nuevo, tsc daba 0 errores y las pruebas seguían en verde (`idsPago` pasó a opcional y nada del portal dependía de que fuera obligatorio).
+- **Qué cambia en la API:**
+  - `POST /admin/liquidaciones` acepta `idsEmpresa` (1 a 100) y `idsPago` pasa a opcional; hay que enviar al menos uno. Con `idsEmpresa` se liquidan los ajustes pendientes de esas empresas aunque no tengan pagos. Una empresa que no existe responde 404 `company_not_found`;
+  - el total de una empresa puede ser negativo: se devuelve tal cual, la liquidación sigue y el saldo se cobra fuera del sistema;
+  - `GET /admin/empresas` y `GET /admin/empresas/{id}` dicen `view_companies` en el contrato, que ya era lo que exigían.
+
+### Qué trae
+
+- **"Liquidar solo ajustes"**, en Finanzas → Ajustes, junto a "+ Nuevo ajuste" (`finanzas/LiquidarSoloAjustes.tsx`). Sale con `finance_operations` y `finance_adjustments` (superadmin y finanzas):
+  - al abrirlo lee en el servidor todos los ajustes por liquidar y sin anular (`GET /admin/ajustes?estadoLiquidacion=por_liquidar&anulado=false`, sin `idEmpresa`) y los agrupa por empresa;
+  - se escoge empresa por empresa (hasta 100, el tope del contrato); no hay "todas" a propósito, porque liquidar es irreversible;
+  - para las escogidas muestra la misma tabla que "Liquidar seleccionados" (cargos, abonos y total). Si el total de una empresa sale negativo, advierte antes de confirmar: "Poppins debe cobrar RD$ X a la empresa.";
+  - el diálogo dice que no se liquida ningún pago, que los ajustes quedan liquidados y ya no se pueden anular, y que un saldo negativo se cobra fuera del sistema;
+  - envía `{ idsEmpresa }` sin `idsPago`, y sin motivo (la ruta no lo pide);
+  - el resultado sale bajo los filtros: "Liquidación de ajustes registrada: N ajustes", los totales del servidor y los ajustes incluidos.
+- **"Liquidar seleccionados"** ahora dice también que, si el total de una empresa sale negativo, la liquidación sigue y el saldo se cobra fuera del sistema.
+
+### Pruebas
+
+- **PW-87** (`ajustesAdmin.test.tsx`, 3 casos, por `validarContrato`):
+  - lee los pendientes de todas las empresas (sin `idEmpresa`), no envía nada sin escoger empresa, advierte solo a la que queda en negativo, envía exactamente `{ idsEmpresa: [...] }` y muestra el resultado del servidor;
+  - un 404 `company_not_found` se muestra y no deja ninguna liquidación en pantalla;
+  - sin ajustes por liquidar, el diálogo lo dice.
+- `operaciones.test.ts`: la liquidación con `idsPago` y la de `idsEmpresa` envían cada una su cuerpo exacto.
+
+### Respuestas de Randy (2026-12-11)
+
+PR #28 aprobado, sin correcciones de código.
+
+1. **Un abono sin pagos:** se paga fuera del sistema, igual que el saldo negativo.
+2. **Confirmación extra con saldo negativo:** no se agrega; basta la advertencia actual.
+
+## Y8 — Prueba de humo y entrega
+
+Rama `feature/newest1`, PR #28: va en el mismo PR que el cierre de Y7, en el commit siguiente. Usa el contrato de `207c706` (G9), que es el publicado.
+
+### Lo que NO se pudo hacer, y por qué
+
+**El recorrido con sesión de cada perfil contra la API publicada no se hizo.** En este entorno no hay cuentas de demostración:
+
+- la lista de credenciales la entrega Randy por un canal seguro y no está en ningún repositorio (`client-guide.md`, "Cuentas de demostración");
+- los administradores de demostración no traen el segundo factor: cada uno registra su TOTP al entrar y eleva la sesión (`aal2`), y todo `/admin` lo exige;
+- no hay superadmin de demostración; el superadmin es la cuenta real de Randy.
+
+Sin eso, no hay forma de que yo abra una sesión de administrador. No intenté otra vía (no usé claves de servicio ni toqué la base): no corresponde. Lo que sigue es lo que sí se comprobó.
+
+### Contra la API publicada, sin sesión
+
+- `npm run probar-api` contra el backend publicado: 5 de 5 en OK (URL válida, `GET /salud`, `GET /salud/listo`, `GET /catalogo/categorias` con 3 categorías y `GET /yo` sin token con 401 y el error del contrato). No se pasó `--origen`, así que no se probó CORS.
+- **Las 111 operaciones `/admin` del contrato existen en lo publicado.** Se llamó a cada una sin token (con ids de relleno y cuerpo vacío): las 111 respondieron 401, ninguna 404. Quedan incluidas las de G5 a G9 (`/admin/ajustes`, `/admin/liquidaciones`, `/admin/sectores`, `/admin/notificaciones`, `/admin/tickets`, `/admin/incidencias`, etc.). Sin sesión no se pudo ver nada más de ellas.
+
+### Perfiles (PW-88, antes PW-67)
+
+`src/tests/perfilesAdmin.test.tsx`: 48 casos, 4 perfiles × 12 pantallas reales dentro del `AdminLayout`. Cada fila del Anexo A es una pantalla: "Todo" muestra sus botones de escritura, "Ver" muestra la pantalla sin ellos y no manda ninguna escritura, y "—" muestra "Acceso restringido" sin pedir nada a `/admin`.
+
+- Las capacidades de cada nivel son la respuesta simulada de `GET /yo`. Comprobé que son **idénticas** a `ADMIN_CAPABILITIES` del backend en `207c706` para los cuatro niveles (superadmin, operaciones, soporte y finanzas: ni falta ni sobra ninguna).
+- Lo que se ve por perfil (lo que debe ver quien haga el recorrido en vivo):
+
+| Pantalla | Superadmin | Operaciones | Soporte | Finanzas |
+|---|---|---|---|---|
+| Usuarios (hogares) | "+ Nuevo hogar" | "+ Nuevo hogar" | solo ve | no entra |
+| Administradores (en Usuarios) | "+ Nuevo administrador" | solo ve la lista | solo ve la lista | no entra |
+| Empresas | "+ Nueva empresa" | "+ Nueva empresa" | solo ve | solo ve (sin pestaña "Personal") |
+| Verificaciones | entra | entra | no entra | no entra |
+| Servicios y sectores | "+ Nuevo sector" | "+ Nuevo sector" | no entra | no entra |
+| Reservas | entra | entra | solo ve | solo ve |
+| Soporte (tickets, avisos) | "+ Nuevo ticket", "Enviar aviso" | "+ Nuevo ticket", "Enviar aviso" | "+ Nuevo ticket", "Enviar aviso" | no entra |
+| Pagos y finanzas | pestaña "Ajustes", liquidar | solo ve los pagos | solo ve los pagos | pestaña "Ajustes", liquidar |
+| Ajustes | "+ Nuevo ajuste", "Liquidar solo ajustes" | no | no | "+ Nuevo ajuste", "Liquidar solo ajustes" |
+| Reportes | ve | ve | ve | ve |
+| Configuración | "Guardar configuración" | solo lectura | solo lectura | solo lectura |
+| Auditoría (bitácora) | entra | no entra | no entra | no entra |
+
+- Las acciones de detalle (cancelar una reserva, reprogramar, moderar, certificar…) ya tienen su prueba por perfil en PW-39 y en las pruebas de cada bloque (PW-72, PW-78 a PW-87); esta prueba cubre las pantallas y los botones de entrada.
+
+### Dónde el Anexo A y el backend no coinciden
+
+La prueba no lo esconde: `DESVIACIONES` dice lo que hace hoy el portal, que sigue a `GET /yo`. Son tres, y las tres se respondieron (ver "Respuestas de Randy" abajo).
+
+### Números
+
+- tsc: 0 errores;
+- lint: 0 errores y 2 avisos (los de `Lista.tsx`, de antes);
+- pruebas: 27 archivos y 282 pruebas;
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
+
+### Respuestas de Randy (2026-12-11)
+
+PR #28 aprobado, sin correcciones de código. El código no cambia por estas respuestas: `DESVIACIONES` en `perfilesAdmin.test.tsx` describe lo que hace el portal, y eso se queda igual.
+
+1. **Sectores y catálogo:** el backend se queda como está y el portal sigue sin mostrarles "Servicios" a soporte y finanzas. El Anexo A pasa a "—" para esos dos niveles. No se crea `view_catalog`.
+2. **Configuración:** el backend se queda como está. Operaciones, soporte y finanzas la ven en solo lectura. El Anexo A pasa a "Ver" para esos tres niveles. Operaciones necesita leer el ITBIS para el resumen de nueva reserva.
+3. **Administradores:** se acepta que operaciones y soporte listen a los administradores. Crear y cambiar el nivel sigue siendo solo de superadmin. Queda documentado en el Anexo A y no hay cambio de backend.
+4. **Recorrido en vivo:** lo hace Randy con la tabla de "Perfiles (PW-88)" de arriba. No hacen falta credenciales ni segundo factor, y no se piden.
+
+Con esto, Y0 a Y8 queda cerrada en lo que depende del portal. Lo único pendiente es el recorrido en vivo, que hace Randy.
