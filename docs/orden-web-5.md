@@ -378,6 +378,11 @@ Además, `operaciones.test.ts` cubre las 6 rutas nuevas, con el motivo en JSON y
 1. **Finanzas ve el personal.** El anexo A dice que finanzas solo ve empresas, pero G5 lee el personal con `view_companies`, que finanzas tiene. El portal sigue a `GET /yo`, así que finanzas ve la pestaña "Personal" sin botones. Si no debe verla, el cambio va en el backend (por ejemplo, leer con `view_accounts`) y el portal lo toma solo.
 2. **Documentos del alta.** El alta del backoffice no lleva documentos; quedan para la ficha. Mientras no se suban, la trabajadora está "Pendiente" sin envíos. ¿Hace falta un aviso en la lista para las que no tienen documentos?
 
+### Respuestas de Randy (2026-12-11)
+
+1. **Finanzas y el personal:** finanzas dejará de ver "Personal" cuando CC cambie el permiso de lectura en G8. El portal no se toca: sigue a `GET /yo`.
+2. **Aviso para el personal sin documentos:** no hace falta.
+
 ## Y6 — Reservas (G6)
 
 Sigue en la rama `feature/newest1`: solo commit local, sin push ni PR. Mismo contrato que Y5 (`ad840e5`).
@@ -456,3 +461,10 @@ Además, `operaciones.test.ts` cubre las 7 rutas nuevas.
 2. **El total del resumen es un cálculo del portal.** Usa los precios de la empresa y el ITBIS de la configuración, redondeado como el servidor; el total real llega en la respuesta. ¿Hace falta una lectura de cotización en el servidor?
 3. **El aviso de personal retirado sale en el ticket.** El diálogo avisa antes de confirmar que puede pasar; después de reprogramar, el aviso definitivo (`personalRetirado: true`) queda en el ticket, porque el diálogo se cierra al terminar. ¿Está bien así?
 4. **Pago de la reserva del administrador.** Queda agendada hasta que el hogar pague con el enlace (consulta 5 del PR del backend). El portal muestra el enlace para pasárselo al hogar. ¿Se le envía también por aviso?
+
+### Respuestas de Randy (2026-12-11)
+
+1. **Búsqueda del administrador:** no se pide ruta nueva. Se queda la búsqueda por nombre entre las certificadas.
+2. **Total del resumen:** el resumen se rotula "Total estimado", y al crear la reserva se muestra el total real que devuelve la API (`totalCentavos`). Hecho en este mismo bloque de respuestas (PW-73 lo comprueba con un total de la API distinto del estimado).
+3. **Aviso de personal retirado en el ticket:** bien así.
+4. **Enlace de pago por aviso:** no se envía por aviso; el administrador se lo pasa al hogar.

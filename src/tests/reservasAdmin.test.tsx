@@ -157,7 +157,8 @@ describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y t
           idReserva: RESERVA,
           codigo: 'POP-90',
           estado: 'agendada',
-          totalCentavos: 271400,
+          // Distinto del estimado a propósito: el portal muestra el total que devuelve la API.
+          totalCentavos: 271500,
           sesionPago: { referencia: 'REF-9', urlPago: 'https://pasarela.do/pagar/REF-9', expira: '2026-12-11T10:25:00-04:00' },
         }),
       }
@@ -186,6 +187,7 @@ describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y t
     const resumen = within(form).getByRole('region', { name: 'Resumen' });
     expect(within(resumen).getByText('Subtotal').nextSibling).toHaveTextContent(formatCurrencyRD(2300));
     expect(within(resumen).getByText('ITBIS (18 %)').nextSibling).toHaveTextContent(formatCurrencyRD(414));
+    expect(within(resumen).getByText('Total estimado').nextSibling).toBe(within(resumen).getByTestId('total-reserva'));
     expect(within(resumen).getByTestId('total-reserva')).toHaveTextContent(formatCurrencyRD(2714));
 
     // Sin motivo no se envía nada.
@@ -196,6 +198,7 @@ describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y t
     fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: MOTIVO } });
     fireEvent.click(within(form).getByRole('button', { name: 'Confirmar reserva' }));
     expect(await within(seccion).findByRole('status')).toHaveTextContent('POP-90');
+    expect(within(seccion).getByTestId('total-real')).toHaveTextContent(formatCurrencyRD(2715));
     const envio = peticiones('POST', '/admin/reservas')[0];
     expect(envio.cuerpo).toEqual({
       idUsuario: HOGAR,

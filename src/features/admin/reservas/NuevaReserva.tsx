@@ -37,7 +37,7 @@ interface Creada {
 /**
  * "Nueva reserva" desde un ticket abierto por un hogar (ORDEN-ALAN-WEB-5 Y6, BACKEND-3 G6, D-2). El cliente es el del
  * ticket; se escoge la dirección, la categoría, la empresa (búsqueda del servidor entre las certificadas), el cupo, los
- * adicionales y un método de pago que el hogar ya guardó. El resumen muestra el total antes de confirmar. Se envía con
+ * adicionales y un método de pago que el hogar ya guardó. El resumen muestra el total estimado antes de confirmar; el real llega en la respuesta. Se envía con
  * `idTicket`, sin `idEmpresa` (sale del cupo) y con una `Idempotency-Key` fija mientras el formulario esté abierto.
  */
 export const NuevaReserva: React.FC<{ ticket: SupportTicketDetail; idHogar: string }> = ({ ticket, idHogar }) => {
@@ -206,7 +206,10 @@ export const NuevaReserva: React.FC<{ ticket: SupportTicketDetail; idHogar: stri
       {creada ? (
         <div role="status" style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5 }}>
           <div>
-            Reserva <b>{creada.reserva.code}</b> agendada por {formatCurrencyRD(creada.reserva.totalRD)}. Queda así hasta que el hogar pague.
+            Reserva <b>{creada.reserva.code}</b> agendada. Queda así hasta que el hogar pague.
+          </div>
+          <div>
+            Total de la reserva: <b data-testid="total-real">{formatCurrencyRD(creada.reserva.totalRD)}</b>
           </div>
           <div>
             Enlace de pago para el hogar:{' '}
@@ -358,7 +361,7 @@ export const NuevaReserva: React.FC<{ ticket: SupportTicketDetail; idHogar: stri
                 <span>{formatCurrencyRD(resumen.subtotal)}</span>
                 <span>ITBIS ({porcentajeItbis} %)</span>
                 <span>{formatCurrencyRD(resumen.itbis)}</span>
-                <b>Total</b>
+                <b>Total estimado</b>
                 <b data-testid="total-reserva">{formatCurrencyRD(resumen.total)}</b>
               </div>
             ) : (
@@ -367,7 +370,7 @@ export const NuevaReserva: React.FC<{ ticket: SupportTicketDetail; idHogar: stri
               </div>
             )}
             <div className="proto-muted" style={{ marginTop: 6, fontSize: 11.5 }}>
-              Los precios se congelan al confirmar. La reserva queda agendada hasta que el hogar pague con el enlace de la pasarela.
+              El total exacto lo calcula el servidor al confirmar. Los precios se congelan al confirmar. La reserva queda agendada hasta que el hogar pague con el enlace de la pasarela.
             </div>
           </section>
 
