@@ -26,6 +26,14 @@ export interface PrevistoEmpresa {
 
 const centavos = (rd: number) => Math.round(rd * 100);
 
+/** Cargos y abonos pendientes (por liquidar y sin anular) de una empresa, en centavos. */
+function sumarAjustes(ajustes: AdminAdjustment[]) {
+  const pendientes = ajustes.filter((a) => !a.voided && a.settlement === 'por_liquidar');
+  const cargos = pendientes.filter((a) => a.kind === 'cargo').reduce((t, a) => t + centavos(a.amountRD), 0);
+  const abonos = pendientes.filter((a) => a.kind === 'abono').reduce((t, a) => t + centavos(a.amountRD), 0);
+  return { pendientes, cargos, abonos };
+}
+
 /**
  * La misma cuenta que hace el servidor al liquidar (decisiones 49 y 50): por empresa, el neto de los pagos escogidos
  * menos los cargos más los abonos pendientes y sin anular. Se suma en centavos para no arrastrar decimales.
@@ -39,9 +47,7 @@ export function preverLiquidacion(pagos: AdminPayment[], pendientes: Record<stri
     porEmpresa.set(p.companyId, e);
   }
   return [...porEmpresa.entries()].map(([companyId, e]) => {
-    const ajustes = (pendientes[companyId] ?? []).filter((a) => !a.voided && a.settlement === 'por_liquidar');
-    const cargos = ajustes.filter((a) => a.kind === 'cargo').reduce((t, a) => t + centavos(a.amountRD), 0);
-    const abonos = ajustes.filter((a) => a.kind === 'abono').reduce((t, a) => t + centavos(a.amountRD), 0);
+    const { pendientes: ajustes, cargos, abonos } = sumarAjustes(pendientes[companyId] ?? []);
     return {
       companyId,
       companyName: e.nombre,
@@ -51,6 +57,28 @@ export function preverLiquidacion(pagos: AdminPayment[], pendientes: Record<stri
       creditsRD: abonos / 100,
       totalRD: (e.neto - cargos + abonos) / 100,
       adjustments: ajustes,
+    };
+  });
+}
+
+/**
+ * Lo que dejaría "Liquidar solo ajustes" (G9, `idsEmpresa` sin `idsPago`): por empresa, sus ajustes pendientes y sin
+ * pagos, así que el total es abonos menos cargos y puede salir negativo.
+ */
+export function agruparAjustesPendientes(ajustes: AdminAdjustment[]): PrevistoEmpresa[] {
+  const porEmpresa = new Map<string, AdminAdjustment[]>();
+  for (const a of ajustes) porEmpresa.set(a.companyId, [...(porEmpresa.get(a.companyId) ?? []), a]);
+  return [...porEmpresa.entries()].map(([companyId, lista]) => {
+    const { pendientes, cargos, abonos } = sumarAjustes(lista);
+    return {
+      companyId,
+      companyName: lista[0].companyName,
+      payments: 0,
+      paymentsNetRD: 0,
+      chargesRD: cargos / 100,
+      creditsRD: abonos / 100,
+      totalRD: (abonos - cargos) / 100,
+      adjustments: pendientes,
     };
   });
 }

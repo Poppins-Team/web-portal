@@ -647,3 +647,44 @@ Además:
 1. **Saldo negativo (consulta 12 del backend).** El portal advierte "Poppins debe cobrar RD$ X a la empresa", pero no hay ruta para cobrarlo ni para pasarlo a la siguiente liquidación: queda solo en la respuesta y en los ajustes liquidados. ¿Cómo se cobra? Mientras se decide, ¿basta con la advertencia?
 2. **Ajustes de una empresa sin pagos por liquidar (consulta 11 del backend).** Solo entran en una liquidación que tenga algún pago de esa empresa. Un abono a una empresa que ya no recibe reservas no se paga nunca. Si CC agrega `idsEmpresa` a la liquidación, el portal necesitaría un botón "Liquidar solo ajustes".
 3. **La vista previa es del portal.** El total por empresa del diálogo se calcula con los pagos escogidos y los ajustes leídos al abrirlo. Si otro administrador crea o anula un ajuste mientras tanto, el resultado del servidor puede ser distinto. El resultado que se muestra después es siempre el del servidor. ¿Basta así?
+
+### Respuestas de Randy (2026-12-11)
+
+Y0 a Y7.4 aprobados y en `main`, sin correcciones. El backend publicó G9 y M-023 está aplicada. Lo que dice el backend sobre las consultas de Y7.4: la 1 (saldo negativo) se resuelve en el contrato de G9, donde el saldo se cobra fuera del sistema y la liquidación sigue; la 2 (ajustes sin pagos) la decidió Randy el 11-dic y se hizo en G9 con `idsEmpresa`. La 3 (vista previa) no tuvo cambios.
+
+## Y7 (cierre) — "Liquidar solo ajustes" (G9)
+
+PR aparte, rama `feature/web-5-liquidar-solo-ajustes`, desde `main`. Cierra la consulta 2 de Y7.4.
+
+### Contrato
+
+- **Contrato:** backend publicado en `main` (`ebe8642`, PR #42); el cambio es el commit `207c706` (G9). `contrato/ORIGEN.md` está al día y los tipos se regeneraron con `npm run contrato:tipos`.
+- **Línea base:** con el contrato nuevo, tsc daba 0 errores y las pruebas seguían en verde (`idsPago` pasó a opcional y nada del portal dependía de que fuera obligatorio).
+- **Qué cambia en la API:**
+  - `POST /admin/liquidaciones` acepta `idsEmpresa` (1 a 100) y `idsPago` pasa a opcional; hay que enviar al menos uno. Con `idsEmpresa` se liquidan los ajustes pendientes de esas empresas aunque no tengan pagos. Una empresa que no existe responde 404 `company_not_found`;
+  - el total de una empresa puede ser negativo: se devuelve tal cual, la liquidación sigue y el saldo se cobra fuera del sistema;
+  - `GET /admin/empresas` y `GET /admin/empresas/{id}` dicen `view_companies` en el contrato, que ya era lo que exigían.
+
+### Qué trae
+
+- **"Liquidar solo ajustes"**, en Finanzas → Ajustes, junto a "+ Nuevo ajuste" (`finanzas/LiquidarSoloAjustes.tsx`). Sale con `finance_operations` y `finance_adjustments` (superadmin y finanzas):
+  - al abrirlo lee en el servidor todos los ajustes por liquidar y sin anular (`GET /admin/ajustes?estadoLiquidacion=por_liquidar&anulado=false`, sin `idEmpresa`) y los agrupa por empresa;
+  - se escoge empresa por empresa (hasta 100, el tope del contrato); no hay "todas" a propósito, porque liquidar es irreversible;
+  - para las escogidas muestra la misma tabla que "Liquidar seleccionados" (cargos, abonos y total). Si el total de una empresa sale negativo, advierte antes de confirmar: "Poppins debe cobrar RD$ X a la empresa.";
+  - el diálogo dice que no se liquida ningún pago, que los ajustes quedan liquidados y ya no se pueden anular, y que un saldo negativo se cobra fuera del sistema;
+  - envía `{ idsEmpresa }` sin `idsPago`, y sin motivo (la ruta no lo pide);
+  - el resultado sale bajo los filtros: "Liquidación de ajustes registrada: N ajustes", los totales del servidor y los ajustes incluidos.
+- **"Liquidar seleccionados"** ahora dice también que, si el total de una empresa sale negativo, la liquidación sigue y el saldo se cobra fuera del sistema.
+
+### Pruebas
+
+- **PW-87** (`ajustesAdmin.test.tsx`, 3 casos, por `validarContrato`):
+  - lee los pendientes de todas las empresas (sin `idEmpresa`), no envía nada sin escoger empresa, advierte solo a la que queda en negativo, envía exactamente `{ idsEmpresa: [...] }` y muestra el resultado del servidor;
+  - un 404 `company_not_found` se muestra y no deja ninguna liquidación en pantalla;
+  - sin ajustes por liquidar, el diálogo lo dice.
+- `operaciones.test.ts`: la liquidación con `idsPago` y la de `idsEmpresa` envían cada una su cuerpo exacto.
+
+### Consultas para Randy
+
+1. **Un abono sin pagos:** "Liquidar solo ajustes" liquida el abono, pero no hay ninguna ruta que registre el pago real a la empresa. ¿Se paga fuera del sistema, como el saldo negativo?
+2. **Confirmación extra:** la advertencia del saldo negativo no bloquea. Si Randy prefiere que pida una confirmación extra cuando el total sale negativo, es un cambio pequeño; hoy solo advierte.

@@ -1,12 +1,16 @@
 # Origen del contrato de la API
 
 - **Repositorio:** `Poppins-Team/backend`
-- **Rama:** `feature/newest1` (PR #39). G7 llegó a esta rama por avance rápido desde `feature/backend3-g7`.
-- **Commit de referencia:** `7101aa8` (G8 de la ORDEN-CC-BACKEND-3, sobre G7 en `1c02c0c`, G6 en `ad840e5`, G5 en `c5afc12` y `main` en `caf1bdf`)
+- **Rama:** `main`, publicada (PR #42, `ebe8642`). Trae G5 a G9 de la ORDEN-CC-BACKEND-3 (PR #37, #39, #41).
+- **Commit de referencia:** `207c706` (G9, sobre G8 en `7101aa8`, G7 en `1c02c0c`, G6 en `ad840e5`, G5 en `c5afc12` y G4 en `caf1bdf`)
 - **Archivos fijados:**
-  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `7101aa8`)
+  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `207c706`)
   - `contrato/client-guide.md` (desde `docs/client-guide.md`; sin cambios desde `30fce9d`)
-- **Anterior:** `1c02c0c` (G7, PR #39), `ad840e5` (G5 y G6, PR #37) y antes `caf1bdf` (G0 a G4).
+- **Anterior:** `7101aa8` (G8, PR #39), `1c02c0c` (G7), `ad840e5` (G5 y G6, PR #37) y antes `caf1bdf` (G0 a G4).
+- **Lo nuevo en `207c706` (G9):**
+  - `POST /admin/liquidaciones`: `idsPago` pasa a opcional y se agrega `idsEmpresa` opcional (1 a 100). Hay que enviar al menos uno. Con `idsEmpresa` se liquidan los ajustes pendientes de esas empresas aunque no tengan pagos en esa liquidación. Responde 404 `company_not_found` si una empresa no existe;
+  - `ResultadoLiquidacion.empresas[].totalCentavos` puede ser negativo: se devuelve tal cual, la liquidación sigue y el saldo se cobra fuera del sistema;
+  - solo cambian textos: `GET /admin/empresas` y `GET /admin/empresas/{id}` dicen `view_companies` (los cuatro niveles), que es lo que ya exigían.
 - **Lo nuevo en `7101aa8` (G8):** ajustes de dinero, con `finance_adjustments` (superadmin y finanzas):
   - `GET /admin/ajustes`, con filtros por empresa, reserva, tipo, estado de liquidación, anulado y fechas;
   - `POST /admin/ajustes`: un cargo o un abono a una empresa, con reserva opcional, monto en centavos y `motivo`;

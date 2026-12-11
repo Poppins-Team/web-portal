@@ -3587,7 +3587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Empresas por estado (superadmin y operaciones; aal2) */
+        /** Empresas por estado (view_companies: los cuatro niveles; aal2) */
         get: {
             parameters: {
                 query?: {
@@ -3824,7 +3824,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Empresa con zonas, responsables y envíos de verificación (documentos solo por id y tipo) (superadmin y operaciones; aal2) */
+        /** Empresa con zonas, responsables y envíos de verificación (documentos solo por id y tipo) (view_companies: los cuatro niveles; aal2) */
         get: {
             parameters: {
                 query?: never;
@@ -4267,7 +4267,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cupos de la empresa en un rango (por defecto, los próximos 31 días) (todos los niveles; aal2) */
+        /** Cupos de la empresa en un rango (por defecto, los próximos 31 días) (view_companies: los cuatro niveles; aal2) */
         get: {
             parameters: {
                 query?: {
@@ -5285,7 +5285,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Responsables de la empresa (todos los niveles; aal2) */
+        /** Responsables de la empresa (view_companies: los cuatro niveles; aal2) */
         get: {
             parameters: {
                 query?: never;
@@ -5502,7 +5502,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Categorías que ofrece la empresa con su precio y duración (todos los niveles; aal2) */
+        /** Categorías que ofrece la empresa con su precio y duración (view_companies: los cuatro niveles; aal2) */
         get: {
             parameters: {
                 query?: never;
@@ -5612,7 +5612,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Servicios adicionales que ofrece la empresa (todos los niveles; aal2) */
+        /** Servicios adicionales que ofrece la empresa (view_companies: los cuatro niveles; aal2) */
         get: {
             parameters: {
                 query?: never;
@@ -6407,7 +6407,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Zonas de cobertura de la empresa (todos los niveles; aal2) */
+        /** Zonas de cobertura de la empresa (view_companies: los cuatro niveles; aal2) */
         get: {
             parameters: {
                 query?: never;
@@ -7189,7 +7189,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Liquidar pagos aprobados de reservas completadas (todos o ninguno). Incluye los ajustes pendientes (sin anular) de las empresas de esos pagos y devuelve, por empresa, el neto de los pagos, los cargos, los abonos y el total (superadmin y finanzas; aal2) */
+        /** Liquidar pagos aprobados de reservas completadas (todos o ninguno). Incluye los ajustes pendientes (sin anular) de las empresas de esos pagos y de las de idsEmpresa, y devuelve, por empresa, el neto de los pagos, los cargos, los abonos y el total. El total puede ser negativo: se devuelve tal cual, la liquidación sigue y el saldo se cobra fuera del sistema (superadmin y finanzas; aal2) */
         post: {
             parameters: {
                 query?: never;
@@ -7205,6 +7205,9 @@ export interface paths {
                      * @example {
                      *       "idsPago": [
                      *         "00000000-0000-4000-8000-000000000001"
+                     *       ],
+                     *       "idsEmpresa": [
+                     *         "00000000-0000-4000-8000-000000000002"
                      *       ]
                      *     }
                      */
@@ -7221,7 +7224,7 @@ export interface paths {
                         "application/json": components["schemas"]["ResultadoLiquidacion"];
                     };
                 };
-                /** @description Petición inválida */
+                /** @description Sin idsPago ni idsEmpresa, o datos inválidos */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7248,7 +7251,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description No encontrado */
+                /** @description Una empresa de idsEmpresa no existe (company_not_found) */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -26068,7 +26071,10 @@ export interface components {
             actualizadas: number;
         };
         Liquidacion: {
-            idsPago: string[];
+            /** @description Pagos a liquidar; con ellos, los ajustes pendientes de sus empresas */
+            idsPago?: string[];
+            /** @description BACKEND-3 G9: empresas cuyos ajustes pendientes se liquidan aunque no tengan pagos en esta liquidación */
+            idsEmpresa?: string[];
         };
         ListaAdicionalesAdmin: components["schemas"]["AdicionalAdmin"][];
         ListaAdicionalesEmpresa: components["schemas"]["AdicionalEmpresa"][];
@@ -27983,7 +27989,7 @@ export interface components {
             liquidados: number;
             /** @description BACKEND-3 G8: los ajustes pendientes (sin anular) de las empresas de esos pagos, liquidados con ellos */
             ajustes?: components["schemas"]["AjusteFinanciero"][];
-            /** @description BACKEND-3 G8: lo que se le paga a cada empresa en esta liquidación */
+            /** @description BACKEND-3 G8: lo que se le paga a cada empresa en esta liquidación (el total puede ser negativo) */
             empresas?: {
                 /** Format: uuid */
                 idEmpresa: string;
@@ -27991,7 +27997,7 @@ export interface components {
                 netoPagosCentavos: number;
                 cargosCentavos: number;
                 abonosCentavos: number;
-                /** @description Neto de los pagos − cargos + abonos; negativo si la empresa queda debiendo */
+                /** @description Neto de los pagos − cargos + abonos. Puede ser negativo (los cargos superan lo que se le paga): se devuelve tal cual, la liquidación sigue y el saldo se cobra fuera del sistema */
                 totalCentavos: number;
             }[];
         };

@@ -1096,10 +1096,13 @@ export const RESTRICCIONES = {
     }
   },
   "POST /admin/liquidaciones": {
-    "requeridos": [
-      "idsPago"
-    ],
+    "requeridos": [],
     "campos": {
+      "idsEmpresa": {
+        "tipo": "array",
+        "minElementos": 1,
+        "maxElementos": 100
+      },
       "idsPago": {
         "tipo": "array",
         "minElementos": 1,
