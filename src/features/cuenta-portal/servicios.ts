@@ -26,6 +26,7 @@ export const ETIQUETA_AVISO: Record<TipoAviso, string> = {
   verificacion_pendiente: 'Verificación pendiente',
   reserva_requiere_revision: 'Reserva por revisar',
   ticket_sla_por_vencer: 'Ticket con SLA por vencer',
+  aviso_administrador: 'Aviso de Poppins',
 };
 
 export interface Aviso {

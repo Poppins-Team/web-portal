@@ -303,3 +303,265 @@ Además, `operaciones.test.ts` cubre las 21 rutas nuevas, con el motivo en JSON 
 3. **Alta asistida con su propio formulario:** aprobado. El registro público lleva contraseña, documentos y consentimiento.
 4. **Cupos de 30 días:** aprobado. Si luego hace falta más rango, se agrega un selector de fechas.
 5. **Mismo motivo en cada cupo repetido:** aprobado. Una fila de bitácora por cupo, con el mismo motivo.
+
+## Y5 — Personal (G5)
+
+Sigue en la rama `feature/newest1`, sin rama nueva: solo commit local, sin push ni PR.
+
+### Contrato y línea base
+
+- `contrato/openapi.yaml` se copió del backend en `ad840e5` (rama `feature/newest1` del backend, PR #37): G6 sobre G5 (`c5afc12`) sobre `main` (`caf1bdf`). Se usa el mismo contrato para Y5 y Y6. `contrato/ORIGEN.md` quedó con ese commit.
+- `npm run contrato:tipos` regeneró `esquema.d.ts` y `restricciones.ts`.
+- **Rutas nuevas de G5 (6 operaciones):**
+  - `GET` y `POST /admin/empresas/{id}/personal`;
+  - `GET` y `PATCH /admin/personal/{id}`;
+  - `PUT /admin/personal/{id}/foto` y `POST /admin/personal/{id}/documentos`, los dos multipart con `motivo` como campo de texto.
+- **Capacidades nuevas: ninguna.** `ADMIN_CAPABILITIES` es igual en `caf1bdf` y en `ad840e5`:
+  - las escrituras piden `manage_staff` (superadmin y operaciones);
+  - las lecturas piden `view_companies` (los cuatro niveles).
+- **Línea base** con el contrato `ad840e5`, antes de tocar código:
+  - tsc: 0 errores;
+  - lint: 0 errores y 2 avisos (los de `Lista.tsx`);
+  - pruebas: 22 archivos y 194 pruebas;
+  - `npm run build` compila.
+
+### Qué trae
+
+El backoffice usa las mismas pantallas de personal del portal (`StaffListView` y `FichaPersonal`); no hay una segunda versión.
+
+- **Repositorio con destino.** `StaffRepository` extiende `ConDestino`, como los de Y4:
+  - **portal:** `/empresa/personal/...`, sin motivo;
+  - **backoffice:** `/admin/empresas/{id}/personal` y `/admin/personal/{id}/...`, con motivo.
+- **Pestaña "Personal"** en la gestión de la empresa (detalle de Empresas), dentro de `ProveedorEmpresaAdmin`. Se lee con `view_companies`; los botones salen con `manage_staff`, tal como los entrega `GET /yo` (`soloLecturaPersonal` en el contexto, aparte del `manage_companies` del resto de la empresa).
+- **"Nueva trabajadora"** abre el mismo formulario de la empresa, con estas diferencias en el backoffice:
+  - no pide contraseña: Auth le envía el correo para fijarla (D-1);
+  - no pide cédula ni antecedentes: se suben después desde la ficha;
+  - lleva `versionPolitica`, zona, categorías, horario y el motivo escrito en el mismo formulario;
+  - con `correoEnviado: false` muestra el aviso de siempre ("Pídele que use «Olvidé mi contraseña»").
+- **Ficha:** datos, zona, categorías, horario, disponibilidad, foto y documentos.
+  - Guardar envía solo lo que cambió. El motivo sale en el diálogo "Qué va a pasar"; si se cierra, no se envía nada.
+  - La foto y los documentos llevan el motivo como campo del multipart. Si todavía no hay envíos, el botón dice "Subir documentos".
+  - Suspender, reactivar, eliminar y el acceso a la app no salen aquí: siguen en Cuentas (`/admin/cuentas/personal/{id}`). La ficha enlaza a la cuenta.
+- **Errores en palabras simples:**
+  - `409 staff_company_change`: "Esa zona es de otra empresa y una trabajadora no cambia de empresa. Dale de baja en esta y de alta en la otra."
+  - `400 invalid_zone`: "Esa zona ya no existe. Elige otra de la lista."
+- **Bitácora:** etiquetas para `editar_personal`, `subir_documentos_personal` y `cambiar_foto_personal` (`crear_cuenta` ya estaba).
+
+### Pruebas
+
+En `src/tests/personalAdmin.test.tsx` hay 5 casos, todos por `validarContrato`:
+
+- **PW-69 Alta de trabajadora desde el backoffice con el mismo formulario de la empresa** (PW-60 del anexo):
+  - el formulario no tiene contraseña, cédula ni antecedentes;
+  - sin motivo no envía;
+  - el cuerpo lleva nombres, apellidos, correo, `versionPolitica`, zona, categorías, horario y motivo;
+  - con `correoEnviado: false` muestra el aviso.
+- **PW-70 Ficha:**
+  - envía solo `estadoDisponibilidad` y el motivo;
+  - la foto y los documentos llevan `motivo` en el multipart, en las rutas `/admin/personal/{id}/...`;
+  - no salen "Acceso a la app" ni "Cuenta", y el enlace lleva a la cuenta en Usuarios;
+  - cerrar el diálogo del motivo no envía nada.
+- **PW-71** El `409 staff_company_change` se explica con palabras simples.
+- **PW-72 Soporte:** ve la lista y la ficha sin botones y no hace ninguna escritura.
+
+Además, `operaciones.test.ts` cubre las 6 rutas nuevas, con el motivo en JSON y en multipart y sin `Idempotency-Key` en el alta del backoffice.
+
+### Números
+
+- tsc: 0 errores;
+- lint: 0 errores y 2 avisos (los de `Lista.tsx`, de antes);
+- pruebas: 23 archivos y 200 pruebas;
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
+
+### Consultas para Randy
+
+1. **Finanzas ve el personal.** El anexo A dice que finanzas solo ve empresas, pero G5 lee el personal con `view_companies`, que finanzas tiene. El portal sigue a `GET /yo`, así que finanzas ve la pestaña "Personal" sin botones. Si no debe verla, el cambio va en el backend (por ejemplo, leer con `view_accounts`) y el portal lo toma solo.
+2. **Documentos del alta.** El alta del backoffice no lleva documentos; quedan para la ficha. Mientras no se suban, la trabajadora está "Pendiente" sin envíos. ¿Hace falta un aviso en la lista para las que no tienen documentos?
+
+### Respuestas de Randy (2026-12-11)
+
+1. **Finanzas y el personal:** finanzas dejará de ver "Personal" cuando CC cambie el permiso de lectura en G8. El portal no se toca: sigue a `GET /yo`.
+2. **Aviso para el personal sin documentos:** no hace falta.
+
+## Y6 — Reservas (G6)
+
+Sigue en la rama `feature/newest1`: solo commit local, sin push ni PR. Mismo contrato que Y5 (`ad840e5`).
+
+### Contrato
+
+- **Rutas nuevas de G6 (7 operaciones):**
+  - `POST /admin/reservas`, con la cabecera `Idempotency-Key` obligatoria;
+  - `PATCH /admin/reservas/{id}` (solo `instrucciones`);
+  - `GET /admin/reservas/{id}/personal-sugerido`;
+  - `POST /admin/reservas/{id}/asignar`, `/reasignar`, `/reprogramar` y `/resolver-revision`.
+- **Cambios que pidió Alan:**
+  - cancelar exige un motivo de 5 a 500 caracteres (antes 3);
+  - el reembolso de la revisión se llama `montoReembolsoCentavos`;
+  - crear no lleva `idEmpresa`: la empresa sale del cupo;
+  - reprogramar deja la reserva confirmada sin personal cuando la persona asignada no puede (`personalRetirado: true`);
+  - no hay notas internas: solo se editan las instrucciones.
+- **Capacidades nuevas: ninguna.** Las escrituras piden `manage_bookings` (superadmin y operaciones); las lecturas, `view_bookings` (los cuatro niveles).
+
+### Qué trae
+
+Todas las escrituras usan el patrón de Y1 (`AccionAdministrativa`): botón según `GET /yo`, diálogo "Qué va a pasar" y motivo de 5 a 500. `AccionAdministrativa` ahora acepta campos propios (personal, cupo, monto), una validación previa y un mensaje de éxito que depende de la respuesta.
+
+- **"Nueva reserva"** (`reservas/NuevaReserva.tsx`), solo en el detalle de un ticket abierto por un hogar y sin resolver:
+  - el cliente es el del ticket (`idUsuario`);
+  - dirección y método de pago salen de lo que el hogar ya guardó; vienen escogidos la dirección principal y el método predeterminado;
+  - categoría del catálogo; empresa buscada en el servidor entre las certificadas; cupo, servicio y adicionales de esa empresa;
+  - el resumen muestra servicio, adicionales, subtotal, ITBIS (el porcentaje de la configuración, redondeado hacia arriba como el servidor) y total antes de confirmar;
+  - envía `idTicket`, `idUsuario` e `idMetodoPago`, sin `idEmpresa`, con una `Idempotency-Key` fija mientras el formulario esté abierto (un reintento no duplica);
+  - al crear, muestra el código, que queda agendada hasta que el hogar pague, y el enlace de pago con su vencimiento.
+- **Detalle de la reserva** (`reservas/AccionesReserva.tsx`):
+  - "Asignar personal" o "Reasignar personal" (solo confirmada), escogiendo de `personal-sugerido`;
+  - "Editar instrucciones" (mientras no esté completada ni cancelada);
+  - "Cancelar por intervención", ahora con el diálogo común y motivo de 5 a 500.
+- **"Reprogramar"** (`reservas/ReprogramarReserva.tsx`), solo en el detalle de un ticket ligado a la reserva (del hogar o de la empresa), y solo si está agendada o confirmada:
+  - ofrece los cupos de los próximos 30 días de la empresa de la reserva (los llenos salen deshabilitados);
+  - si hay personal asignado, el diálogo avisa antes que puede perder la asignación y que la reserva quedaría confirmada sin personal;
+  - si la API responde `personalRetirado: true`, el ticket lo dice: "Ana Gómez no puede en el horario nuevo y perdió la asignación. La reserva sigue confirmada sin personal: asigna a otra persona desde la reserva."
+- **Bandeja "Requieren revisión"** (el filtro `requiereRevision=true` del servidor). En una reserva marcada:
+  - "Marcar como completada", con fecha y hora de fin (se envía en hora de Santo Domingo);
+  - "Cancelar y reembolsar", total (lo cobrado que no se ha devuelto) o parcial, con ese mismo tope.
+- **Bitácora:** etiquetas para `crear_reserva`, `editar_reserva`, `asignar_personal`, `reasignar_personal`, `reprogramar_reserva` y `resolver_revision_reserva`.
+
+### Pruebas
+
+En `src/tests/reservasAdmin.test.tsx` hay 8 casos, todos por `validarContrato`:
+
+- **PW-73 Nueva reserva** (PW-61 del anexo):
+  - sale en el ticket del hogar, no en uno de la empresa ni en la lista de reservas;
+  - la búsqueda de empresas va al servidor con `estado=certificada`;
+  - el resumen da 1,800 + 500 = 2,300; ITBIS 18 % = 414; total 2,714;
+  - sin motivo no envía; el cuerpo lleva `idTicket` y no `idEmpresa`, con `Idempotency-Key`;
+  - muestra el enlace de pago y el enlace a la reserva.
+- **PW-74 Reprogramar** (PW-62 del anexo):
+  - no aparece en el detalle de la reserva;
+  - desde el ticket de la empresa avisa antes de la asignación, pide el cupo, envía `idCupo`, `idTicket` y motivo, y muestra el aviso de `personalRetirado`.
+- **PW-75 Revisión** (PW-63 del anexo):
+  - la bandeja pide `requiereRevision=true` al servidor;
+  - completar envía `horaFinReal` con `-04:00`;
+  - el reembolso parcial no pasa de lo cobrado y envía `montoReembolsoCentavos`.
+- **PW-76** Asignar escoge del personal sugerido; las instrucciones se editan; un motivo de 2 caracteres no cancela.
+- **PW-77 Soporte:** ve la reserva y el ticket sin acciones de reservas y no hace ninguna escritura.
+
+Además, `operaciones.test.ts` cubre las 7 rutas nuevas.
+
+### Números
+
+- tsc: 0 errores;
+- lint: 0 errores y 2 avisos (los de `Lista.tsx`, de antes);
+- pruebas: 24 archivos y 209 pruebas;
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
+
+### Consultas para Randy
+
+1. **No hay búsqueda del administrador como la de la app.** `/hogar/empresas` y `/hogar/empresas/{id}/cupos` son del rol hogar, y `GET /admin/empresas` no filtra por sector ni por categoría. Por eso la empresa se busca por nombre entre las certificadas y, al escogerla, se ve si ofrece la categoría; el servidor valida la cobertura al crear. ¿Se pide a CC una lectura `GET /admin/reservas/opciones?idUsuario&idDireccion&idCategoria` (o permitir esas dos rutas al administrador a nombre del hogar)?
+2. **El total del resumen es un cálculo del portal.** Usa los precios de la empresa y el ITBIS de la configuración, redondeado como el servidor; el total real llega en la respuesta. ¿Hace falta una lectura de cotización en el servidor?
+3. **El aviso de personal retirado sale en el ticket.** El diálogo avisa antes de confirmar que puede pasar; después de reprogramar, el aviso definitivo (`personalRetirado: true`) queda en el ticket, porque el diálogo se cierra al terminar. ¿Está bien así?
+4. **Pago de la reserva del administrador.** Queda agendada hasta que el hogar pague con el enlace (consulta 5 del PR del backend). El portal muestra el enlace para pasárselo al hogar. ¿Se le envía también por aviso?
+
+### Respuestas de Randy (2026-12-11)
+
+1. **Búsqueda del administrador:** no se pide ruta nueva. Se queda la búsqueda por nombre entre las certificadas.
+2. **Total del resumen:** el resumen se rotula "Total estimado", y al crear la reserva se muestra el total real que devuelve la API (`totalCentavos`). Hecho en `d3f55ad` (PW-73 lo comprueba con un total de la API distinto del estimado).
+3. **Aviso de personal retirado en el ticket:** bien así.
+4. **Enlace de pago por aviso:** no se envía por aviso; el administrador se lo pasa al hogar.
+
+## Y7 — Tickets, incidencias y avisos (G7)
+
+Sigue en la rama `feature/newest1`: solo commit local, sin push ni PR. Cubre los puntos 1 a 3 de Y7. El punto 4 (ajustes de dinero, PW-66 del anexo) espera a G8.
+
+### Contrato y línea base
+
+- **Contrato:** backend `1c02c0c` (PR #39, rama `feature/backend3-g7`, apilada sobre G6). `contrato/ORIGEN.md` está al día, y `esquema.d.ts` y `restricciones.ts` se regeneraron.
+- **Línea base con el contrato nuevo:** tsc daba 4 errores, y eran justo lo que cambió en el contrato:
+  - moderar una reseña ahora exige `motivo`;
+  - `GET /notificaciones` trae el tipo nuevo `aviso_administrador` (3 tablas de etiquetas y destinos).
+- **Rutas nuevas de G7 (5 operaciones):**
+  - `POST /admin/tickets`;
+  - `POST /admin/tickets/{id}/reabrir`;
+  - `PATCH /admin/tickets/{id}`;
+  - `POST /admin/incidencias`;
+  - `POST /admin/notificaciones`, que responde `202`.
+- **Cambios en rutas existentes:**
+  - `POST /admin/resenas/{id}/moderar` pide `motivo` de 5 a 500;
+  - `aviso_administrador` en la bandeja.
+- **Capacidades:**
+  - tickets, incidencias y moderación usan `support_operations`;
+  - avisos usan `send_notifications`;
+  - las dos las tienen superadmin, operaciones y soporte. Finanzas no las tiene.
+- **Tipos del portal:** `Respuesta<>` ahora acepta un éxito `202`. La API falsa responde con el código de éxito que declara el contrato (`codigoExito`), en vez de deducirlo de la ruta.
+
+### Qué trae
+
+Todas las escrituras usan el patrón de Y1 (`AccionAdministrativa`): botón según `GET /yo`, diálogo "Qué va a pasar" y motivo de 5 a 500. Los avisos también llegan a la app, así que no salen sin confirmar ni sin motivo.
+
+- **"+ Nuevo ticket"** (`soporte/NuevoTicket.tsx`), en la lista de tickets de Soporte:
+  - a nombre de un hogar o de una empresa; la persona se busca en el servidor (`GET /admin/cuentas?rol=hogar|responsable&q=`). Para una empresa se escoge el responsable y se ve su empresa;
+  - reserva opcional, de las de ese hogar (`idUsuario`) o de esa empresa (`idEmpresa`);
+  - tipo, prioridad (la escoge el administrador), asunto y mensaje. Un hogar no ofrece "Solicitud de categoría", porque la API respondería 400;
+  - el diálogo dice a nombre de quién se abre, que soporte recibe el aviso y cuándo vence el SLA, con las horas de la configuración;
+  - al abrirlo, el panel muestra el ticket nuevo.
+- **Detalle del ticket** (`soporte/AccionesTicket.tsx`):
+  - "Reabrir", solo en un ticket resuelto. Dice si vuelve a "Abierto" o a "En proceso", que se borra la resolución y que el SLA no cambia;
+  - "Cambiar tipo o prioridad", mientras no esté resuelto. Envía solo lo que cambió, explica el SLA nuevo (desde la creación) y no se envía si no cambió nada.
+- **"Nueva incidencia"** (`soporte/NuevaIncidencia.tsx`), en el detalle de la reserva. Solo sale en camino o durante el servicio y con personal asignado (las reglas del personal), y se registra a su nombre con tipo, descripción y motivo.
+- **"Enviar aviso"** (`soporte/EnviarAviso.tsx`), una pestaña nueva de Soporte (`?vista=avisos`) que solo sale con `send_notifications`:
+  - a un hogar, un responsable, una trabajadora, una empresa (sus responsables activos) o un rol (todas sus cuentas activas);
+  - la vista previa muestra a quién le llega, cómo se ve en la bandeja (`título: mensaje`) y cómo llega al teléfono (título y mensaje aparte);
+  - el diálogo dice que no se puede retirar y que nadie lo puede silenciar; a un rol, que es un aviso masivo.
+- **Moderar reseñas**: "Ocultar" y "Dejar visible" ahora pasan por el diálogo con motivo, en la tabla y en el panel.
+- **Bandeja de avisos** (empresa y backoffice): `aviso_administrador` sale como "Aviso de Poppins" y no tiene "Abrir", porque todo está en el mensaje.
+- **Hilo del ticket:** los mensajes respetan los saltos de línea, así que el asunto de un ticket abierto por el administrador sale en su propia línea.
+- **Bitácora:** etiquetas para `crear_ticket`, `reabrir_ticket`, `editar_ticket`, `crear_incidencia` y `enviar_aviso`. `moderar_resena` ya tenía la suya.
+
+### Pruebas
+
+En `src/tests/soporteAdmin.test.tsx` hay 11 casos, todos por `validarContrato`:
+
+- **PW-78 Nuevo ticket a nombre de otro** (PW-64 del anexo):
+  - a nombre de un hogar: búsqueda en el servidor, reserva del hogar, sin "Solicitud de categoría", SLA de 4 horas en el diálogo, nada sin motivo, cuerpo con `idUsuario` y el ticket nuevo abierto en el panel;
+  - a nombre de una empresa: responsable con su empresa, reservas de la empresa, "Solicitud de categoría" disponible y cuerpo con `idResponsable`.
+- **PW-79 Reabrir y prioridad** (PW-64 del anexo):
+  - un ticket resuelto solo ofrece "Reabrir" y envía `{ motivo }`;
+  - cambiar la prioridad no envía nada sin cambios, y con el cambio envía solo `prioridad` y `motivo`.
+- **PW-80 Aviso manual con vista previa** (PW-65 del anexo):
+  - a un hogar, con la vista previa de la bandeja y del teléfono, sin enviar nada sin motivo;
+  - a una empresa, con `idDestino` de la empresa;
+  - a un rol, con el aviso de envío masivo y sin `idDestino`;
+  - finanzas no ve la pestaña.
+- **PW-81 Nueva incidencia:** en camino envía tipo, descripción y motivo. Confirmada, o sin personal, no aparece.
+- **PW-82 Moderar** pide motivo y envía `estado` y `motivo`.
+
+Además:
+
+- `cuenta.test.tsx`: el aviso del administrador en la bandeja de la empresa sale como "Aviso de Poppins" y sin "Abrir";
+- `operaciones.test.ts`: cubre las 5 rutas nuevas y el motivo de moderar.
+
+### Números
+
+- tsc: 0 errores;
+- lint: 0 errores y 2 avisos (los de `Lista.tsx`, de antes);
+- pruebas: 25 archivos y 222 pruebas;
+- `npm run build` compila. El aviso de un bundle de más de 500 kB ya estaba antes.
+
+### Adenda de G7 en la ficha de la empresa (consulta 1 de Y4)
+
+Va en su propio commit, después del de Y7. `GET /admin/empresas/{id}` ya trae `banco`, `numeroCuentaEnmascarado` y `logoUrl`:
+
+- el formulario del perfil en el backoffice muestra el banco y la cuenta enmascarada, como en el portal; ya no sale "No se ve desde el backoffice";
+- la pestaña "Datos, logo y zonas" muestra el logo actual;
+- se quitó `sinDatosBancarios`; el banco viaja solo si cambia, como los demás campos;
+- PW-62 (`empresas.test.tsx`) y el caso de Y4 de `operaciones.test.ts` lo comprueban.
+
+### Pendiente
+
+- **Y7.4, ajustes de dinero** (Finanzas → Ajustes, "Nuevo ajuste", "Anular" y los ajustes en la liquidación; PW-66 del anexo): espera a G8.
+
+### Consultas para Randy
+
+1. **El resumen de `GET /admin/empresas` en el contrato dice "superadmin y operaciones"**, pero el backend la protege con `view_companies`, que tienen los cuatro niveles. El portal sigue a `GET /yo`: soporte busca empresas para un aviso. ¿Le pedimos a CC que corrija el texto del contrato?
+2. **No hay una lista de avisos enviados.** El aviso queda en la bitácora (`enviar_aviso`, con título y destino), pero no hay un `GET` de los avisos del administrador ni de su entrega. ¿Hace falta una pantalla de avisos enviados?
+3. **El asunto del ticket va en el primer mensaje** (consulta 9 del backend). El portal lo muestra en su propia línea del hilo. Si se agrega una columna `asunto`, el portal la mostraría en el encabezado del ticket.

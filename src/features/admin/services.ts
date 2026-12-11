@@ -39,6 +39,15 @@ import type {
   UserAccountDetail,
   VerificationRow,
   VerificationStatus,
+  AdminPaymentSession,
+  NewAdminBookingInput,
+  ReviewResolution,
+  SuggestedStaff,
+  AdminNoticeInput,
+  IncidentType,
+  NewAdminTicketInput,
+  TicketKind,
+  TicketPriority,
 } from './types';
 import { apiClient, centavosToRD, clampPageLimit, construirRuta, rdToCentavos, RUTAS } from '@/lib/api';
 import type { Consulta, Pagina, Peticion, Respuesta } from '@/lib/api/tipos';
@@ -520,17 +529,90 @@ export const adminBookingRepo = {
     return mapReservaDetalle(res);
   },
 
-  /** Devuelve el reembolso (RD$) que calculó el servidor. */
+  /** Devuelve el reembolso (RD$) que calculó el servidor. G6: el motivo es de 5 a 500 caracteres. */
   async cancelByIntervention(id: string, motivo: string): Promise<{ status: string; refundRD: number }> {
-    const clean = motivo.trim();
-    if (!clean) throw new Error('Debes indicar el motivo de cancelación por intervención.');
-    const body: Peticion<'/admin/reservas/{id}/cancelar', 'post'> = { motivo: clean };
+    const body: Peticion<'/admin/reservas/{id}/cancelar', 'post'> = { motivo: motivo.trim() };
     const res = await apiClient.post<Respuesta<'/admin/reservas/{id}/cancelar', 'post'>>(
       construirRuta(RUTAS.adminReservaCancelar, { id }),
       body,
       { idempotencyKey: true }
     );
     return { status: res.estado, refundRD: rd(res.reembolsoCentavos) };
+  },
+
+  /**
+   * D-2 (G6): agenda a nombre del hogar con un método que ya guardó y el ticket de su solicitud. La empresa sale del
+   * cupo (no se envía `idEmpresa`). La clave de idempotencia la fija el formulario para que un reintento no duplique.
+   */
+  async create(
+    input: NewAdminBookingInput,
+    motivo: string,
+    claveIdempotencia: string
+  ): Promise<{ booking: AdminBookingDetail; payment: AdminPaymentSession }> {
+    const body: Peticion<'/admin/reservas', 'post'> = {
+      idUsuario: input.householdId,
+      idDireccion: input.addressId,
+      idCategoria: input.categoryId,
+      idCupo: input.slotId,
+      adicionales: input.addonIds,
+      idMetodoPago: input.paymentMethodId,
+      idTicket: input.ticketId,
+      motivo: motivo.trim(),
+      ...(input.rooms !== undefined ? { cantidadHabitaciones: input.rooms } : {}),
+      ...(input.notes?.trim() ? { notas: input.notes.trim() } : {}),
+    };
+    const res = await apiClient.post<Respuesta<'/admin/reservas', 'post'>>(construirRuta(RUTAS.adminReservaCrear), body, {
+      idempotencyKey: claveIdempotencia,
+    });
+    return {
+      booking: mapReservaDetalle(res),
+      payment: { reference: res.sesionPago.referencia, url: res.sesionPago.urlPago, expiresAt: res.sesionPago.expira },
+    };
+  },
+
+  /** Solo las instrucciones del servicio (las notas del hogar); vacías se borran (`null`). No hay notas internas. */
+  async updateInstructions(id: string, instrucciones: string, motivo: string): Promise<AdminBookingDetail> {
+    const body: Peticion<'/admin/reservas/{id}', 'patch'> = { instrucciones: instrucciones.trim() || null, motivo: motivo.trim() };
+    const res = await apiClient.patch<Respuesta<'/admin/reservas/{id}', 'patch'>>(construirRuta(RUTAS.adminReservaActualizar, { id }), body);
+    return mapReservaDetalle(res);
+  },
+
+  /** Las mismas reglas que ve la empresa; vacío si la reserva no está confirmada. */
+  async suggestedStaff(id: string): Promise<SuggestedStaff[]> {
+    const res = await apiClient.get<Respuesta<'/admin/reservas/{id}/personal-sugerido', 'get'>>(
+      construirRuta(RUTAS.adminReservaPersonalSugerido, { id })
+    );
+    return res.elementos.map((p) => ({ id: p.idPersonal, name: nombreCompleto(p) }));
+  },
+
+  /** Asignar (sin personal) o reasignar (DEC-03, sigue confirmada) a alguien del personal sugerido. */
+  async assignStaff(id: string, idPersonal: string, motivo: string, reasignar: boolean): Promise<AdminBookingDetail> {
+    const body: Peticion<'/admin/reservas/{id}/asignar', 'post'> = { idPersonal, motivo: motivo.trim() };
+    const ruta = construirRuta(reasignar ? RUTAS.adminReservaReasignar : RUTAS.adminReservaAsignar, { id });
+    return mapReservaDetalle(await apiClient.post<Respuesta<'/admin/reservas/{id}/asignar', 'post'>>(ruta, body));
+  },
+
+  /**
+   * D-3: otro cupo de la misma empresa, con el ticket del hogar o de la empresa. Si el personal no puede en el horario
+   * nuevo, pierde la asignación (`personalRetirado`) y la reserva sigue confirmada sin personal.
+   */
+  async reschedule(id: string, idCupo: string, idTicket: string, motivo: string): Promise<{ booking: AdminBookingDetail; staffRemoved: boolean }> {
+    const body: Peticion<'/admin/reservas/{id}/reprogramar', 'post'> = { idCupo, idTicket, motivo: motivo.trim() };
+    const res = await apiClient.post<Respuesta<'/admin/reservas/{id}/reprogramar', 'post'>>(construirRuta(RUTAS.adminReservaReprogramar, { id }), body);
+    return { booking: mapReservaDetalle(res), staffRemoved: res.personalRetirado };
+  },
+
+  /** DEC-06: completar con la hora de fin real o cancelar con un reembolso total o parcial (`montoReembolsoCentavos`). */
+  async resolveReview(id: string, resolucion: ReviewResolution, motivo: string): Promise<{ booking: AdminBookingDetail; refundRD: number }> {
+    const body: Peticion<'/admin/reservas/{id}/resolver-revision', 'post'> =
+      resolucion.action === 'completar'
+        ? { accion: 'completar', horaFinReal: resolucion.finishedAt, motivo: motivo.trim() }
+        : { accion: 'cancelar', montoReembolsoCentavos: rdToCentavos(resolucion.refundRD), motivo: motivo.trim() };
+    const res = await apiClient.post<Respuesta<'/admin/reservas/{id}/resolver-revision', 'post'>>(
+      construirRuta(RUTAS.adminReservaResolverRevision, { id }),
+      body
+    );
+    return { booking: mapReservaDetalle(res), refundRD: rd(res.reembolsoCentavos) };
   },
 };
 
@@ -831,6 +913,7 @@ function mapMensaje(m: {
 function mapTicketDetalle(t: ApiTicketDetalle): SupportTicketDetail {
   return {
     ...mapTicketFila(t),
+    householdId: t.idUsuario,
     resolution: t.resolucion,
     resolvedAt: t.fechaResolucion,
     messages: t.mensajes.map(mapMensaje),
@@ -880,6 +963,39 @@ export const adminTicketRepo = {
     const res = await apiClient.post<ApiTicketDetalle>(construirRuta(RUTAS.adminTicketResolver, { id }), body);
     return mapTicketDetalle(res);
   },
+
+  /** G7: ticket a nombre de un hogar (`idUsuario`) o de un responsable (`idResponsable`); el asunto abre el primer mensaje. */
+  async create(input: NewAdminTicketInput, motivo: string): Promise<SupportTicketDetail> {
+    const body: Peticion<'/admin/tickets', 'post'> = {
+      ...(input.onBehalf.kind === 'hogar' ? { idUsuario: input.onBehalf.householdId } : { idResponsable: input.onBehalf.managerId }),
+      ...(input.bookingId ? { idReserva: input.bookingId } : {}),
+      tipo: input.type,
+      prioridad: input.priority,
+      asunto: input.subject.trim(),
+      mensaje: input.message.trim(),
+      motivo,
+    };
+    const res = await apiClient.post<Respuesta<'/admin/tickets', 'post'>>(construirRuta(RUTAS.adminTicketCrear), body);
+    return mapTicketDetalle(res);
+  },
+
+  /** G7: solo un ticket resuelto; vuelve a abierto (o en proceso si tiene administrador) y se borra la resolución. */
+  async reopen(id: string, motivo: string): Promise<SupportTicketDetail> {
+    const body: Peticion<'/admin/tickets/{id}/reabrir', 'post'> = { motivo };
+    const res = await apiClient.post<Respuesta<'/admin/tickets/{id}/reabrir', 'post'>>(construirRuta(RUTAS.adminTicketReabrir, { id }), body);
+    return mapTicketDetalle(res);
+  },
+
+  /** G7: cambia tipo o prioridad (solo lo que cambió); el servidor recalcula el vencimiento del SLA. */
+  async reclassify(id: string, cambios: { type?: TicketKind; priority?: TicketPriority }, motivo: string): Promise<SupportTicketDetail> {
+    const body: Peticion<'/admin/tickets/{id}', 'patch'> = {
+      ...(cambios.type ? { tipo: cambios.type } : {}),
+      ...(cambios.priority ? { prioridad: cambios.priority } : {}),
+      motivo,
+    };
+    const res = await apiClient.patch<Respuesta<'/admin/tickets/{id}', 'patch'>>(construirRuta(RUTAS.adminTicketActualizar, { id }), body);
+    return mapTicketDetalle(res);
+  },
 };
 
 /* ============================== Incidencias ============================== */
@@ -908,6 +1024,13 @@ export const adminIncidentRepo = {
     const query = armarConsulta<Consulta<'/admin/incidencias', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/incidencias', 'get'>>(construirRuta(RUTAS.adminIncidencias), { query });
     return pagina(res, res.elementos.map(mapIncidencia));
+  },
+
+  /** G7: a nombre del personal asignado a la reserva, solo en camino o durante el servicio. */
+  async create(idReserva: string, tipo: IncidentType, descripcion: string, motivo: string): Promise<AdminIncident> {
+    const body: Peticion<'/admin/incidencias', 'post'> = { idReserva, tipo, descripcion: descripcion.trim(), motivo };
+    const res = await apiClient.post<Respuesta<'/admin/incidencias', 'post'>>(construirRuta(RUTAS.adminIncidenciaCrear), body);
+    return mapIncidencia(res);
   },
 
   async setStatus(id: string, estado: IncidentStatus): Promise<AdminIncident> {
@@ -948,10 +1071,31 @@ export const adminReviewRepo = {
     return pagina(res, res.elementos.map(mapResena));
   },
 
-  async moderate(id: string, estado: 'visible' | 'oculta'): Promise<AdminReview> {
-    const body: Peticion<'/admin/resenas/{id}/moderar', 'post'> = { estado };
+  /** G7: moderar pide motivo (5 a 500) y queda en la bitácora con el estado anterior y el nuevo. */
+  async moderate(id: string, estado: 'visible' | 'oculta', motivo: string): Promise<AdminReview> {
+    const body: Peticion<'/admin/resenas/{id}/moderar', 'post'> = { estado, motivo };
     const res = await apiClient.post<ApiResena>(construirRuta(RUTAS.adminResenaModerar, { id }), body);
     return mapResena(res);
+  },
+};
+
+/* ============================== Avisos (G7) ============================== */
+export const adminNoticeRepo = {
+  /**
+   * Aviso manual (`aviso_administrador`): llega a la bandeja y, si la persona tiene la app, como push. El servidor lo pone
+   * en cola (202) y el worker lo entrega; no se puede retirar.
+   */
+  async send(input: AdminNoticeInput, motivo: string): Promise<{ id: string; status: 'en_cola' }> {
+    const destino: Pick<Peticion<'/admin/notificaciones', 'post'>, 'destino' | 'idDestino' | 'rol'> =
+      input.target.kind === 'rol' ? { destino: 'rol', rol: input.target.role } : { destino: input.target.kind, idDestino: input.target.id };
+    const body: Peticion<'/admin/notificaciones', 'post'> = {
+      titulo: input.title.trim(),
+      mensaje: input.message.trim(),
+      ...destino,
+      motivo,
+    };
+    const res = await apiClient.post<Respuesta<'/admin/notificaciones', 'post'>>(construirRuta(RUTAS.adminAviso), body);
+    return { id: res.idAviso, status: res.estado };
   },
 };
 

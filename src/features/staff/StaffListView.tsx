@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { catalogRepository, companyRepository, staffRepository } from '@/repositories';
+import { esCancelado } from '@/repositories';
 import type { CatalogService, CompanyZone, Staff, StaffSchedule, StaffVerificationStatus } from '@/types';
 import { useUIStore } from '@/store/uiStore';
-import { useSoloLectura } from '@/store/authStore';
+import { useEnBackoffice, useRepositoriosEmpresa, useSoloLecturaPersonal } from '@/features/company-profile/repositoriosEmpresa';
+import { CampoMotivo } from '@/features/admin/gestion/CampoMotivo';
+import { errorMotivo } from '@/features/admin/gestion/motivo';
+import { AVISO_CORREO_NO_ENVIADO } from '@/features/admin/hogares/comun';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Drawer } from '@/components/ui/Drawer';
@@ -12,6 +15,7 @@ import { VERSION_POLITICA } from '@/config/politica';
 import { formatDateDO } from '@/utils/format';
 import { FichaPersonal } from './FichaPersonal';
 import { DialogoCuentaPersonal, type AccionCuenta } from './DialogoCuentaPersonal';
+import { mensajePersonal } from './conflictos';
 
 const AVATAR_GRADIENTS = [
   'linear-gradient(135deg,var(--coral),var(--tang))',
@@ -38,9 +42,16 @@ const inputStyle: React.CSSProperties = {
 };
 const labelStyle: React.CSSProperties = { fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' };
 
+/**
+ * Personal de la empresa: lista, alta y ficha. Es la misma pantalla en el portal y en el backoffice (ORDEN-ALAN-WEB-5
+ * Y5): dentro de `ProveedorEmpresaAdmin` el alta va sin contraseña ni documentos (le llega un correo y los documentos se
+ * suben desde la ficha), con motivo, y las acciones de la cuenta (suspender, eliminar, acceso) quedan en Cuentas.
+ */
 export const StaffListView: React.FC = () => {
   const { addToast } = useUIStore();
-  const soloLectura = useSoloLectura();
+  const { personal: staffRepository, empresa: companyRepository, catalogo: catalogRepository } = useRepositoriosEmpresa();
+  const enBackoffice = useEnBackoffice();
+  const soloLectura = useSoloLecturaPersonal();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [staffList, setStaffList] = useState<Staff[]>([]);
@@ -66,6 +77,9 @@ export const StaffListView: React.FC = () => {
   const [acceptedPolicy, setAcceptedPolicy] = useState(false);
   const [cedulaFile, setCedulaFile] = useState<File | null>(null);
   const [antecedentesFile, setAntecedentesFile] = useState<File | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const [errorDelMotivo, setErrorDelMotivo] = useState<string | null>(null);
+  const [sinCorreo, setSinCorreo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -79,7 +93,7 @@ export const StaffListView: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [staffRepository]);
 
   useEffect(() => {
     void fetchStaff();
@@ -96,6 +110,8 @@ export const StaffListView: React.FC = () => {
     setAcceptedPolicy(false);
     setCedulaFile(null);
     setAntecedentesFile(null);
+    setMotivo('');
+    setErrorDelMotivo(null);
     setFormError(null);
     setDrawerOpen(true);
     try {
@@ -115,37 +131,46 @@ export const StaffListView: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 8) return setFormError('La contraseña debe tener al menos 8 caracteres.');
+    if (!enBackoffice && password.length < 8) return setFormError('La contraseña debe tener al menos 8 caracteres.');
     if (!zoneId) return setFormError('Elige la zona de la trabajadora.');
     if (categoryIds.length === 0) return setFormError('Elige al menos un servicio que atiende.');
     if (schedule.some((s) => s.end <= s.start)) return setFormError('En cada horario, la hora de fin debe ser posterior a la de inicio.');
     if (!acceptedPolicy) return setFormError('Confirma que la trabajadora aceptó la política de privacidad.');
-    if (!cedulaFile || !antecedentesFile) return setFormError('Adjunta la cédula y los antecedentes penales.');
+    if (!enBackoffice && (!cedulaFile || !antecedentesFile)) return setFormError('Adjunta la cédula y los antecedentes penales.');
+    const problemaMotivo = enBackoffice ? errorMotivo(motivo) : null;
+    setErrorDelMotivo(problemaMotivo);
+    if (problemaMotivo) return;
 
     setSaving(true);
     setFormError(null);
     try {
-      await staffRepository.create({
-        firstName,
-        lastName,
-        email,
-        password,
-        zoneId,
-        categoryIds,
-        schedule,
-        policyVersion: VERSION_POLITICA,
-        idCard: cedulaFile,
-        criminalRecord: antecedentesFile,
-      });
+      const { correoEnviado } = await staffRepository.create(
+        {
+          firstName,
+          lastName,
+          email,
+          password: enBackoffice ? undefined : password,
+          zoneId,
+          categoryIds,
+          schedule,
+          policyVersion: VERSION_POLITICA,
+          idCard: enBackoffice ? null : cedulaFile,
+          criminalRecord: enBackoffice ? null : antecedentesFile,
+        },
+        enBackoffice ? motivo.trim() : undefined
+      );
       addToast({
         title: 'Personal registrado',
-        description: `${firstName} ${lastName} fue registrada y queda pendiente de verificación por Poppins.`,
+        description: enBackoffice
+          ? `${firstName} ${lastName} queda pendiente de verificación. Sube su cédula y sus antecedentes desde la ficha.`
+          : `${firstName} ${lastName} fue registrada y queda pendiente de verificación por Poppins.`,
         type: 'success',
       });
+      setSinCorreo(correoEnviado === false);
       setDrawerOpen(false);
       await fetchStaff();
     } catch (err) {
-      setFormError(getErrorMessage(err, 'No se pudo registrar el personal.'));
+      if (!esCancelado(err)) setFormError(mensajePersonal(err, 'No se pudo registrar el personal.'));
     } finally {
       setSaving(false);
     }
@@ -183,11 +208,17 @@ export const StaffListView: React.FC = () => {
         {!soloLectura && (
           <div style={{ marginLeft: 'auto' }}>
             <button className="tbtn pri" onClick={handleOpenAdd}>
-              + Agregar personal
+              {enBackoffice ? '+ Nueva trabajadora' : '+ Agregar personal'}
             </button>
           </div>
         )}
       </div>
+
+      {sinCorreo && (
+        <div role="alert" style={{ padding: '10px 12px', background: '#fdf3e0', borderRadius: 10, border: '1px solid #f9e2b8', fontSize: 12, marginBottom: 10 }}>
+          {AVISO_CORREO_NO_ENVIADO}
+        </div>
+      )}
 
       <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
         <table className="proto-table">
@@ -256,7 +287,7 @@ export const StaffListView: React.FC = () => {
                       <button className="tbtn" onClick={() => openDetail(member)}>
                         Ver ficha
                       </button>
-                      {!soloLectura && (
+                      {!soloLectura && !enBackoffice && (
                         <button
                           className="tbtn"
                           onClick={() =>
@@ -307,8 +338,12 @@ export const StaffListView: React.FC = () => {
       <Drawer
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title="Registrar personal de limpieza"
-        description="El personal nuevo inicia en estado Pendiente hasta que Poppins apruebe su cédula y antecedentes penales."
+        title={enBackoffice ? 'Nueva trabajadora' : 'Registrar personal de limpieza'}
+        description={
+          enBackoffice
+            ? 'Le llega un correo para fijar su contraseña. Queda Pendiente hasta que Poppins apruebe la cédula y los antecedentes, que se suben desde la ficha.'
+            : 'El personal nuevo inicia en estado Pendiente hasta que Poppins apruebe su cédula y antecedentes penales.'
+        }
         footer={
           <>
             <button className="tbtn" onClick={() => setDrawerOpen(false)}>
@@ -342,10 +377,12 @@ export const StaffListView: React.FC = () => {
             <input id="st-correo" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required style={inputStyle} />
           </div>
 
-          <div>
-            <label htmlFor="st-clave" style={labelStyle}>Contraseña inicial (app móvil)</label>
-            <input id="st-clave" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 8 caracteres" required style={inputStyle} />
-          </div>
+          {!enBackoffice && (
+            <div>
+              <label htmlFor="st-clave" style={labelStyle}>Contraseña inicial (app móvil)</label>
+              <input id="st-clave" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 8 caracteres" required style={inputStyle} />
+            </div>
+          )}
 
           <div>
             <label htmlFor="st-zona" style={labelStyle}>Zona habitual</label>
@@ -388,20 +425,26 @@ export const StaffListView: React.FC = () => {
             </button>
           </div>
 
-          <div>
-            <label htmlFor="st-cedula" style={labelStyle}>Cédula de identidad (PDF o imagen)</label>
-            <input id="st-cedula" type="file" accept=".pdf,image/*" onChange={(e) => setCedulaFile(e.target.files?.[0] ?? null)} style={{ fontSize: '12px' }} />
-          </div>
+          {!enBackoffice && (
+            <>
+              <div>
+                <label htmlFor="st-cedula" style={labelStyle}>Cédula de identidad (PDF o imagen)</label>
+                <input id="st-cedula" type="file" accept=".pdf,image/*" onChange={(e) => setCedulaFile(e.target.files?.[0] ?? null)} style={{ fontSize: '12px' }} />
+              </div>
 
-          <div>
-            <label htmlFor="st-antecedentes" style={labelStyle}>Antecedentes penales (PDF o imagen)</label>
-            <input id="st-antecedentes" type="file" accept=".pdf,image/*" onChange={(e) => setAntecedentesFile(e.target.files?.[0] ?? null)} style={{ fontSize: '12px' }} />
-          </div>
+              <div>
+                <label htmlFor="st-antecedentes" style={labelStyle}>Antecedentes penales (PDF o imagen)</label>
+                <input id="st-antecedentes" type="file" accept=".pdf,image/*" onChange={(e) => setAntecedentesFile(e.target.files?.[0] ?? null)} style={{ fontSize: '12px' }} />
+              </div>
+            </>
+          )}
 
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12 }}>
             <input type="checkbox" checked={acceptedPolicy} onChange={(e) => setAcceptedPolicy(e.target.checked)} />
             La trabajadora aceptó la política de privacidad de Poppins.
           </label>
+
+          {enBackoffice && <CampoMotivo id="st-motivo" valor={motivo} onCambiar={setMotivo} error={errorDelMotivo} />}
 
           <div style={{ padding: '10px 12px', background: '#fdf3e0', borderRadius: '10px', border: '1px solid #f9e2b8', fontSize: '11.5px', color: 'var(--warn)' }}>
             Solo el personal con verificación <strong>Aprobada</strong> aparece como sugerido para las reservas.

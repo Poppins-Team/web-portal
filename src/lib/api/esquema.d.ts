@@ -4475,6 +4475,234 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/empresas/{id}/personal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal de la empresa (todos los niveles; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Personal */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListaPersonal"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Alta de personal sin contraseña (D-1) en una zona de la empresa, con categorías y horario; queda pendiente de verificación y los documentos se suben después (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "nombres": "Ana",
+                     *       "apellidos": "Gómez",
+                     *       "correo": "ana@limpia.do",
+                     *       "versionPolitica": "1.0",
+                     *       "idZona": "00000000-0000-4000-8000-000000000001",
+                     *       "categorias": [
+                     *         "00000000-0000-4000-8000-000000000002"
+                     *       ],
+                     *       "horarios": [
+                     *         {
+                     *           "dia": 1,
+                     *           "horaInicio": "08:00",
+                     *           "horaFin": "17:00"
+                     *         }
+                     *       ],
+                     *       "motivo": "Alta pedida por la empresa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevoPersonalAdmin"];
+                };
+            };
+            responses: {
+                /** @description Personal creado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PersonalCreado"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Empresa no encontrada (company_not_found) o dato ajeno a la empresa */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No se pudo crear la cuenta con esos datos (account_not_created) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/empresas/{id}/reactivar": {
         parameters: {
             query?: never;
@@ -6374,7 +6602,113 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Registrar una incidencia a nombre del personal asignado a la reserva, con sus mismas reglas (en camino o durante el servicio). Avisa a la empresa, a operaciones y a soporte (superadmin, operaciones y soporte; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "idReserva": "00000000-0000-4000-8000-000000000001",
+                     *       "tipo": "acceso_denegado",
+                     *       "descripcion": "Nadie abre la puerta del edificio",
+                     *       "motivo": "El personal llamó porque no tiene datos"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevaIncidenciaAdmin"];
+                };
+            };
+            responses: {
+                /** @description Incidencia registrada */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidenciaAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Reserva no encontrada */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description La reserva no tiene personal (staff_not_assigned) o no está en camino ni en ejecución (incident_not_allowed) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6578,6 +6912,129 @@ export interface paths {
                     };
                 };
                 /** @description Algún pago no es liquidable (lista en detalles) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/notificaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Aviso manual (aviso_administrador) a un hogar, responsable o personal, a los responsables activos de una empresa o a todas las cuentas activas de un rol. Se entrega por la outbox: bandeja y, si hay dispositivo, push (superadmin, operaciones y soporte; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "titulo": "Mantenimiento",
+                     *       "mensaje": "La app estará en mantenimiento el domingo de 2 a 4 a. m.",
+                     *       "destino": "rol",
+                     *       "rol": "hogar",
+                     *       "motivo": "Aviso del mantenimiento programado"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AvisoAdmin"];
+                };
+            };
+            responses: {
+                /** @description Aviso en cola */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AvisoAdminEnviado"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuenta o empresa no encontrada */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7102,6 +7559,460 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/personal/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalle del personal: categorías, horario y verificaciones (todos los niveles; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Personal */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DetallePersonal"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Personal no encontrado (staff_not_found) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Editar datos, zona, disponibilidad, categorías y horario; una zona de otra empresa es 409 staff_company_change (se da de baja en una y de alta en otra) (superadmin y operaciones; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "estadoDisponibilidad": "vacaciones",
+                     *       "motivo": "Vacaciones avisadas por la empresa"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioPersonalAdmin"];
+                };
+            };
+            responses: {
+                /** @description Personal */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DetallePersonal"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Personal no encontrado (staff_not_found) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description La zona es de otra empresa: un personal no cambia de empresa (staff_company_change) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/personal/{id}/documentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Subir la cédula y los antecedentes a nombre de la empresa mientras el personal no esté verificado (D-31) (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        cedula: string;
+                        /** Format: binary */
+                        antecedentes_penales: string;
+                        /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+                        motivo?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Envío registrado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DetallePersonal"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Personal no encontrado (staff_not_found) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description El personal ya está verificado (staff_verified) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/personal/{id}/foto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Subir o reemplazar la foto del personal (JPG o PNG; se reduce a 800 px y se borra la anterior) (superadmin y operaciones; aal2) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        foto: string;
+                        /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+                        motivo?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Personal con la foto nueva */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DetallePersonal"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Personal no encontrado (staff_not_found) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/reembolsos/pendientes": {
         parameters: {
             query?: never;
@@ -7472,7 +8383,8 @@ export interface paths {
                 content: {
                     /**
                      * @example {
-                     *       "estado": "oculta"
+                     *       "estado": "oculta",
+                     *       "motivo": "Lenguaje ofensivo hacia el personal"
                      *     }
                      */
                     "application/json": components["schemas"]["ModerarResena"];
@@ -7488,7 +8400,7 @@ export interface paths {
                         "application/json": components["schemas"]["ResenaAdmin"];
                     };
                 };
-                /** @description Petición inválida */
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7685,7 +8597,119 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Agendar a nombre de un hogar (D-2) con el caso de uso del hogar (retención de 25 minutos, precios congelados, creado_por_administrador) y abrir el cobro con un método que el hogar ya guardó; exige el ticket de su solicitud y la cabecera Idempotency-Key. La reserva se confirma con la notificación firmada de la pasarela, como la del hogar (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "X-Correlation-Id"?: string;
+                    /** @description 8 a 100 caracteres: letras, números, - o _. Un reenvío con la misma clave devuelve la misma reserva y la misma sesión (RN-09) */
+                    "Idempotency-Key": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "idUsuario": "00000000-0000-4000-8000-000000000001",
+                     *       "idDireccion": "00000000-0000-4000-8000-000000000002",
+                     *       "idCupo": "00000000-0000-4000-8000-000000000003",
+                     *       "idCategoria": "00000000-0000-4000-8000-000000000004",
+                     *       "adicionales": [],
+                     *       "idMetodoPago": "00000000-0000-4000-8000-000000000005",
+                     *       "idTicket": "00000000-0000-4000-8000-000000000006",
+                     *       "motivo": "El cliente pidió la reserva por teléfono"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevaReservaAdmin"];
+                };
+            };
+            responses: {
+                /** @description Reserva agendada con su sesión de cobro */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReservaAdminCreada"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar, dirección, método de pago o ticket no encontrados (household_not_found, payment_method_not_found, ticket_not_found) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar inactivo, ticket de otro hogar (ticket_not_related), sin métodos guardados (no_saved_payment_method), cupo sin lugar u oferta no disponible */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -7799,6 +8823,230 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** Editar las instrucciones del servicio (las notas del hogar) mientras la reserva no esté completada ni cancelada; los precios congelados no se editan (§3.5) (superadmin y operaciones; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "instrucciones": "Tocar el timbre del apartamento 3B",
+                     *       "motivo": "El cliente llamó para agregar la indicación"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioReservaAdmin"];
+                };
+            };
+            responses: {
+                /** @description Reserva */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReservaAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Reserva no encontrada */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description La reserva ya está cerrada (booking_closed) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/reservas/{id}/asignar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asignar personal a nombre de la empresa, con sus validaciones (verificado, activo, disponible y libre en ese horario) (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "idPersonal": "00000000-0000-4000-8000-000000000001",
+                     *       "motivo": "La empresa pidió ayuda para asignar"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AsignarPersonalAdmin"];
+                };
+            };
+            responses: {
+                /** @description Reserva */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReservaAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Reserva no encontrada */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No asignable: no confirmada, ya asignada o personal no compatible */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -7841,7 +9089,7 @@ export interface paths {
                         "application/json": components["schemas"]["ReservaCanceladaAdmin"];
                     };
                 };
-                /** @description Petición inválida */
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7878,6 +9126,478 @@ export interface paths {
                     };
                 };
                 /** @description En ejecución, completada o cancelada: la vía es el ticket */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/reservas/{id}/personal-sugerido": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Personal sugerido para asignar (las mismas reglas que ve la empresa); vacío si la reserva no está confirmada (todos los niveles; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Personal sugerido */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PersonalSugeridoAdmin"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Reserva no encontrada */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/reservas/{id}/reasignar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reasignar a otro personal de la empresa mientras la reserva siga confirmada (DEC-03), con las mismas validaciones (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "idPersonal": "00000000-0000-4000-8000-000000000001",
+                     *       "motivo": "El personal asignado se enfermó"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AsignarPersonalAdmin"];
+                };
+            };
+            responses: {
+                /** @description Reserva */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReservaAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Reserva no encontrada */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No reasignable: no confirmada, sin personal, el mismo personal o no compatible */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/reservas/{id}/reprogramar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reprogramar (D-3) a otro cupo de la misma empresa con lugar, solo agendada o confirmada y con el ticket de la solicitud del hogar o de la empresa; el precio no cambia. Si el personal no puede en el horario nuevo se le quita la asignación (personalRetirado) y la reserva sigue confirmada para que la empresa asigne. Avisa al hogar, a la empresa y al personal (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "idCupo": "00000000-0000-4000-8000-000000000001",
+                     *       "idTicket": "00000000-0000-4000-8000-000000000002",
+                     *       "motivo": "El cliente pidió cambiar el día"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ReprogramarReservaAdmin"];
+                };
+            };
+            responses: {
+                /** @description Reserva reprogramada */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReservaAdminReprogramada"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Reserva o ticket no encontrados */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Estado no reprogramable, ticket ajeno a la reserva (ticket_not_related), el mismo cupo o cupo sin lugar */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/reservas/{id}/resolver-revision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolver una reserva marcada para revisión: completar con la hora de fin real, o cancelar con un reembolso total o parcial (lo demás queda retenido para la empresa). Quita la marca (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "accion": "completar",
+                     *       "horaFinReal": "2026-01-01T12:00:00.000Z",
+                     *       "motivo": "El personal confirmó por teléfono que terminó"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ResolverRevisionAdmin"];
+                };
+            };
+            responses: {
+                /** @description Reserva resuelta */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReservaAdminRevisada"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Reserva no encontrada */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description La reserva no está marcada para revisión (booking_not_in_review) o ya está cerrada */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9213,7 +10933,115 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Abrir un ticket a nombre de un hogar (idUsuario) o de un responsable (idResponsable), con la prioridad que elige el administrador; el SLA sale de sus horas. El asunto abre el primer mensaje. Avisa a soporte (ticket_abierto) (superadmin, operaciones y soporte; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "idUsuario": "00000000-0000-4000-8000-000000000001",
+                     *       "tipo": "cobro_incorrecto",
+                     *       "prioridad": "alta",
+                     *       "asunto": "Cobro doble",
+                     *       "mensaje": "El hogar llamó: le cobraron dos veces la reserva",
+                     *       "motivo": "El hogar no puede entrar a la app"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevoTicketAdmin"];
+                };
+            };
+            responses: {
+                /** @description Ticket abierto */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TicketAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar, responsable o reserva no encontrados */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -9327,7 +11155,111 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Cambiar tipo y prioridad; recalcula el vencimiento del SLA desde la creación con las horas de la prioridad (superadmin, operaciones y soporte; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "prioridad": "alta",
+                     *       "motivo": "El cobro afecta a varias reservas"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioTicketAdmin"];
+                };
+            };
+            responses: {
+                /** @description Ticket */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TicketAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Ticket no encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description El ticket ya está resuelto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/tickets/{id}/asignar": {
@@ -9521,6 +11453,125 @@ export interface paths {
                     };
                 };
                 /** @description El ticket está resuelto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/tickets/{id}/reabrir": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reabrir un ticket resuelto: vuelve a abierto (o en_proceso si tiene administrador asignado) y se borra la resolución; el SLA no cambia (superadmin, operaciones y soporte; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "El hogar dice que el problema sigue"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Ticket reabierto */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TicketAdmin"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Ticket no encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description El ticket no está resuelto (ticket_not_resolved) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -22855,12 +24906,54 @@ export interface components {
             /** Format: uuid */
             idPersonal: string;
         };
+        AsignarPersonalAdmin: {
+            /** Format: uuid */
+            idPersonal: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         AsignarTicket: {
             /**
              * Format: uuid
              * @description Sin él, el ticket se asigna a quien llama
              */
             idAdministrador?: string;
+        };
+        AvisoAdmin: {
+            titulo: string;
+            mensaje: string;
+            /**
+             * @description usuario (un hogar), responsable, personal, empresa (sus responsables activos) o rol (todas sus cuentas activas)
+             * @enum {string}
+             */
+            destino: "usuario" | "responsable" | "personal" | "empresa" | "rol";
+            /**
+             * Format: uuid
+             * @description La cuenta o la empresa; no va con destino rol
+             */
+            idDestino?: string;
+            /**
+             * @description Solo con destino rol
+             * @enum {string}
+             */
+            rol?: "hogar" | "responsable" | "personal";
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
+        AvisoAdminEnviado: {
+            /** Format: uuid */
+            idAviso: string;
+            /** @enum {string} */
+            destino: "usuario" | "responsable" | "personal" | "empresa" | "rol";
+            /** Format: uuid */
+            idDestino?: string;
+            /** @enum {string} */
+            rol?: "hogar" | "responsable" | "personal";
+            /**
+             * @description El worker lo entrega a cada destinatario (evento aviso_administrador)
+             * @constant
+             */
+            estado: "en_cola";
         };
         CambioCategoria: {
             nombre?: string;
@@ -22997,12 +25090,35 @@ export interface components {
                 horaFin: string;
             }[];
         };
+        CambioPersonalAdmin: {
+            nombres?: string;
+            apellidos?: string;
+            /** Format: uuid */
+            idZona?: string;
+            /** @enum {string} */
+            estadoDisponibilidad?: "disponible" | "no_disponible" | "vacaciones";
+            categorias?: string[];
+            horarios?: {
+                /** @description 1 = lunes … 7 = domingo */
+                dia: number;
+                horaInicio: string;
+                horaFin: string;
+            }[];
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         CambioPreferencias: {
             preferencias: {
                 /** @enum {string} */
                 tipo: "reserva_confirmada" | "personal_asignado" | "personal_en_camino" | "servicio_iniciado" | "servicio_completado" | "pago_procesado" | "resena_recibida" | "ticket_respondido" | "incidencia_reportada" | "reserva_cancelada" | "reembolso_procesado" | "ticket_abierto" | "verificacion_pendiente";
                 activo: boolean;
             }[];
+        };
+        CambioReservaAdmin: {
+            /** @description Instrucciones para el servicio (las notas del hogar); null las borra */
+            instrucciones: string | null;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         CambioResponsableAdmin: {
             nombres?: string;
@@ -23036,6 +25152,14 @@ export interface components {
             /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
             motivo: string;
         };
+        CambioTicketAdmin: {
+            /** @enum {string} */
+            tipo?: "problema_servicio" | "cobro_incorrecto" | "cancelacion" | "calidad" | "otro" | "solicitud_categoria";
+            /** @enum {string} */
+            prioridad?: "alta" | "media" | "baja";
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         CambioZona: {
             zona?: string;
             provincia?: string;
@@ -23061,6 +25185,7 @@ export interface components {
             montoRetenidoAceptadoCentavos: number;
         };
         CancelarReservaAdmin: {
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
             motivo: string;
         };
         CancelarReservaEmpresa: {
@@ -23330,6 +25455,11 @@ export interface components {
                     tipo: string;
                 }[];
             }[];
+            banco?: string | null;
+            /** @description Solo los últimos 4 dígitos (DEC-11); el número completo nunca sale de la API */
+            numeroCuentaEnmascarado?: string | null;
+            /** @description URL firmada y temporal del logo */
+            logoUrl?: string | null;
         };
         EmpresaCreada: {
             empresa: components["schemas"]["PerfilEmpresa"];
@@ -23655,6 +25785,8 @@ export interface components {
         ModerarResena: {
             /** @enum {string} */
             estado: "visible" | "oculta";
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         MotivoAdministrador: {
             /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
@@ -23756,6 +25888,15 @@ export interface components {
             tipo: "acceso_denegado" | "cliente_ausente" | "condiciones_inseguras" | "dano_material" | "otro";
             descripcion: string;
         };
+        NuevaIncidenciaAdmin: {
+            /** Format: uuid */
+            idReserva: string;
+            /** @enum {string} */
+            tipo: "acceso_denegado" | "cliente_ausente" | "condiciones_inseguras" | "dano_material" | "otro";
+            descripcion: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         NuevaResena: {
             calificacion: number;
             comentario?: string;
@@ -23775,6 +25916,35 @@ export interface components {
             adicionales: string[];
             cantidadHabitaciones?: number;
             notas?: string;
+        };
+        NuevaReservaAdmin: {
+            /** Format: uuid */
+            idCategoria: string;
+            /** Format: uuid */
+            idCupo: string;
+            /** Format: uuid */
+            idDireccion: string;
+            /** @default [] */
+            adicionales: string[];
+            cantidadHabitaciones?: number;
+            notas?: string;
+            /**
+             * Format: uuid
+             * @description El hogar a cuyo nombre se agenda
+             */
+            idUsuario: string;
+            /**
+             * Format: uuid
+             * @description Un método de pago que el hogar ya guardó; sin ninguno no se puede crear (D-2)
+             */
+            idMetodoPago: string;
+            /**
+             * Format: uuid
+             * @description El ticket de la solicitud del cliente, abierto por ese hogar (D-2)
+             */
+            idTicket: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         NuevaZona: {
             /** @description Obligatoria si no llega idSector (texto libre mientras los clientes pasan a la lista, D-4) */
@@ -23870,6 +26040,25 @@ export interface components {
                 horaFin: string;
             }[];
         };
+        NuevoPersonalAdmin: {
+            nombres: string;
+            apellidos: string;
+            /** Format: email */
+            correo: string;
+            versionPolitica: string;
+            /** Format: uuid */
+            idZona: string;
+            categorias: string[];
+            /** @default [] */
+            horarios: {
+                /** @description 1 = lunes … 7 = domingo */
+                dia: number;
+                horaInicio: string;
+                horaFin: string;
+            }[];
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         NuevoSector: {
             nombre: string;
             provincia: string;
@@ -23896,6 +26085,34 @@ export interface components {
             /** Format: uuid */
             idReserva?: string;
             descripcion: string;
+        };
+        NuevoTicketAdmin: {
+            /**
+             * Format: uuid
+             * @description El hogar a cuyo nombre se abre
+             */
+            idUsuario?: string;
+            /**
+             * Format: uuid
+             * @description El responsable de empresa a cuyo nombre se abre
+             */
+            idResponsable?: string;
+            /**
+             * Format: uuid
+             * @description Debe ser del hogar o de la empresa del responsable
+             */
+            idReserva?: string;
+            /** @enum {string} */
+            tipo: "problema_servicio" | "cobro_incorrecto" | "cancelacion" | "calidad" | "otro" | "solicitud_categoria";
+            /**
+             * @description La elige el administrador; el SLA sale de sus horas
+             * @enum {string}
+             */
+            prioridad: "alta" | "media" | "baja";
+            asunto: string;
+            mensaje: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         Observaciones: {
             observaciones: string;
@@ -24050,7 +26267,7 @@ export interface components {
                 /** Format: uuid */
                 idNotificacion: string;
                 /** @enum {string} */
-                tipo: "reserva_confirmada" | "personal_asignado" | "personal_en_camino" | "servicio_iniciado" | "servicio_completado" | "pago_procesado" | "resena_recibida" | "ticket_respondido" | "incidencia_reportada" | "reserva_cancelada" | "reembolso_procesado" | "ticket_abierto" | "verificacion_pendiente" | "reserva_requiere_revision" | "ticket_sla_por_vencer";
+                tipo: "reserva_confirmada" | "personal_asignado" | "personal_en_camino" | "servicio_iniciado" | "servicio_completado" | "pago_procesado" | "resena_recibida" | "ticket_respondido" | "incidencia_reportada" | "reserva_cancelada" | "reembolso_procesado" | "ticket_abierto" | "verificacion_pendiente" | "reserva_requiere_revision" | "ticket_sla_por_vencer" | "aviso_administrador";
                 mensaje: string;
                 leida: boolean;
                 /** @description enviado, silenciado, sin_canal o error */
@@ -24493,6 +26710,57 @@ export interface components {
             /** @description Fecha ISO 8601 */
             fechaCreacion: string;
         };
+        PersonalCreado: {
+            /** Format: uuid */
+            idPersonal: string;
+            nombres: string;
+            apellidos: string;
+            correo: string;
+            /** @description URL firmada de 5 minutos */
+            fotoUrl: string | null;
+            zona: {
+                /** Format: uuid */
+                idZona: string;
+                nombre: string;
+            };
+            /** @enum {string} */
+            estadoCuenta: "activa" | "suspendida";
+            /** @enum {string} */
+            estadoVerificacion: "pendiente" | "aprobada" | "rechazada";
+            /** @enum {string} */
+            estadoDisponibilidad: "disponible" | "no_disponible" | "vacaciones";
+            /** @description Verificado, activo y disponible */
+            asignable: boolean;
+            /** @description Fecha ISO 8601 */
+            fechaCreacion: string;
+            categorias: string[];
+            horarios: {
+                dia: number;
+                horaInicio: string;
+                horaFin: string;
+            }[];
+            verificaciones: {
+                /** Format: uuid */
+                idVerificacion: string;
+                /** @enum {string} */
+                estado: "pendiente" | "aprobada" | "rechazada";
+                observaciones: string | null;
+                /** @description Fecha ISO 8601 */
+                fechaEnvio: string;
+                fechaDecision: string | null;
+                documentos: string[];
+            }[];
+            /** @description Si Auth envió el correo para fijar la contraseña; si no, la persona lo pide con "olvidé mi contraseña" */
+            correoEnviado: boolean;
+        };
+        PersonalSugeridoAdmin: {
+            elementos: {
+                /** Format: uuid */
+                idPersonal: string;
+                nombres: string;
+                apellidos: string;
+            }[];
+        };
         PrecioAdicional: {
             /** @description Obligatorio al ofrecer el adicional por primera vez */
             precioCentavos?: number;
@@ -24639,6 +26907,20 @@ export interface components {
                 resenas: number;
                 promedio: number;
             }[];
+        };
+        ReprogramarReservaAdmin: {
+            /**
+             * Format: uuid
+             * @description Cupo nuevo de la misma empresa, futuro y con lugar
+             */
+            idCupo: string;
+            /**
+             * Format: uuid
+             * @description Ticket de la solicitud, abierto por el hogar o por la empresa de esta reserva (D-3)
+             */
+            idTicket: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         Resena: {
             /** Format: uuid */
@@ -24840,6 +27122,320 @@ export interface components {
                 fechaCreacion: string;
             }[];
         };
+        ReservaAdminCreada: {
+            /** Format: uuid */
+            idReserva: string;
+            codigo: string;
+            /** @enum {string} */
+            estado: "agendada" | "confirmada" | "en_camino" | "en_ejecucion" | "completada" | "cancelada";
+            /** @description Fecha ISO 8601 */
+            fechaHora: string;
+            /** @description Fecha ISO 8601 */
+            fechaCreacion: string;
+            /** Format: uuid */
+            idEmpresa: string;
+            empresa: string;
+            categoria: string;
+            sector: string;
+            totalCentavos: number;
+            /** @description DEC-06: marcada por estar atrasada; el estado no cambia */
+            requiereRevision?: boolean;
+            /** @description sin_personal_24h, sin_recepcion_12h, sin_salida_30min, excede_duracion o personal_forzado */
+            motivoRevision?: string | null;
+            /** Format: uuid */
+            idHogar: string;
+            /** @description La calle y la ciudad solo para superadmin, operaciones y soporte (RS-18); finanzas ve el sector */
+            direccion: {
+                alias: string | null;
+                calle: string | null;
+                sector: string;
+                ciudad: string | null;
+                latitud: number | null;
+                longitud: number | null;
+            };
+            cantidadHabitaciones: number | null;
+            notas: string | null;
+            motivoCancelacion: string | null;
+            desglose: {
+                precioCategoriaCentavos: number;
+                adicionales: {
+                    nombre: string;
+                    precioCentavos: number;
+                }[];
+                subtotalCentavos: number;
+                itbisCentavos: number;
+                totalCentavos: number;
+            };
+            pago: {
+                /** @enum {string} */
+                estado: "pendiente" | "aprobado" | "rechazado" | "reembolsado";
+                /** @enum {string} */
+                metodoPago: "tarjeta_credito" | "tarjeta_debito" | "transferencia";
+                montoCobradoCentavos: number;
+                comisionCentavos: number;
+                netoCentavos: number;
+                montoReembolsadoCentavos: number;
+                /** @enum {string} */
+                estadoLiquidacion: "por_liquidar" | "liquidada";
+                referencia: string | null;
+                fechaTransaccion: string | null;
+                intentos: {
+                    referencia: string;
+                    resultado: string;
+                    motivo: string | null;
+                    /** @description Fecha ISO 8601 */
+                    fecha: string;
+                }[];
+            } | null;
+            personal: {
+                /** Format: uuid */
+                idPersonal: string;
+                nombres: string;
+                apellidos: string;
+                fechaAsignacion: string | null;
+                fechaConfirmacionRecepcion: string | null;
+            } | null;
+            horaLlegada: string | null;
+            horaInicio: string | null;
+            horaFin: string | null;
+            hitos: {
+                evento: string;
+                etaMinutos: number | null;
+                /** @description Fecha ISO 8601 */
+                fecha: string;
+            }[];
+            incidencias: {
+                /** Format: uuid */
+                idIncidencia: string;
+                tipo: string;
+                estado: string;
+                /** @description Fecha ISO 8601 */
+                fechaCreacion: string;
+            }[];
+            tickets: {
+                /** Format: uuid */
+                idTicket: string;
+                codigo: string;
+                tipo: string;
+                prioridad: string;
+                estado: string;
+                /** @description Fecha ISO 8601 */
+                fechaCreacion: string;
+            }[];
+            /** @description El cobro abierto con el método guardado. La reserva se confirma con la notificación firmada de la pasarela, como la del hogar */
+            sesionPago: {
+                referencia: string;
+                urlPago: string;
+                /** @description Fecha ISO 8601 */
+                expira: string;
+            };
+        };
+        ReservaAdminReprogramada: {
+            /** Format: uuid */
+            idReserva: string;
+            codigo: string;
+            /** @enum {string} */
+            estado: "agendada" | "confirmada" | "en_camino" | "en_ejecucion" | "completada" | "cancelada";
+            /** @description Fecha ISO 8601 */
+            fechaHora: string;
+            /** @description Fecha ISO 8601 */
+            fechaCreacion: string;
+            /** Format: uuid */
+            idEmpresa: string;
+            empresa: string;
+            categoria: string;
+            sector: string;
+            totalCentavos: number;
+            /** @description DEC-06: marcada por estar atrasada; el estado no cambia */
+            requiereRevision?: boolean;
+            /** @description sin_personal_24h, sin_recepcion_12h, sin_salida_30min, excede_duracion o personal_forzado */
+            motivoRevision?: string | null;
+            /** Format: uuid */
+            idHogar: string;
+            /** @description La calle y la ciudad solo para superadmin, operaciones y soporte (RS-18); finanzas ve el sector */
+            direccion: {
+                alias: string | null;
+                calle: string | null;
+                sector: string;
+                ciudad: string | null;
+                latitud: number | null;
+                longitud: number | null;
+            };
+            cantidadHabitaciones: number | null;
+            notas: string | null;
+            motivoCancelacion: string | null;
+            desglose: {
+                precioCategoriaCentavos: number;
+                adicionales: {
+                    nombre: string;
+                    precioCentavos: number;
+                }[];
+                subtotalCentavos: number;
+                itbisCentavos: number;
+                totalCentavos: number;
+            };
+            pago: {
+                /** @enum {string} */
+                estado: "pendiente" | "aprobado" | "rechazado" | "reembolsado";
+                /** @enum {string} */
+                metodoPago: "tarjeta_credito" | "tarjeta_debito" | "transferencia";
+                montoCobradoCentavos: number;
+                comisionCentavos: number;
+                netoCentavos: number;
+                montoReembolsadoCentavos: number;
+                /** @enum {string} */
+                estadoLiquidacion: "por_liquidar" | "liquidada";
+                referencia: string | null;
+                fechaTransaccion: string | null;
+                intentos: {
+                    referencia: string;
+                    resultado: string;
+                    motivo: string | null;
+                    /** @description Fecha ISO 8601 */
+                    fecha: string;
+                }[];
+            } | null;
+            personal: {
+                /** Format: uuid */
+                idPersonal: string;
+                nombres: string;
+                apellidos: string;
+                fechaAsignacion: string | null;
+                fechaConfirmacionRecepcion: string | null;
+            } | null;
+            horaLlegada: string | null;
+            horaInicio: string | null;
+            horaFin: string | null;
+            hitos: {
+                evento: string;
+                etaMinutos: number | null;
+                /** @description Fecha ISO 8601 */
+                fecha: string;
+            }[];
+            incidencias: {
+                /** Format: uuid */
+                idIncidencia: string;
+                tipo: string;
+                estado: string;
+                /** @description Fecha ISO 8601 */
+                fechaCreacion: string;
+            }[];
+            tickets: {
+                /** Format: uuid */
+                idTicket: string;
+                codigo: string;
+                tipo: string;
+                prioridad: string;
+                estado: string;
+                /** @description Fecha ISO 8601 */
+                fechaCreacion: string;
+            }[];
+            /** @description true: el personal no podía en el horario nuevo y se le quitó la asignación; la empresa asigna de nuevo */
+            personalRetirado: boolean;
+        };
+        ReservaAdminRevisada: {
+            /** Format: uuid */
+            idReserva: string;
+            codigo: string;
+            /** @enum {string} */
+            estado: "agendada" | "confirmada" | "en_camino" | "en_ejecucion" | "completada" | "cancelada";
+            /** @description Fecha ISO 8601 */
+            fechaHora: string;
+            /** @description Fecha ISO 8601 */
+            fechaCreacion: string;
+            /** Format: uuid */
+            idEmpresa: string;
+            empresa: string;
+            categoria: string;
+            sector: string;
+            totalCentavos: number;
+            /** @description DEC-06: marcada por estar atrasada; el estado no cambia */
+            requiereRevision?: boolean;
+            /** @description sin_personal_24h, sin_recepcion_12h, sin_salida_30min, excede_duracion o personal_forzado */
+            motivoRevision?: string | null;
+            /** Format: uuid */
+            idHogar: string;
+            /** @description La calle y la ciudad solo para superadmin, operaciones y soporte (RS-18); finanzas ve el sector */
+            direccion: {
+                alias: string | null;
+                calle: string | null;
+                sector: string;
+                ciudad: string | null;
+                latitud: number | null;
+                longitud: number | null;
+            };
+            cantidadHabitaciones: number | null;
+            notas: string | null;
+            motivoCancelacion: string | null;
+            desglose: {
+                precioCategoriaCentavos: number;
+                adicionales: {
+                    nombre: string;
+                    precioCentavos: number;
+                }[];
+                subtotalCentavos: number;
+                itbisCentavos: number;
+                totalCentavos: number;
+            };
+            pago: {
+                /** @enum {string} */
+                estado: "pendiente" | "aprobado" | "rechazado" | "reembolsado";
+                /** @enum {string} */
+                metodoPago: "tarjeta_credito" | "tarjeta_debito" | "transferencia";
+                montoCobradoCentavos: number;
+                comisionCentavos: number;
+                netoCentavos: number;
+                montoReembolsadoCentavos: number;
+                /** @enum {string} */
+                estadoLiquidacion: "por_liquidar" | "liquidada";
+                referencia: string | null;
+                fechaTransaccion: string | null;
+                intentos: {
+                    referencia: string;
+                    resultado: string;
+                    motivo: string | null;
+                    /** @description Fecha ISO 8601 */
+                    fecha: string;
+                }[];
+            } | null;
+            personal: {
+                /** Format: uuid */
+                idPersonal: string;
+                nombres: string;
+                apellidos: string;
+                fechaAsignacion: string | null;
+                fechaConfirmacionRecepcion: string | null;
+            } | null;
+            horaLlegada: string | null;
+            horaInicio: string | null;
+            horaFin: string | null;
+            hitos: {
+                evento: string;
+                etaMinutos: number | null;
+                /** @description Fecha ISO 8601 */
+                fecha: string;
+            }[];
+            incidencias: {
+                /** Format: uuid */
+                idIncidencia: string;
+                tipo: string;
+                estado: string;
+                /** @description Fecha ISO 8601 */
+                fechaCreacion: string;
+            }[];
+            tickets: {
+                /** Format: uuid */
+                idTicket: string;
+                codigo: string;
+                tipo: string;
+                prioridad: string;
+                estado: string;
+                /** @description Fecha ISO 8601 */
+                fechaCreacion: string;
+            }[];
+            /** @description Lo que se reembolsa (0 al completar) */
+            reembolsoCentavos: number;
+        };
         ReservaCanceladaAdmin: {
             /** Format: uuid */
             idReserva: string;
@@ -24920,6 +27516,20 @@ export interface components {
                 nombres: string;
                 apellidos: string;
             }[];
+        };
+        ResolverRevisionAdmin: {
+            /** @constant */
+            accion: "completar";
+            /** Format: date-time */
+            horaFinReal: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        } | {
+            /** @constant */
+            accion: "cancelar";
+            montoReembolsoCentavos: number;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         ResolverTicket: {
             resolucion: string;

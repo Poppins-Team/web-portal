@@ -1,11 +1,40 @@
 # Origen del contrato de la API
 
 - **Repositorio:** `Poppins-Team/backend`
-- **Rama:** `main`
-- **Commit de referencia:** `caf1bdf` (merge de `dev` con G0 a G4 de la ORDEN-CC-BACKEND-3 publicados)
+- **Rama:** `feature/backend3-g7` (PR #39), apilada sobre `feature/newest1`
+- **Commit de referencia:** `1c02c0c` (G7 de la ORDEN-CC-BACKEND-3, sobre G6 en `ad840e5`, G5 en `c5afc12` y `main` en `caf1bdf`)
 - **Archivos fijados:**
-  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `caf1bdf`)
-  - `contrato/client-guide.md` (desde `docs/client-guide.md`, commit `caf1bdf`; sin cambios desde `30fce9d`)
-- **Anterior:** `1913594` (G0 a G3). Lo nuevo en `caf1bdf` (G4): alta asistida y edición de empresas; logo y documentos de verificación a nombre de la empresa (multipart con `motivo`); zonas, servicios, adicionales, cupos y responsables bajo `/admin/empresas/{id}`; y `PATCH /admin/responsables/{id}`.
-- **G3, en `1913594`:** alta y edición de hogares; direcciones, teléfonos y métodos de pago del hogar bajo `/admin/cuentas/hogar/{id}`; y `direcciones` y `telefonos` en el detalle `Cuenta` de un hogar.
-- **Antes:** `30fce9d` (ORDEN-CC-BACKEND-2) y `665f222`, que trajo las rutas de sectores, `idSector` en direcciones y zonas y `motivo` en la bitácora.
+  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `1c02c0c`)
+  - `contrato/client-guide.md` (desde `docs/client-guide.md`; sin cambios desde `30fce9d`)
+- **Anterior:** `ad840e5` (G5 y G6, PR #37), y antes `caf1bdf` (G0 a G4).
+- **Lo nuevo en `1c02c0c` (G7):** tickets, incidencias, reseñas y avisos desde el administrador:
+  - `POST /admin/tickets`, a nombre de un hogar (`idUsuario`) o de un responsable (`idResponsable`), con prioridad y asunto;
+  - `POST /admin/tickets/{id}/reabrir` y `PATCH /admin/tickets/{id}` (tipo y prioridad; recalcula el SLA);
+  - `POST /admin/incidencias`, a nombre del personal asignado;
+  - `POST /admin/notificaciones` (`send_notifications`), que responde `202` con `estado: en_cola`;
+  - `POST /admin/resenas/{id}/moderar` ahora exige `motivo` (5 a 500);
+  - `GET /notificaciones` puede traer `tipo: aviso_administrador`;
+  - adenda: `GET /admin/empresas/{id}` trae `banco`, `numeroCuentaEnmascarado` y `logoUrl` opcionales.
+- **Lo nuevo en `c5afc12` (G5):** personal a nombre de la empresa:
+  - `GET` y `POST /admin/empresas/{id}/personal`;
+  - `GET` y `PATCH /admin/personal/{id}`;
+  - `PUT /admin/personal/{id}/foto` y `POST /admin/personal/{id}/documentos`, multipart con `motivo`.
+- **Lo nuevo en `ad840e5` (G6):** reservas desde el administrador:
+  - `POST /admin/reservas`, desde un ticket del hogar, con `Idempotency-Key` y sin `idEmpresa`;
+  - `PATCH /admin/reservas/{id}`, que solo edita las instrucciones;
+  - `GET /admin/reservas/{id}/personal-sugerido`;
+  - `POST /admin/reservas/{id}/asignar`, `/reasignar`, `/reprogramar` (con `personalRetirado`) y `/resolver-revision` (con `montoReembolsoCentavos`);
+  - `POST /admin/reservas/{id}/cancelar` ahora exige un motivo de 5 a 500 caracteres.
+- **G4, en `caf1bdf`:**
+  - alta asistida y edición de empresas;
+  - logo y documentos de verificación a nombre de la empresa, multipart con `motivo`;
+  - zonas, servicios, adicionales, cupos y responsables bajo `/admin/empresas/{id}`;
+  - `PATCH /admin/responsables/{id}`.
+- **G3, en `1913594`:**
+  - alta y edición de hogares;
+  - direcciones, teléfonos y métodos de pago del hogar bajo `/admin/cuentas/hogar/{id}`;
+  - `direcciones` y `telefonos` en el detalle `Cuenta` de un hogar.
+- **Antes:** `30fce9d` (ORDEN-CC-BACKEND-2) y `665f222`, que trajo:
+  - las rutas de sectores;
+  - `idSector` en direcciones y zonas;
+  - `motivo` en la bitácora.

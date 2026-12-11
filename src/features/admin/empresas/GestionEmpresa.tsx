@@ -2,23 +2,26 @@ import React, { useState } from 'react';
 import { CompanyProfileView } from '@/features/company-profile/CompanyProfileView';
 import { ServicesCatalogView } from '@/features/services/ServicesCatalogView';
 import { UsuariosPortalView } from '@/features/staff/UsuariosPortalView';
+import { StaffListView } from '@/features/staff/StaffListView';
 import { usePuede } from '../capacidades';
 import { ProveedorEmpresaAdmin } from './ProveedorEmpresaAdmin';
 import { CuposEmpresa } from './CuposEmpresa';
 
-type Pestana = 'datos' | 'servicios' | 'cupos' | 'responsables';
+type Pestana = 'datos' | 'servicios' | 'cupos' | 'personal' | 'responsables';
 
 const PESTANAS: { valor: Pestana; etiqueta: string }[] = [
   { valor: 'datos', etiqueta: 'Datos, logo y zonas' },
   { valor: 'servicios', etiqueta: 'Servicios y adicionales' },
   { valor: 'cupos', etiqueta: 'Cupos' },
+  { valor: 'personal', etiqueta: 'Personal' },
   { valor: 'responsables', etiqueta: 'Responsables' },
 ];
 
 /**
  * Gestión de la empresa desde el backoffice (ORDEN-ALAN-WEB-5 Y4, BACKEND-3 G4). Son las pantallas del portal de la
  * empresa dentro de `ProveedorEmpresaAdmin`: hablan con `/admin/empresas/{id}/...` y llevan motivo. Se lee con
- * `view_companies`; los botones salen con `manage_companies`, tal como los entrega `GET /yo`.
+ * `view_companies`; los botones salen con `manage_companies` (en Personal, con `manage_staff`, Y5 · G5), tal como los
+ * entrega `GET /yo`.
  */
 export const GestionEmpresa: React.FC<{ idEmpresa: string }> = ({ idEmpresa }) => {
   const puede = usePuede();
@@ -48,6 +51,7 @@ export const GestionEmpresa: React.FC<{ idEmpresa: string }> = ({ idEmpresa }) =
             {pestana === 'datos' && <CompanyProfileView />}
             {pestana === 'servicios' && <ServicesCatalogView />}
             {pestana === 'cupos' && <CuposEmpresa />}
+            {pestana === 'personal' && <StaffListView />}
             {pestana === 'responsables' && <UsuariosPortalView />}
           </ProveedorEmpresaAdmin>
         </div>

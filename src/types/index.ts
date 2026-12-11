@@ -175,7 +175,8 @@ export interface NewStaffInput {
   firstName: string;
   lastName: string;
   email: string;
-  password: string;
+  /** Solo en el portal: el backoffice registra sin contraseña y Auth le envía el correo para fijarla (D-1). */
+  password?: string;
   zoneId: string;
   categoryIds: string[];
   schedule: StaffSchedule[];
@@ -290,11 +291,6 @@ export interface CompanyProfile {
   commissionRate: number | null;
   rating: number;
   totalReviews: number;
-  /**
-   * Y4: la ficha del backoffice (`GET /admin/empresas/{id}`) no trae banco, cuenta ni logo. Con `true`, esos
-   * datos no se conocen (no es que estén vacíos) hasta que un guardado devuelva el perfil completo.
-   */
-  sinDatosBancarios?: boolean;
 }
 
 export interface ReviewItem {
