@@ -6,6 +6,9 @@
 import type {
   AdminSector,
   AccountRole,
+  HouseholdAddress,
+  HouseholdPaymentMethod,
+  HouseholdPhone,
   AccountStatus,
   AdminIncident,
   AdminBookingDetail,
@@ -110,6 +113,8 @@ function mapCuenta(a: ApiCuentaFila): UserAccount {
 function mapCuentaDetalle(a: ApiCuentaDetalle): UserAccountDetail {
   return {
     ...mapCuenta(a),
+    firstNames: a.nombres,
+    lastNames: a.apellidos,
     phone: a.telefono,
     totalBookings: a.totalReservas,
     tickets: a.tickets.map((t) => ({
@@ -574,6 +579,121 @@ function mapSector(s: ApiSector): AdminSector {
  * Catálogo de sectores (`manage_sectors`: superadmin y operaciones). Toda escritura lleva `motivo` (G1); borrar un
  * sector con zonas o direcciones vinculadas responde 409 `has_history` y la alternativa es desactivarlo.
  */
+/* ============================ Hogares (Y3, G3) ============================ */
+type ApiDireccion = Respuesta<'/admin/cuentas/hogar/{id}/direcciones', 'get'>['elementos'][number];
+type ApiTelefono = Respuesta<'/admin/cuentas/hogar/{id}/telefonos', 'get'>['elementos'][number];
+type ApiMetodoPago = Respuesta<'/admin/cuentas/hogar/{id}/metodos-pago', 'get'>['elementos'][number];
+
+const mapDireccion = (d: ApiDireccion): HouseholdAddress => ({
+  id: d.idDireccion,
+  alias: d.alias,
+  street: d.calle,
+  sector: d.sector,
+  city: d.ciudad,
+  main: d.principal,
+  sectorId: d.idSector ?? null,
+});
+
+const mapTelefono = (t: ApiTelefono): HouseholdPhone => ({ id: t.idTelefono, number: t.numero, type: t.tipo, main: t.principal });
+
+const mapMetodoPago = (m: ApiMetodoPago): HouseholdPaymentMethod => ({
+  id: m.idMetodoPago,
+  type: m.tipo,
+  brand: m.marca,
+  lastDigits: m.ultimosDigitos,
+  expiry: m.vencimiento,
+  isDefault: m.predeterminado,
+});
+
+/**
+ * Hogares desde el backoffice (ORDEN-ALAN-WEB-5 Y3, BACKEND-3 G3). Las escrituras piden `manage_households` y llevan
+ * `motivo`; las lecturas, `view_accounts`. Los métodos de pago solo se listan (enmascarados) y se borran.
+ */
+export const adminHogarRepo = {
+  /** `correoEnviado: false`: la cuenta quedó creada, pero Auth no envió el correo para fijar la contraseña. */
+  async create(cuerpo: Peticion<'/admin/cuentas/hogar', 'post'>): Promise<{ cuenta: UserAccountDetail; correoEnviado: boolean }> {
+    const res = await apiClient.post<Respuesta<'/admin/cuentas/hogar', 'post'>>(construirRuta(RUTAS.adminHogarCrear), cuerpo);
+    const { correoEnviado, ...cuenta } = res;
+    return { cuenta: mapCuentaDetalle(cuenta), correoEnviado };
+  },
+
+  async update(id: string, cuerpo: Peticion<'/admin/cuentas/hogar/{id}', 'patch'>): Promise<UserAccountDetail> {
+    return mapCuentaDetalle(
+      await apiClient.patch<Respuesta<'/admin/cuentas/hogar/{id}', 'patch'>>(construirRuta(RUTAS.adminHogarActualizar, { id }), cuerpo)
+    );
+  },
+
+  async listAddresses(id: string): Promise<HouseholdAddress[]> {
+    const res = await apiClient.get<Respuesta<'/admin/cuentas/hogar/{id}/direcciones', 'get'>>(construirRuta(RUTAS.adminHogarDirecciones, { id }));
+    return res.elementos.map(mapDireccion);
+  },
+
+  async createAddress(id: string, cuerpo: Peticion<'/admin/cuentas/hogar/{id}/direcciones', 'post'>): Promise<HouseholdAddress> {
+    return mapDireccion(
+      await apiClient.post<Respuesta<'/admin/cuentas/hogar/{id}/direcciones', 'post'>>(construirRuta(RUTAS.adminHogarDireccionCrear, { id }), cuerpo)
+    );
+  },
+
+  async updateAddress(
+    id: string,
+    idDireccion: string,
+    cuerpo: Peticion<'/admin/cuentas/hogar/{id}/direcciones/{idDireccion}', 'patch'>
+  ): Promise<HouseholdAddress> {
+    return mapDireccion(
+      await apiClient.patch<Respuesta<'/admin/cuentas/hogar/{id}/direcciones/{idDireccion}', 'patch'>>(
+        construirRuta(RUTAS.adminHogarDireccionActualizar, { id, idDireccion }),
+        cuerpo
+      )
+    );
+  },
+
+  /** Borrado físico: las reservas guardan su propia copia de la dirección. */
+  async removeAddress(id: string, idDireccion: string, motivo: string): Promise<void> {
+    const cuerpo: Peticion<'/admin/cuentas/hogar/{id}/direcciones/{idDireccion}', 'delete'> = { motivo };
+    await apiClient.delete<void>(construirRuta(RUTAS.adminHogarDireccionEliminar, { id, idDireccion }), undefined, cuerpo);
+  },
+
+  async listPhones(id: string): Promise<HouseholdPhone[]> {
+    const res = await apiClient.get<Respuesta<'/admin/cuentas/hogar/{id}/telefonos', 'get'>>(construirRuta(RUTAS.adminHogarTelefonos, { id }));
+    return res.elementos.map(mapTelefono);
+  },
+
+  /** Máximo 5 por hogar: el sexto responde `409 phone_limit`. */
+  async createPhone(id: string, cuerpo: Peticion<'/admin/cuentas/hogar/{id}/telefonos', 'post'>): Promise<HouseholdPhone> {
+    return mapTelefono(
+      await apiClient.post<Respuesta<'/admin/cuentas/hogar/{id}/telefonos', 'post'>>(construirRuta(RUTAS.adminHogarTelefonoCrear, { id }), cuerpo)
+    );
+  },
+
+  async updatePhone(
+    id: string,
+    idTelefono: string,
+    cuerpo: Peticion<'/admin/cuentas/hogar/{id}/telefonos/{idTelefono}', 'patch'>
+  ): Promise<HouseholdPhone> {
+    return mapTelefono(
+      await apiClient.patch<Respuesta<'/admin/cuentas/hogar/{id}/telefonos/{idTelefono}', 'patch'>>(
+        construirRuta(RUTAS.adminHogarTelefonoActualizar, { id, idTelefono }),
+        cuerpo
+      )
+    );
+  },
+
+  async removePhone(id: string, idTelefono: string, motivo: string): Promise<void> {
+    const cuerpo: Peticion<'/admin/cuentas/hogar/{id}/telefonos/{idTelefono}', 'delete'> = { motivo };
+    await apiClient.delete<void>(construirRuta(RUTAS.adminHogarTelefonoEliminar, { id, idTelefono }), undefined, cuerpo);
+  },
+
+  async listPaymentMethods(id: string): Promise<HouseholdPaymentMethod[]> {
+    const res = await apiClient.get<Respuesta<'/admin/cuentas/hogar/{id}/metodos-pago', 'get'>>(construirRuta(RUTAS.adminHogarMetodosPago, { id }));
+    return res.elementos.map(mapMetodoPago);
+  },
+
+  async removePaymentMethod(id: string, idMetodoPago: string, motivo: string): Promise<void> {
+    const cuerpo: Peticion<'/admin/cuentas/hogar/{id}/metodos-pago/{idMetodoPago}', 'delete'> = { motivo };
+    await apiClient.delete<void>(construirRuta(RUTAS.adminHogarMetodoPagoEliminar, { id, idMetodoPago }), undefined, cuerpo);
+  },
+};
+
 export const adminSectorRepo = {
   async list(filtros: Filtros<Consulta<'/admin/sectores', 'get'>> = {}): Promise<Page<AdminSector>> {
     const query = armarConsulta<Consulta<'/admin/sectores', 'get'>>(filtros);

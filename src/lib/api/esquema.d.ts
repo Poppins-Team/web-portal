@@ -1780,6 +1780,1350 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/cuentas/hogar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Alta de un hogar sin contraseña: Auth le envía el correo para fijarla (el mismo de la recuperación, D-1); queda con creado_por_administrador (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "nombres": "Ana",
+                     *       "apellidos": "Pérez",
+                     *       "correo": "ana.perez@example.com",
+                     *       "telefono": "809-555-0101",
+                     *       "versionPolitica": "1.0",
+                     *       "motivo": "Alta pedida por teléfono"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevoHogarAdmin"];
+                };
+            };
+            responses: {
+                /** @description Hogar creado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HogarCreado"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No encontrado */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description No se pudo crear la cuenta con esos datos (account_not_created) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cuentas/hogar/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Cambiar nombres, apellidos, teléfono principal o correo (el correo por el cambio de credenciales) (superadmin y operaciones; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "telefono": "809-555-0102",
+                     *       "motivo": "El cliente cambió de número"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioHogarAdmin"];
+                };
+            };
+            responses: {
+                /** @description Cuenta */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Cuenta"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description El correo no se pudo cambiar (email_not_changed) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/cuentas/hogar/{id}/direcciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Direcciones del hogar (superadmin, operaciones y soporte; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Direcciones */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListaDirecciones"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Agregar una dirección al hogar (con idSector o texto) (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "calle": "Calle 1 #2",
+                     *       "sector": "Piantini",
+                     *       "ciudad": "Santo Domingo",
+                     *       "motivo": "Dirección dictada por el cliente"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevaDireccionAdmin"];
+                };
+            };
+            responses: {
+                /** @description Dirección creada */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Direccion"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cuentas/hogar/{id}/direcciones/{idDireccion}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Borrar una dirección del hogar (las reservas guardan su propia copia de la dirección) (superadmin y operaciones; aal2) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "El cliente se mudó"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Borrada */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Cambiar una dirección del hogar o marcarla principal (superadmin y operaciones; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "alias": "Casa",
+                     *       "motivo": "Corrección pedida por el cliente"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioDireccionAdmin"];
+                };
+            };
+            responses: {
+                /** @description Dirección */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Direccion"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/cuentas/hogar/{id}/metodos-pago": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Métodos de pago guardados: tipo, marca, últimos 4 dígitos y vencimiento; nunca el token (sesión sensible) (superadmin, operaciones y soporte; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Métodos de pago */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListaMetodosPagoAdmin"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cuentas/hogar/{id}/metodos-pago/{idMetodoPago}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Borrar un método de pago del hogar (no se crean desde el administrador) (superadmin y operaciones; aal2) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "Tarjeta reportada como perdida"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Borrado */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cuentas/hogar/{id}/telefonos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Teléfonos del hogar (DEC-12) (superadmin, operaciones y soporte; aal2) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Teléfonos */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListaTelefonos"];
+                    };
+                };
+                /** @description Petición inválida */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Agregar un teléfono al hogar (máximo 5) (superadmin y operaciones; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "numero": "809-555-0103",
+                     *       "tipo": "casa",
+                     *       "motivo": "Teléfono adicional del cliente"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["NuevoTelefonoAdmin"];
+                };
+            };
+            responses: {
+                /** @description Teléfono creado */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Telefono"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description El hogar ya tiene 5 teléfonos (phone_limit) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cuentas/hogar/{id}/telefonos/{idTelefono}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Borrar un teléfono del hogar (superadmin y operaciones; aal2) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "Número dado de baja"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Borrado */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Cambiar un teléfono del hogar o marcarlo principal (superadmin y operaciones; aal2) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "principal": true,
+                     *       "motivo": "El cliente prefiere este número"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CambioTelefonoAdmin"];
+                };
+            };
+            responses: {
+                /** @description Teléfono */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Telefono"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Hogar no encontrado (account_not_found) o dato ajeno al hogar */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Conflicto */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/documentos/{tipo}/{id}/url": {
         parameters: {
             query?: never;
@@ -19207,9 +20551,40 @@ export interface components {
              */
             idSector?: string;
         };
+        CambioDireccionAdmin: {
+            alias?: string | null;
+            calle?: string;
+            sector?: string;
+            ciudad?: string;
+            /** @constant */
+            principal?: true;
+            /** @description null borra las coordenadas (va junto con longitud: null) */
+            latitud?: number | null;
+            longitud?: number | null;
+            /**
+             * Format: uuid
+             * @description Sector del catálogo (GET /catalogo/sectores); con él, `sector` toma el nombre del catálogo
+             */
+            idSector?: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         CambioDisponibilidad: {
             /** @enum {string} */
             estadoDisponibilidad: "disponible" | "no_disponible" | "vacaciones";
+        };
+        CambioHogarAdmin: {
+            nombres?: string;
+            apellidos?: string;
+            /** @description El teléfono principal; null lo borra */
+            telefono?: string | null;
+            /**
+             * Format: email
+             * @description Mismo camino que el cambio de credenciales: cambia el correo en Auth y en el perfil
+             */
+            correo?: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         CambioMetodoPago: {
             /** @constant */
@@ -19275,6 +20650,15 @@ export interface components {
             tipo?: "movil" | "casa" | "trabajo";
             /** @constant */
             principal?: true;
+        };
+        CambioTelefonoAdmin: {
+            numero?: string;
+            /** @enum {string} */
+            tipo?: "movil" | "casa" | "trabajo";
+            /** @constant */
+            principal?: true;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         CambioZona: {
             zona?: string;
@@ -19417,6 +20801,10 @@ export interface components {
                 /** @description Fecha ISO 8601 */
                 fechaCreacion: string;
             }[];
+            /** @description Solo hogar (BACKEND-3 G3.6) */
+            direcciones?: components["schemas"]["Direccion"][];
+            /** @description Solo hogar (BACKEND-3 G3.6) */
+            telefonos?: components["schemas"]["Telefono"][];
         };
         CupoEmpresa: {
             /** Format: uuid */
@@ -19667,6 +21055,52 @@ export interface components {
                 total: number;
             };
         };
+        HogarCreado: {
+            /** @enum {string} */
+            rol: "hogar" | "responsable" | "personal" | "administrador";
+            /** Format: uuid */
+            id: string;
+            nombres: string;
+            apellidos: string;
+            correo: string;
+            /** @description null para administradores (su suspensión vive en Auth) */
+            estado: ("activa" | "suspendida" | "invitada") | null;
+            nivel: ("superadmin" | "operaciones" | "soporte" | "finanzas") | null;
+            idEmpresa: string | null;
+            empresa: string | null;
+            /** @description Fecha ISO 8601 */
+            fechaCreacion: string;
+            telefono: string | null;
+            totalReservas: number;
+            tickets: {
+                /** Format: uuid */
+                idTicket: string;
+                codigo: string;
+                /** @description cobro_incorrecto = disputa de cobro */
+                tipo: string;
+                prioridad: string;
+                estado: string;
+                idReserva: string | null;
+                /** @description Fecha ISO 8601 */
+                fechaCreacion: string;
+            }[];
+            incidencias: {
+                /** Format: uuid */
+                idIncidencia: string;
+                /** Format: uuid */
+                idReserva: string;
+                tipo: string;
+                estado: string;
+                /** @description Fecha ISO 8601 */
+                fechaCreacion: string;
+            }[];
+            /** @description Solo hogar (BACKEND-3 G3.6) */
+            direcciones?: components["schemas"]["Direccion"][];
+            /** @description Solo hogar (BACKEND-3 G3.6) */
+            telefonos?: components["schemas"]["Telefono"][];
+            /** @description Si Auth envió el correo para fijar la contraseña; si no, la persona lo pide con "olvidé mi contraseña" */
+            correoEnviado: boolean;
+        };
         Incidencia: {
             /** Format: uuid */
             idIncidencia: string;
@@ -19740,6 +21174,9 @@ export interface components {
         ListaMetodosPago: {
             elementos: components["schemas"]["MetodoPago"][];
         };
+        ListaMetodosPagoAdmin: {
+            elementos: components["schemas"]["MetodoPagoAdmin"][];
+        };
         ListaPersonal: components["schemas"]["Personal"][];
         ListaResponsables: components["schemas"]["Responsable"][];
         ListaServiciosEmpresa: components["schemas"]["ServicioEmpresa"][];
@@ -19766,6 +21203,16 @@ export interface components {
             vencimiento: string | null;
             predeterminado: boolean;
             fechaCreacion: string;
+        };
+        MetodoPagoAdmin: {
+            /** Format: uuid */
+            idMetodoPago: string;
+            /** @enum {string} */
+            tipo: "tarjeta_credito" | "tarjeta_debito" | "transferencia";
+            marca: string | null;
+            ultimosDigitos: string | null;
+            vencimiento: string | null;
+            predeterminado: boolean;
         };
         MetricasEmpresa: {
             /** @description Fecha ISO 8601 */
@@ -19858,6 +21305,25 @@ export interface components {
              */
             idSector?: string;
         };
+        NuevaDireccionAdmin: {
+            alias?: string | null;
+            calle: string;
+            /** @description Obligatorio si no llega idSector (texto libre mientras los clientes pasan a la lista, D-4) */
+            sector?: string;
+            ciudad: string;
+            principal?: boolean;
+            /** @description Latitud del pin, entre 17.3 y 20.0 */
+            latitud?: number;
+            /** @description Longitud del pin, entre -72.1 y -68.2 */
+            longitud?: number;
+            /**
+             * Format: uuid
+             * @description Sector del catálogo (GET /catalogo/sectores); con él, `sector` toma el nombre del catálogo
+             */
+            idSector?: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         NuevaIncidencia: {
             /** @enum {string} */
             tipo: "acceso_denegado" | "cliente_ausente" | "condiciones_inseguras" | "dano_material" | "otro";
@@ -19912,6 +21378,17 @@ export interface components {
             fin: unknown;
             capacidad: number;
         };
+        NuevoHogarAdmin: {
+            nombres: string;
+            apellidos: string;
+            /** Format: email */
+            correo: string;
+            telefono?: string;
+            /** @description Versión de la política de privacidad que la persona aceptó al pedir el alta (queda con canal alta_por_administrador) */
+            versionPolitica: string;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
+        };
         NuevoMensajeTicket: {
             contenido: string;
         };
@@ -19957,6 +21434,14 @@ export interface components {
             /** @enum {string} */
             tipo: "movil" | "casa" | "trabajo";
             principal?: boolean;
+        };
+        NuevoTelefonoAdmin: {
+            numero: string;
+            /** @enum {string} */
+            tipo: "movil" | "casa" | "trabajo";
+            principal?: boolean;
+            /** @description Por qué el administrador hace el cambio (5 a 500 caracteres); queda en la bitácora */
+            motivo: string;
         };
         NuevoTicket: {
             /** @enum {string} */

@@ -37,7 +37,7 @@ describe('PW-22 · Tipos generados y validador del contrato', () => {
     const operaciones = new Set(operacionesDelContrato());
     for (const ruta of Object.values(RUTAS)) {
       expect(operaciones.has(`${ruta.metodo} ${ruta.plantilla}`)).toBe(true);
-      expect(plantillaDe(ruta.plantilla.replace(/\{[^}]+\}/g, uuid(1)))).toBe(ruta.plantilla);
+      expect(plantillaDe(ruta.plantilla.replace(/\{[^}]+\}/g, uuid(1)), ruta.metodo)).toBe(ruta.plantilla);
     }
   });
 });

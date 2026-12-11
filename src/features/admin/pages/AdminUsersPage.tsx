@@ -18,6 +18,9 @@ import { showToast } from '@/utils/toast';
 import { formatDateShort } from '@/utils/format';
 import { fechaSD } from '@/utils/dates';
 import { BotonNuevo } from '../gestion/BotonNuevo';
+import { NuevoHogar } from '../hogares/NuevoHogar';
+import { GestionHogar } from '../hogares/GestionHogar';
+import { AVISO_CORREO_NO_ENVIADO } from '../hogares/comun';
 
 type NivelAsignable = Exclude<AdminRole, 'superadmin'>;
 
@@ -56,6 +59,9 @@ const ENTIDAD_BITACORA: Record<AccountRole, string> = {
  * la URL (rol, estado, nivel, empresa, rango de alta, búsqueda `q` y orden). El detalle se abre en un
  * panel lateral (`?id=rol.id`) con el historial de la bitácora. Las acciones dependen de
  * `manage_accounts` y `manage_admins` (capacidades de `GET /yo`).
+ *
+ * Hogares (ORDEN-ALAN-WEB-5 Y3): alta con "Nuevo hogar" y, en el detalle, sus datos, direcciones, teléfonos y
+ * métodos de pago (`manage_households` para escribir, `view_accounts` para ver).
  */
 export const AdminUsersPage: React.FC = () => {
   const puede = usePuede();
@@ -90,6 +96,9 @@ export const AdminUsersPage: React.FC = () => {
   );
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [creandoHogar, setCreandoHogar] = useState(false);
+  /** Hogar recién creado cuyo correo para fijar la contraseña no salió (`correoEnviado: false`). */
+  const [sinCorreo, setSinCorreo] = useState<string | null>(null);
   const [newNombres, setNewNombres] = useState('');
   const [newApellidos, setNewApellidos] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -126,6 +135,18 @@ export const AdminUsersPage: React.FC = () => {
   useEffect(() => {
     void loadDetail(rolAbierto, idAbierto);
   }, [rolAbierto, idAbierto, loadDetail]);
+
+  /** Después de editar el hogar: el detalle se actualiza sin vaciarse, para no perder las secciones abiertas. */
+  const refrescarDetalle = async () => {
+    if (rolAbierto && idAbierto) {
+      try {
+        setDetail(await adminUserRepo.getById(rolAbierto, idAbierto));
+      } catch (err) {
+        setDetailError(err);
+      }
+    }
+    await lista.recargar();
+  };
 
   const openDetail = (u: UserAccount) => url.abrir(`${u.role}.${u.id}`);
 
@@ -268,6 +289,7 @@ export const AdminUsersPage: React.FC = () => {
           ))}
         </select>
         <CampoBusqueda valor={q} onCambiar={(v) => url.set({ q: v })} placeholder="Buscar por nombre o correo…" etiqueta="Buscar cuentas" />
+        <BotonNuevo capacidad="manage_households" etiqueta="Nuevo hogar" onClick={() => setCreandoHogar(true)} />
         <BotonNuevo capacidad="manage_admins" etiqueta="Nuevo administrador" onClick={() => setCreateOpen(true)} />
       </div>
 
@@ -373,6 +395,26 @@ export const AdminUsersPage: React.FC = () => {
         </EstadoLista>
       </div>
 
+      <PanelDetalle
+        abierto={creandoHogar}
+        onCerrar={() => setCreandoHogar(false)}
+        titulo="Nuevo hogar"
+        descripcion="La cuenta se crea sin contraseña: le llega un correo para fijarla."
+      >
+        {creandoHogar && (
+          <NuevoHogar
+            onCreado={(cuenta, correoEnviado) => {
+              setCreandoHogar(false);
+              setSinCorreo(correoEnviado ? null : cuenta.id);
+              showToast(`Creamos la cuenta de ${cuenta.name}.`, 'success');
+              void lista.recargar();
+              url.abrir(`hogar.${cuenta.id}`);
+            }}
+            onCancelar={() => setCreandoHogar(false)}
+          />
+        )}
+      </PanelDetalle>
+
       <Drawer
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
@@ -451,6 +493,11 @@ export const AdminUsersPage: React.FC = () => {
           <p className="proto-muted">Cargando…</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
+            {sinCorreo === detail.id && (
+              <p role="alert" style={{ margin: 0, padding: '8px 10px', borderRadius: 8, background: '#fff4e5', color: '#8a4b00', fontSize: 12.5 }}>
+                {AVISO_CORREO_NO_ENVIADO}
+              </p>
+            )}
             <div>
               Estado: {detail.status ?? '—'} · Alta: {formatDateShort(fechaSD(detail.createdAt))}
               {detail.adminLevel ? ` · Nivel: ${ROLE_LABELS[detail.adminLevel]}` : ''}
@@ -490,6 +537,7 @@ export const AdminUsersPage: React.FC = () => {
                 </button>
               )}
             </EspacioAcciones>
+            {detail.role === 'hogar' && <GestionHogar cuenta={detail} onCambio={() => void refrescarDetalle()} />}
             <HistorialBitacora entidad={ENTIDAD_BITACORA[detail.role]} idEntidad={detail.id} />
           </div>
         )}
