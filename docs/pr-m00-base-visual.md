@@ -88,7 +88,7 @@ Se limpiaron las advertencias de React que salían en pruebas de M00: `value` si
 
 - **Marco con sesión real:** revisado por la persona responsable con una sesión real de empresa y otra de administrador, además del recorrido de las pantallas existentes: sin observaciones (16-dic-2026). La lista de abajo es la que se usó.
 - **«Su confirmación ejecuta la operación real» (M00-P01 a P05): no aplica a M00.** Son paneles y diálogos de muestra de la galería; cada módulo valida las operaciones reales de sus propios paneles. Se da por cumplido como *no aplicable*, por decisión de la persona responsable. El comportamiento de cada panel (apertura, validación, motivo, cambios sin guardar, Escape, ancho completo en teléfono) sí está probado.
-- **Pendiente de Randy:** las 12 consultas de más abajo; ninguna bloquea el módulo.
+- **Consultas para Randy:** resueltas (ver más abajo).
 
 ## Qué mirar con sesión real
 
@@ -97,7 +97,7 @@ Empresa (certificada) y, si se puede, una pendiente:
 1. **Menú**: 11 entradas en tres grupos (Equipo, Negocio, Cuenta); la pendiente solo ve «Configuración» (lleva a `/empresa/perfil`).
 2. **Encabezado**: migas correctas en pantalla de lista y de detalle; el botón del menú del teléfono abre y cierra con el fondo.
 3. **Campana**: punto solo si hay avisos sin leer; al enfocarla se lee «Avisos (N sin leer)»; baja al marcar.
-4. **Atajo de agenda** (calendario): aparece con empresa certificada y lleva punto si hay reservas sin asignar. (Consulta 1.)
+4. **Encabezado**: solo campana y «Mi cuenta» (sin botón de agenda); la insignia de reservas sin asignar sigue en el menú «Reservas».
 5. **Pie**: la tarjeta «Mi cuenta» se marca activa en `/empresa/cuenta` y «Cerrar sesión» cierra la sesión.
 6. **Pantallas existentes**: cada una muestra un solo título (el transitorio `.phead` se esconde si la pantalla trae el suyo).
 
@@ -112,15 +112,15 @@ En ambos:
 10. **Teléfono (390 px)**: sin desborde horizontal; las tablas pasan a tarjetas; las pastillas de estado se desplazan.
 11. **Esqueletos**: al cargar una lista se ve el esqueleto de tabla y luego el contenido sin saltos grandes.
 
-## Consultas para Randy
+## Consultas para Randy (resueltas)
 
-Cosas que existían en el portal y el HTML no muestra; se conservaron y no se borraron por cuenta propia:
+Cosas que existían en el portal y el HTML no muestra:
 
-1. **Botón de agenda en el encabezado de la empresa** (antes 📅, ahora ícono de calendario con punto si hay reservas sin asignar) y la **insignia de reservas sin asignar** en el menú «Reservas». ¿Se quedan?
-2. **Colapsar la barra lateral** (`sidebarCollapsed`) se perdió: el HTML no la tiene y nada la usaba.
-3. **Contador «N de 500»** del campo motivo: el HTML solo trae la pista «5 a 500 caracteres · queda en la bitácora»; queda `maxLength=500`. ¿Se agrega el contador?
+1. **Agenda e insignia:** se conserva la **insignia de reservas sin asignar** en el menú «Reservas» y se **quitó el botón de agenda** del encabezado (el HTML solo deja campana y «Mi cuenta»). Hecho en un commit propio.
+2. **Colapsar la barra lateral** (`sidebarCollapsed`): aceptado, se elimina.
+3. **Contador «N de 500»** del campo motivo: no se agrega; queda la pista del HTML con `maxLength=500`.
 
-Decisiones tomadas por el HTML o por falta de pantalla:
+Decisiones tomadas por el HTML o por falta de pantalla, **aprobadas tal como están** (4 a 12). En el punto 6, cada módulo debe quitar el título transitorio `.phead` al adoptar `PageHead`:
 
 4. «Configuración» de la empresa apunta a `/empresa/perfil` hasta que M15 cree `/empresa/configuracion`.
 5. La campana pasó de número a punto; el número va en el nombre accesible («Avisos (3 sin leer)»).
