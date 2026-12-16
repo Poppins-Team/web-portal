@@ -27,6 +27,7 @@ mark{background:#FFE2D3;color:inherit;border-radius:3px;padding:0 1px}
 .nav{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:10px;color:#F3D9D3;text-decoration:none;font-size:13px;font-weight:500;cursor:pointer;border:0;background:transparent;width:100%;text-align:left}
 .nav:hover{background:rgba(255,255,255,.06)}
 .nav.on{background:rgba(255,255,255,.12);color:#fff}
+.nav .n{margin-left:auto;background:var(--tang);color:#fff;font-size:10.5px;font-weight:700;border-radius:20px;padding:1px 7.5px;line-height:1.4}  /* función heredada de la empresa (reservas sin asignar); el HTML no la muestra */
 .nav.off{opacity:.42;cursor:default}
 .nav.off:hover{background:transparent}
 .side .foot{padding:14px 14px 16px;border-top:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:10px}
