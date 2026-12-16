@@ -7,6 +7,25 @@ export default {
   theme: {
     extend: {
       colors: {
+        // Tokens del HTML aprobado (M00): leen las variables de src/styles/tokens.css.
+        wine: 'var(--wine)',
+        coral: 'var(--coral)',
+        tang: 'var(--tang)',
+        peach: 'var(--peach)',
+        ink: 'var(--ink)',
+        muted: 'var(--muted)',
+        faint: 'var(--faint)',
+        line: 'var(--line)',
+        line2: 'var(--line2)',
+        soft: 'var(--soft)',
+        ok: 'var(--ok)',
+        okbg: 'var(--okbg)',
+        bad: 'var(--bad)',
+        badbg: 'var(--badbg)',
+        warn: 'var(--warn)',
+        warnbg: 'var(--warnbg)',
+        info: 'var(--info)',
+        infobg: 'var(--infobg)',
         poppins: {
           winedark: '#4F000B',
           brandred: '#720026',

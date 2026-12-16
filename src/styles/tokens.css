@@ -4,7 +4,7 @@
  */
 :root {
   /* 01. Paleta Oficial de Marca (Pág. 3 Guía de Marca) */
-  --wine: #490007;       /* Wine Dark profundo para sidebar y fondos oscuros */
+  --wine: #4F000B;       /* Wine Dark: barra lateral y fondos oscuros (valor del HTML aprobado) */
   --wine2: #4F000B;      /* Wine Dark oficial */
   --red: #720026;        /* Brand Red: títulos, bordes, botones primarios */
   --coral: #CE4257;      /* Coral: subtítulos, divisores, alertas, badges */
@@ -16,9 +16,27 @@
   --ink: #2A1418;        /* Color principal de texto */
   --sub: #8A7A76;        /* Texto secundario y muted */
   --line: #EEE2DB;       /* Líneas y bordes sutiles */
-  --ok: #2E8B57;         /* Éxito / Confirmado */
-  --warn: #C98A00;       /* Alerta / Por asignar */
-  --bg: #F6EFE9;         /* Fondo cálido de la aplicación */
+  --ok: #2E7D4F;         /* Éxito / Confirmado */
+  --warn: #9A5B00;       /* Alerta / Por asignar */
+  --bg: #F5EEE9;         /* Fondo cálido de la aplicación */
+
+  /* 02. Tokens del HTML aprobado (M00): mismos nombres y valores que el :root del prototipo */
+  --surface: #FFFFFF;
+  --subtle: #F7F2F2;
+  --soft: #FBF7F4;
+  --line2: #F3EAE4;
+  --input: #E2D2CB;
+  --muted: #6E5F5B;
+  --faint: #9A8A85;
+  --okbg: #E6F2EA;
+  --bad: #B8304A;
+  --badbg: #FCE9EC;
+  --warnbg: #FFF1DC;
+  --info: #2F5E8C;
+  --infobg: #E8F0F8;
+  --r: 12px;
+  --rc: 16px;
+  --shadow: 0 1px 2px rgba(79, 0, 11, .04), 0 4px 14px -6px rgba(79, 0, 11, .10);
 
   /* Aliases para componentes */
   --poppins-wine-dark: #4F000B;
@@ -27,7 +45,7 @@
   --poppins-tangerine: #FF7F51;
   --poppins-peach: #FF9B54;
   --poppins-white: #FFFFFF;
-  --poppins-bg-app: #F6EFE9;
+  --poppins-bg-app: #F5EEE9;
   --poppins-bg-card: #FFFFFF;
   --poppins-bg-subtle: #FDF3EC;
   --poppins-border: #EEE2DB;
