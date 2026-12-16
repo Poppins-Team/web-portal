@@ -92,12 +92,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </div>
         {children && <div className="db">{children}</div>}
         <div className="df">
-          <Button variant="secondary" size="sm" onClick={onCancel} disabled={isLoading}>
+          <Button variant="secondary" onClick={onCancel} disabled={isLoading}>
             {cancelLabel}
           </Button>
           <Button
-            variant={danger ? 'danger' : 'primary'}
-            size="sm"
+            variant={danger ? 'wine' : 'primary'}
             onClick={onConfirm}
             disabled={isLoading}
             style={danger ? { background: 'var(--bad)', borderColor: 'var(--bad)' } : undefined}

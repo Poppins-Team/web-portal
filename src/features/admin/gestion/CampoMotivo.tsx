@@ -52,7 +52,7 @@ export const CampoMotivo: React.FC<CampoMotivoProps> = ({
   }
 
   return (
-    <div>
+    <div className="motwrap">
       <div className="dsec">
         <NotebookPen className="i14" />Motivo del cambio
       </div>

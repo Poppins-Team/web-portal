@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { ConfirmDialog } from './ConfirmDialog';
-import { NotebookPen, CircleAlert } from 'lucide-react';
-import { MOTIVO_MIN } from '@/features/admin/gestion/motivo';
-import { cn } from '@/utils/cn';
+import React, { useState, useEffect } from "react";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { NotebookPen, CircleAlert } from "lucide-react";
+import { MOTIVO_MIN } from "@/features/admin/gestion/motivo";
+import { cn } from "@/utils/cn";
 
 interface PedirMotivoProps {
   isOpen: boolean;
@@ -17,13 +17,13 @@ export const PedirMotivo: React.FC<PedirMotivoProps> = ({
   onGuardar,
   onCancelar,
 }) => {
-  const [texto, setTexto] = useState('');
+  const [texto, setTexto] = useState("");
   const [error, setError] = useState<string | null>(null);
   const id = React.useId();
 
   useEffect(() => {
     if (isOpen) {
-      setTexto('');
+      setTexto("");
       setError(null);
     }
   }, [isOpen]);
@@ -50,24 +50,24 @@ export const PedirMotivo: React.FC<PedirMotivoProps> = ({
       onConfirm={handleConfirm}
       onCancel={onCancelar}
       children={
-        <div className="db">
-          <div className="field">
-            <label htmlFor={id}>Motivo <span className="req">*</span></label>
-            <textarea
-              id={id}
-              className={cn('inp', error && 'err')}
-              rows={3}
-              maxLength={500}
-              placeholder="Ej.: La empresa pidió actualizar su teléfono por soporte (TCK-0418)."
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-            />
-            {error && (
-              <div className="ferr">
-                <CircleAlert className="i14" /> {error}
-              </div>
-            )}
-          </div>
+        <div className="field">
+          <label htmlFor={id}>
+            Motivo <span className="req">*</span>
+          </label>
+          <textarea
+            id={id}
+            className={cn("inp", error && "err")}
+            rows={3}
+            maxLength={500}
+            placeholder="Ej.: La empresa pidió actualizar su teléfono por soporte (TCK-0418)."
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+          />
+          {error && (
+            <div className="ferr">
+              <CircleAlert className="i14" /> {error}
+            </div>
+          )}
         </div>
       }
     />

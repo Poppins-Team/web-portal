@@ -83,7 +83,14 @@ const TITULOS: Record<Exclude<Seccion, 'PANELES'>, [string, string]> = {
   V09: ['(componentes)', 'Avisos (toast): ok, error y advertencia'],
 };
 
-const estiloH3: React.CSSProperties = { margin: '22px 0 8px', fontSize: 12, color: 'var(--muted)' };
+const estiloH3: React.CSSProperties = {
+  margin: '26px 0 10px',
+  fontSize: 13,
+  fontWeight: 700,
+  color: '#4C0010',
+  textTransform: 'uppercase',
+  letterSpacing: '.06em',
+};
 
 function Vista({ id, children }: { id: Exclude<Seccion, 'PANELES'>; children: React.ReactNode }) {
   return (
@@ -441,7 +448,7 @@ function Paneles({ abrirAlInicio }: { abrirAlInicio: PanelId | null }) {
         onCancelar={cerrar}
       />
 
-      <VisorDocumento isOpen={abierto === 'P05'} nombre="Póliza de seguro" descripcion="PDF · 1.2 MB" onClose={cerrar} />
+      <VisorDocumento isOpen={abierto === 'P05'} nombre="Póliza de seguro" descripcion="PDF · 1.2 MB" url="#" onClose={cerrar} />
     </section>
   );
 }
@@ -461,7 +468,6 @@ export function GaleriaComponentes() {
     }}>
       <style>{`
         .galeria-lateral .side{position:relative;height:auto;min-height:640px}
-        .galeria-avisos .toasts{position:static;pointer-events:auto}
       `}</style>
 
       {ver('V01') && (
@@ -536,12 +542,10 @@ export function GaleriaComponentes() {
 
       {ver('V09') && (
         <Vista id="V09">
-          <div className="galeria-avisos" style={{ position: 'relative', height: 190 }}>
-            <div className="toasts">
-              <div className="toast"><CircleCheck /><span>Guardamos los cambios.</span></div>
-              <div className="toast err"><CircleAlert /><span>Revisa el RNC.</span></div>
-              <div className="toast warn"><TriangleAlert /><span>Esa zona ya está en tu lista.</span></div>
-            </div>
+          <div className="toasts" style={{ position: 'static', alignItems: 'flex-start', padding: 16 }}>
+            <div className="toast"><CircleCheck /><span>Guardamos los cambios.</span></div>
+            <div className="toast err"><CircleAlert /><span>Revisa el RNC.</span></div>
+            <div className="toast warn"><TriangleAlert /><span>Esa zona ya está en tu lista.</span></div>
           </div>
         </Vista>
       )}
