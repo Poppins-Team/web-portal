@@ -38,7 +38,7 @@ export function CampoBusqueda({ valor, onCambiar, placeholder, etiqueta, ancho =
 
   const corto = texto.trim().length > 0 && texto.trim().length < MINIMO_BUSQUEDA;
   return (
-    <div className="search" style={{ width: ancho }} title={corto ? `Escribe al menos ${MINIMO_BUSQUEDA} caracteres` : undefined}>
+    <div className="busqueda-legacy" style={{ width: ancho }} title={corto ? `Escribe al menos ${MINIMO_BUSQUEDA} caracteres` : undefined}>
       <span aria-hidden>🔎</span>
       <input
         type="search"

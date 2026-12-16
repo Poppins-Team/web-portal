@@ -114,14 +114,33 @@ function portalEmpresa(ruta: string) {
   );
 }
 
+describe('M00 · Encabezado de la empresa: solo campana y «Mi cuenta»', () => {
+  it('no hay botón de agenda en el encabezado y la insignia de reservas sin asignar sigue en el menú', async () => {
+    sesionEmpresa();
+    const agenda = ejemplo('GET', '/empresa/agenda') as { sinAsignar: unknown[] };
+    const pendientes = agenda.sinAsignar.length;
+    expect(pendientes).toBeGreaterThan(0);
+    api = instalarApiFalsa({ ...bandejaFalsa(), 'GET /empresa/agenda': agenda });
+    portalEmpresa('/empresa/dashboard');
+
+    await screen.findByRole('link', { name: /Avisos \(2 sin leer\)/ });
+    const encabezado = document.querySelector('.top') as HTMLElement;
+    expect(within(encabezado).queryByRole('link', { name: /sin asignar/i })).not.toBeInTheDocument();
+    expect(encabezado.querySelector('a[href="/empresa/agenda"]')).toBeNull();
+
+    const reservas = within(screen.getByRole('navigation', { name: 'Menú principal' })).getByRole('link', { name: /Reservas/ });
+    await waitFor(() => expect(reservas.querySelector('.n')).toHaveTextContent(String(pendientes)));
+  });
+});
+
 describe('PW-40 · Bandeja de avisos: contador, marcar uno y todos', () => {
   it('empresa: la campana muestra sinLeer, lleva a la bandeja y el contador baja al marcar uno y todos', async () => {
     sesionEmpresa();
     api = instalarApiFalsa({ ...bandejaFalsa(), 'GET /empresa/agenda': ejemplo('GET', '/empresa/agenda') });
     portalEmpresa('/empresa/dashboard');
 
-    const campana = await screen.findByRole('button', { name: 'Avisos: 2 sin leer' });
-    expect(within(campana).getByTestId('contador-avisos')).toHaveTextContent('2');
+    const campana = await screen.findByRole('link', { name: 'Avisos (2 sin leer)' });
+    expect(within(campana).getByTestId('contador-avisos')).toHaveClass('dot');
     expect(api.peticiones.find((p) => p.ruta === '/notificaciones')!.consulta).toEqual({ pagina: '1', limite: '1' });
 
     fireEvent.click(campana);
@@ -131,11 +150,11 @@ describe('PW-40 · Bandeja de avisos: contador, marcar uno y todos', () => {
 
     const segundo = screen.getAllByTestId('aviso')[1];
     fireEvent.click(within(segundo).getByRole('button', { name: 'Marcar como leído' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Avisos: 1 sin leer' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Avisos (1 sin leer)' })).toBeInTheDocument());
     expect(api.peticiones.some((p) => p.metodo === 'PATCH' && p.ruta === `/notificaciones/${uuid(32)}/leida`)).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Marcar todos como leídos' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Avisos: ninguno sin leer' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Avisos (0 sin leer)' })).toBeInTheDocument());
     expect(screen.queryByTestId('contador-avisos')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Marcar todos como leídos' })).toBeDisabled();
   });
@@ -163,7 +182,7 @@ describe('PW-40 · Bandeja de avisos: contador, marcar uno y todos', () => {
       </MemoryRouter>
     );
     const avisos = await screen.findAllByTestId('aviso');
-    expect(screen.getByRole('button', { name: 'Avisos: 2 sin leer' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Avisos (2 sin leer)' })).toBeInTheDocument();
     expect(within(avisos[1]).queryByRole('button', { name: 'Abrir' })).not.toBeInTheDocument();
     expect(within(avisos[2]).getByRole('button', { name: 'Abrir' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Avisos' })).toBeInTheDocument();
@@ -367,7 +386,7 @@ describe('X3 · Incidencias en Soporte (WEB-014)', () => {
     expect(api.peticiones[0].consulta).toMatchObject({ estado: 'abierta', tipo: 'cliente_ausente', orden: 'fechaCreacion' });
     const panel = await screen.findByRole('dialog');
     expect(panel).toHaveTextContent('Nadie abrió la puerta en 20 minutos.');
-    expect(panel).toHaveTextContent('lo consulta el nivel Superadmin');
+    expect(panel).toHaveTextContent('lo consulta el nivel Superadministrador');
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Pasar a revisión' }));
     await waitFor(() => expect(api!.peticiones.some((p) => p.metodo === 'PATCH')).toBe(true));
@@ -390,22 +409,23 @@ describe('PW-20 · Menú lateral en pantallas pequeñas', () => {
     const menu = screen.getByRole('complementary', { name: 'Navegación principal' });
     expect(boton).toHaveAttribute('aria-controls', menu.id);
     expect(boton).toHaveAttribute('aria-expanded', 'false');
-    expect(menu).not.toHaveClass('open');
 
     fireEvent.click(boton);
     expect(screen.getByRole('button', { name: 'Cerrar menú' })).toHaveAttribute('aria-expanded', 'true');
-    expect(menu).toHaveClass('open');
-    fireEvent.click(within(menu).getByRole('button', { name: /Reservas/ }));
+    // El estado abierto se controla con .app.menu-open, no con .side.open
+    const app = container.querySelector('.app');
+    expect(app).toHaveClass('menu-open');
+    fireEvent.click(screen.getByRole('link', { name: /Reservas/ }));
     expect(ubicacion()).toBe('/empresa/reservas');
-    expect(menu).not.toHaveClass('open');
+    expect(app).not.toHaveClass('menu-open');
 
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menú' }));
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(menu).not.toHaveClass('open');
+    expect(app).not.toHaveClass('menu-open');
 
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menú' }));
-    fireEvent.click(container.querySelector('.sb-fondo')!);
-    expect(menu).not.toHaveClass('open');
+    fireEvent.click(container.querySelector('.scrim')!);
+    expect(app).not.toHaveClass('menu-open');
     // En el menú también está "Cerrar sesión", que en el portal de empresa no está en la barra superior.
     expect(within(menu).getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
   });
@@ -424,7 +444,9 @@ describe('PW-20 · Menú lateral en pantallas pequeñas', () => {
     );
     const menu = screen.getByRole('complementary', { name: 'Navegación de administración' });
     fireEvent.click(await screen.findByRole('button', { name: 'Abrir menú' }));
-    expect(menu).toHaveClass('open');
+    // El estado abierto se controla con .app.menu-open
+    const app = document.querySelector('.app');
+    expect(app).toHaveClass('menu-open');
     expect(screen.getByRole('button', { name: 'Cerrar menú' })).toHaveAttribute('aria-controls', menu.id);
     await screen.findAllByTestId('aviso');
   });

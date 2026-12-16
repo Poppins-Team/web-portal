@@ -40,10 +40,10 @@ function backoffice(ruta: string, pantalla: React.ReactNode = <p>contenido de la
 }
 
 const MENU: Record<AdminRole, string[]> = {
-  superadmin: ['Dashboard', 'Usuarios', 'Empresas', 'Verificaciones', 'Reservas', 'Pagos y Finanzas', 'Servicios', 'Soporte', 'Reseñas', 'Auditoría', 'Reportes', 'Configuración'],
-  operaciones: ['Dashboard', 'Usuarios', 'Empresas', 'Verificaciones', 'Reservas', 'Pagos y Finanzas', 'Servicios', 'Soporte', 'Reseñas', 'Reportes', 'Configuración'],
-  soporte: ['Dashboard', 'Usuarios', 'Empresas', 'Reservas', 'Pagos y Finanzas', 'Soporte', 'Reseñas', 'Reportes', 'Configuración'],
-  finanzas: ['Dashboard', 'Empresas', 'Reservas', 'Pagos y Finanzas', 'Reportes', 'Configuración'],
+  superadmin: ['Dashboard', 'Usuarios', 'Empresas', 'Verificaciones', 'Reservas', 'Pagos y finanzas', 'Servicios', 'Soporte', 'Reseñas', 'Auditoría', 'Reportes', 'Configuración'],
+  operaciones: ['Dashboard', 'Usuarios', 'Empresas', 'Verificaciones', 'Reservas', 'Pagos y finanzas', 'Servicios', 'Soporte', 'Reseñas', 'Reportes', 'Configuración'],
+  soporte: ['Dashboard', 'Usuarios', 'Empresas', 'Reservas', 'Pagos y finanzas', 'Soporte', 'Reseñas', 'Reportes', 'Configuración'],
+  finanzas: ['Dashboard', 'Empresas', 'Reservas', 'Pagos y finanzas', 'Reportes', 'Configuración'],
 };
 
 describe('PW-36 · Menú, rutas y botones según las capacidades de GET /yo', () => {
@@ -51,8 +51,8 @@ describe('PW-36 · Menú, rutas y botones según las capacidades de GET /yo', ()
     it(`${nivel}: el menú muestra exactamente sus secciones`, () => {
       sesionAdmin(nivel);
       backoffice('/admin/dashboard');
-      const nav = screen.getByRole('navigation');
-      const visibles = Array.from(nav.querySelectorAll('.navitem span')).map((n) => n.textContent);
+      const nav = screen.getByRole('navigation', { name: 'Menú principal' });
+      const visibles = Array.from(nav.querySelectorAll('a.nav')).map((n) => n.textContent);
       expect(visibles).toEqual(MENU[nivel]);
     });
   }

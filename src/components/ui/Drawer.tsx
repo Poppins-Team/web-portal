@@ -1,6 +1,9 @@
-import React, { useEffect } from 'react';
-import { X } from 'lucide-react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { X, Save, Trash2, NotebookPen, CircleAlert } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { MOTIVO_MIN } from '@/features/admin/gestion/motivo';
+import { CampoMotivo } from '@/features/admin/gestion/CampoMotivo';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface DrawerProps {
   isOpen: boolean;
@@ -10,6 +13,17 @@ interface DrawerProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
+  icon?: React.ReactNode;
+  wide?: boolean;
+  onConfirm?: (motivo: string) => boolean | void | Promise<boolean | void>;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  readOnly?: boolean;
+  footLeft?: React.ReactNode;
+  motivo?: boolean | string;
+  motivoAuto?: string;
+  isLoading?: boolean;
 }
 
 export const Drawer: React.FC<DrawerProps> = ({
@@ -20,61 +34,246 @@ export const Drawer: React.FC<DrawerProps> = ({
   children,
   footer,
   className,
+  icon,
+  wide,
+  onConfirm,
+  confirmLabel = 'Guardar',
+  cancelLabel = 'Cancelar',
+  danger,
+  readOnly,
+  footLeft,
+  motivo,
+  motivoAuto,
+  isLoading,
 }) => {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
+  const id = React.useId();
+  const cuerpoRef = useRef<HTMLDivElement>(null);
+  const [sucio, setSucio] = useState(false);
+  const [errorGeneral, setErrorGeneral] = useState(false);
+  const [motivoValor, setMotivoValor] = useState('');
+  const [motivoError, setMotivoError] = useState<string | null>(null);
+  const [showConfirmDirty, setShowConfirmDirty] = useState(false);
+  const previousActiveElement = useRef<HTMLElement | null>(null);
+
+  const placeholderMotivo = typeof motivo === 'string' ? motivo : 'Ej.: Lo pidió la empresa por el ticket TCK-0418.';
+
+  const intentarCerrar = useCallback(() => {
+    if (document.querySelector('.dlg-bg')) return;
+    if (sucio && !readOnly) {
+      setShowConfirmDirty(true);
+      return;
+    }
+    onClose();
+  }, [sucio, readOnly, onClose]);
+
+  const handleConfirmDirty = useCallback((confirmado: boolean) => {
+    setShowConfirmDirty(false);
+    if (confirmado) {
+      setSucio(false);
+      onClose();
+    }
+  }, [onClose]);
+
+  const handleBodyInput = useCallback(() => {
+    if (!readOnly) setSucio(true);
+  }, [readOnly]);
+
+  const handleMotivoCambiar = useCallback((valor: string) => {
+    setMotivoValor(valor);
+    if (!sucio && !readOnly) setSucio(true);
+  }, [sucio, readOnly]);
+
+  const validarYConfirmar = useCallback(async () => {
+    let ok = true;
+
+    // 1. Required fields
+    const requiredInputs = cuerpoRef.current?.querySelectorAll('[required]');
+    requiredInputs?.forEach((input) => {
+      const isCheckbox = (input as HTMLInputElement).type === 'checkbox';
+      const bad = isCheckbox ? !(input as HTMLInputElement).checked : !String((input as HTMLInputElement).value).trim();
+      input.classList.toggle('err', bad);
+      if (bad) ok = false;
+    });
+
+    // 2. data-pattern fields
+    const patternInputs = cuerpoRef.current?.querySelectorAll('[data-pattern]');
+    patternInputs?.forEach((input) => {
+      const value = (input as HTMLInputElement).value.trim();
+      if (value) {
+        const pattern = new RegExp((input as HTMLElement).dataset.pattern!);
+        const bad = !pattern.test(value);
+        input.classList.toggle('err', bad);
+        if (bad) ok = false;
+      }
+    });
+
+    // 3. Motivo validation
+    let motivoRecortado = '';
+    if (motivo) {
+      motivoRecortado = motivoValor.trim();
+      const bad = motivoRecortado.length < MOTIVO_MIN;
+      setMotivoError(bad ? `Escribe el motivo: al menos ${MOTIVO_MIN} caracteres.` : null);
+      if (bad) ok = false;
+    }
+
+    // 4. Show/hide general error
+    if (!ok) {
+      setErrorGeneral(true);
+      const firstErr = cuerpoRef.current?.querySelector<HTMLElement>('.err');
+      firstErr?.focus();
+      return;
+    }
+
+    setErrorGeneral(false);
+
+    // 5. Call onConfirm
+    if (onConfirm) {
+      const result = await onConfirm(motivoRecortado);
+      if (result !== false) {
         onClose();
       }
+    } else {
+      onClose();
+    }
+  }, [motivo, motivoValor, onConfirm, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    previousActiveElement.current = document.activeElement as HTMLElement;
+    document.body.classList.add('drw-open');
+    setSucio(false);
+    setErrorGeneral(false);
+    setMotivoValor('');
+    setMotivoError(null);
+
+    const focusTimeout = setTimeout(() => {
+      const focusable = cuerpoRef.current?.querySelector<HTMLElement>(
+        'input:not([readonly]):not([type=hidden]), select, textarea'
+      );
+      if (focusable) {
+        focusable.focus();
+      } else if (!readOnly && onConfirm) {
+        const btn = document.querySelector('[data-drw="si"]') as HTMLElement;
+        btn?.focus();
+      } else {
+        const btn = document.querySelector('[data-drw="no"]') as HTMLElement;
+        btn?.focus();
+      }
+    }, 40);
+
+    return () => {
+      clearTimeout(focusTimeout);
+      document.body.classList.remove('drw-open');
+      previousActiveElement.current?.focus();
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, readOnly, onConfirm]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (!document.querySelector('.dlg-bg')) {
+          intentarCerrar();
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [intentarCerrar]);
 
   if (!isOpen) return null;
 
+  const renderMotivo = () => {
+    if (!motivo) return null;
+    return (
+      <CampoMotivo
+        id={id + '-mot'}
+        valor={motivoValor}
+        onCambiar={handleMotivoCambiar}
+        error={motivoError}
+        motivoAuto={motivoAuto}
+        placeholder={placeholderMotivo}
+      />
+    );
+  };
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-50 overflow-hidden bg-black/30 backdrop-blur-xs animate-in fade-in"
-    >
-      <div className="absolute inset-0" onClick={onClose} />
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10 pointer-events-none">
-        <div
-          className={cn(
-            'pointer-events-auto w-screen max-w-md bg-white border-l border-[#EBDCDC] shadow-2xl flex flex-col animate-in slide-in-from-right duration-200',
-            className
-          )}
-        >
-          {/* Header */}
-          <div className="p-5 border-b border-[#EBDCDC] flex items-start justify-between bg-[#FDFBFA]">
-            <div>
-              <h3 className="text-base font-bold text-[#4F000B]">{title}</h3>
-              {description && (
-                <p className="text-xs text-gray-500 mt-0.5">{description}</p>
-              )}
-            </div>
-            <button
-              onClick={onClose}
-              aria-label="Cerrar panel"
-              className="p-1.5 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100 transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
+    <>
+      <div className="drw-bg" onClick={intentarCerrar} />
+      <aside
+        className={cn('drw', wide && 'wide', className)}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={id}
+      >
+        <div className="drw-h">
+          {icon && <span className="drw-ico">{icon}</span>}
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h3 id={id}>{title}</h3>
+            {description && <div className="s">{description}</div>}
           </div>
-
-          {/* Body */}
-          <div className="flex-1 p-5 overflow-y-auto text-left">{children}</div>
-
-          {/* Footer */}
-          {footer && (
-            <div className="p-4 border-t border-[#EBDCDC] bg-[#FDFBFA] flex items-center justify-end gap-2.5">
-              {footer}
-            </div>
-          )}
+          <button className="ibtn" aria-label="Cerrar panel" onClick={intentarCerrar}>
+            <X />
+          </button>
         </div>
-      </div>
-    </div>
+        <div className="drw-b" ref={cuerpoRef} onInput={handleBodyInput} onChange={handleBodyInput}>
+          {children}
+          {renderMotivo()}
+          <div className="ferr" hidden={!errorGeneral}>
+            <CircleAlert className="i14" />Revisa los campos marcados.
+          </div>
+        </div>
+        {(footer || footLeft || readOnly || onConfirm) && (
+          <div className="drw-f">
+            {footLeft && <div className="fl">{footLeft}</div>}
+            <span className="sp" />
+            {footer ? (
+              footer
+            ) : readOnly ? (
+              <button type="button" className="btn" data-drw="no" onClick={intentarCerrar} disabled={isLoading}>
+                <X className="i14" />Cerrar
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn"
+                  data-drw="no"
+                  onClick={intentarCerrar}
+                  disabled={isLoading}
+                >
+                  {cancelLabel}
+                </button>
+                <button
+                  type="button"
+                  className={cn('btn', danger ? 'dgsolid' : 'wine')}
+                  data-drw="si"
+                  onClick={validarYConfirmar}
+                  disabled={isLoading}
+                >
+                  {isLoading && <Save className="i14 animate-spin" />}
+                  {!isLoading && danger && <Trash2 className="i14" />}
+                  {!isLoading && !danger && <Save className="i14" />}
+                  {confirmLabel}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </aside>
+      {showConfirmDirty && (
+        <ConfirmDialog
+          isOpen={showConfirmDirty}
+          title="Tienes cambios sin guardar"
+          description="Si cierras el panel, se pierden los datos que escribiste."
+          confirmLabel="Descartar cambios"
+          cancelLabel="Seguir editando"
+          variant="danger"
+          onConfirm={() => handleConfirmDirty(true)}
+          onCancel={() => handleConfirmDirty(false)}
+          icon={<NotebookPen />}
+        />
+      )}
+    </>
   );
 };

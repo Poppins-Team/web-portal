@@ -47,6 +47,7 @@ import { LandingPage } from '@/features/landing';
 import { CuentaLayout } from '@/features/account/CuentaLayout';
 import { ResetPasswordView } from '@/features/account/ResetPasswordView';
 import { RecoverPasswordView } from '@/features/account/RecoverPasswordView';
+import { GaleriaComponentes } from '@/features/verificacion/GaleriaComponentes';
 
 export const router = createBrowserRouter([
   {
@@ -81,7 +82,7 @@ export const router = createBrowserRouter([
     children: [{ index: true, element: <AdminLoginPage /> }],
   },
   {
-    // A02–A12: Backoffice administrativo con permisos por nivel y Sidebar persistente
+    // A02–A12: Backoffice administrativo con permisos por nivel y menú lateral persistente
     path: '/admin',
     element: (
       <ErrorBoundary>
@@ -139,7 +140,7 @@ export const router = createBrowserRouter([
     children: [{ index: true, element: <CompanyRegisterView /> }],
   },
   {
-    // W02–W10: Rutas operativas del portal empresarial con Sidebar persistente
+    // W02–W10: Rutas operativas del portal empresarial con menú lateral persistente
     path: '/empresa',
     element: (
       <ErrorBoundary>
@@ -168,6 +169,8 @@ export const router = createBrowserRouter([
       { path: '*', element: <NotFound /> },
     ],
   },
+  // Ruta de desarrollo para galería de componentes M00 (solo en DEV)
+  ...(import.meta.env.DEV ? [{ path: '/interno/componentes', element: <GaleriaComponentes /> }] : []),
   {
     path: '*',
     element: <NotFound />,

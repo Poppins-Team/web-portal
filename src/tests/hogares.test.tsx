@@ -165,8 +165,8 @@ const seccion = (nombre: string) => screen.getByRole('region', { name: nombre })
 function confirmarAccion(contenedor: HTMLElement, etiqueta: string, motivo: string) {
   fireEvent.click(within(contenedor).getByRole('button', { name: etiqueta }));
   // El panel lateral también es un diálogo y contiene al de confirmación: se usa el más interno.
-  const dialogo = screen.getAllByRole('dialog').filter((d) => within(d).queryByLabelText('Motivo')).pop()!;
-  fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: motivo } });
+  const dialogo = screen.getAllByRole('dialog').filter((d) => within(d).queryByLabelText(/Motivo/)).pop()!;
+  fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: motivo } });
   fireEvent.click(within(dialogo).getByRole('button', { name: etiqueta }));
   return dialogo;
 }
@@ -192,13 +192,13 @@ describe('PW-57 · Hogares: alta y edición con motivo', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Crear hogar' }));
     expect(within(form).getByLabelText('Nombres')).toHaveAttribute('aria-invalid', 'true');
     expect(within(form).getByLabelText('Correo')).toHaveAttribute('aria-invalid', 'true');
-    expect(within(form).getByLabelText('Motivo')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(form).getByLabelText(/Motivo/)).toHaveAttribute('aria-invalid', 'true');
     expect(peticiones('POST')).toHaveLength(0);
 
     fireEvent.change(within(form).getByLabelText('Nombres'), { target: { value: ' Luis ' } });
     fireEvent.change(within(form).getByLabelText('Apellidos'), { target: { value: 'Gómez' } });
     fireEvent.change(within(form).getByLabelText('Correo'), { target: { value: 'luis@correo.do' } });
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Lo pidió por teléfono' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Lo pidió por teléfono' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Crear hogar' }));
     await waitFor(() => expect(within(form).getByLabelText('Correo')).toHaveAccessibleDescription(/No se pudo crear la cuenta con esos datos/));
     // Sin teléfono no viaja el campo; versionPolitica va siempre.
@@ -230,7 +230,7 @@ describe('PW-57 · Hogares: alta y edición con motivo', () => {
     fireEvent.change(within(form).getByLabelText('Apellidos'), { target: { value: 'Pérez' } });
     fireEvent.change(within(form).getByLabelText('Correo'), { target: { value: 'ana@correo.do' } });
     fireEvent.change(within(form).getByLabelText('Teléfono (opcional)'), { target: { value: '809-555-0101' } });
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Alta pedida en la oficina' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Alta pedida en la oficina' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Crear hogar' }));
     expect(await screen.findByRole('button', { name: 'Editar datos del hogar' })).toBeInTheDocument();
     expect(peticiones('POST')[0].cuerpo).toMatchObject({ telefono: '809-555-0101' });
@@ -248,7 +248,7 @@ describe('PW-57 · Hogares: alta y edición con motivo', () => {
 
     fireEvent.change(within(form).getByLabelText('Nombres'), { target: { value: 'Ana María' } });
     fireEvent.change(within(form).getByLabelText('Teléfono principal'), { target: { value: '' } });
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Corrige el nombre y quita el teléfono' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Corrige el nombre y quita el teléfono' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Editar Ana Pérez' })).not.toBeInTheDocument());
     expect(peticiones('PATCH')[0].cuerpo).toEqual({ nombres: 'Ana María', telefono: null, motivo: 'Corrige el nombre y quita el teléfono' });
@@ -293,7 +293,7 @@ describe('PW-58 · Direcciones del hogar: SelectorSector, idSector y borrado fí
     expect(within(form).queryByRole('textbox', { name: 'Sector' })).not.toBeInTheDocument();
     fireEvent.change(within(form).getByLabelText('Calle y número'), { target: { value: 'Calle 5 #8' } });
     fireEvent.change(within(form).getByLabelText('Ciudad'), { target: { value: 'Santo Domingo' } });
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Se mudó a otra casa' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Se mudó a otra casa' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Agregar dirección' }));
     expect(within(form).getByLabelText('Sector')).toHaveAttribute('aria-invalid', 'true');
     expect(within(form).getByLabelText('Sector')).toHaveAccessibleDescription(/Obligatorio\./);
@@ -313,7 +313,7 @@ describe('PW-58 · Direcciones del hogar: SelectorSector, idSector y borrado fí
     fireEvent.click(within(within(direcciones).getByRole('listitem', { name: /Av\. Duarte 10/ })).getByRole('button', { name: 'Editar' }));
     const editar = within(direcciones).getByRole('form', { name: 'Editar Av. Duarte 10' });
     fireEvent.click(await within(editar).findByRole('button', { name: 'Naco · Distrito Nacional' }));
-    fireEvent.change(within(editar).getByLabelText('Motivo'), { target: { value: 'Le pone el sector del catálogo' } });
+    fireEvent.change(within(editar).getByLabelText(/Motivo/), { target: { value: 'Le pone el sector del catálogo' } });
     fireEvent.click(within(editar).getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => expect(within(direcciones).queryByText('Sin sector del catálogo: edítala para escogerlo.')).not.toBeInTheDocument());
     expect(peticiones('PATCH')[0].cuerpo).toEqual({ idSector: S_NACO, motivo: 'Le pone el sector del catálogo' });
@@ -348,7 +348,7 @@ describe('PW-59 · Teléfonos del hogar: máximo 5 y 409 phone_limit', () => {
     const form = within(telefonos).getByRole('form', { name: 'Nuevo teléfono' });
     fireEvent.change(within(form).getByLabelText('Número'), { target: { value: '829-555-0199' } });
     fireEvent.change(within(form).getByLabelText('Tipo'), { target: { value: 'casa' } });
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Número de la casa' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Número de la casa' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Agregar teléfono' }));
     const nuevo = await within(telefonos).findByRole('listitem', { name: '829-555-0199 · Casa' });
     expect(peticiones('POST')[0].cuerpo).toEqual({ numero: '829-555-0199', tipo: 'casa', principal: false, motivo: 'Número de la casa' });
@@ -373,7 +373,7 @@ describe('PW-59 · Teléfonos del hogar: máximo 5 y 409 phone_limit', () => {
     fireEvent.click(within(telefonos).getByRole('button', { name: '+ Agregar teléfono' }));
     const form = within(telefonos).getByRole('form', { name: 'Nuevo teléfono' });
     fireEvent.change(within(form).getByLabelText('Número'), { target: { value: '829-555-0199' } });
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Otro número' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Otro número' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Agregar teléfono' }));
     await waitFor(() => expect(within(form).getByLabelText('Número')).toHaveAccessibleDescription('El hogar ya tiene 5 teléfonos. Borra uno antes de agregar otro.'));
     cleanup();

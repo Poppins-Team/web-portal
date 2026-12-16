@@ -1,41 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate, Outlet } from 'react-router-dom';
-import { BrandLogo } from '@/components/ui/BrandLogo';
-import { NAV_ICONS } from '@/assets/iconos';
 import { ToastContainer } from '@/components/ui/Toast';
 import { availabilityRepository } from '@/repositories';
 import { estadoEmpresa, useAuthStore } from '@/store/authStore';
 import { addDays, hoyEnSantoDomingo, parseLocalDate, toISODate } from '@/utils/dates';
 import { entorno } from '@/config/entorno';
 import { NotConfiguredScreen } from './NotConfiguredScreen';
-import { BotonMenu, FondoMenu } from './BotonMenu';
 import { useMenuMovil } from '@/hooks/useMenuMovil';
+import { BarraLateral } from './BarraLateral';
+import { EncabezadoSuperior } from './EncabezadoSuperior';
 import { Campana } from '@/features/cuenta-portal/Campana';
 import { AceptarPolitica } from '@/features/cuenta-portal/AceptarPolitica';
 import { debeAceptarPolitica } from '@/features/cuenta-portal/servicios';
+import { MENU_EMPRESA, migasDe } from './navegacion';
+import { iniciales } from '@/utils/formato';
+import { useUIStore } from '@/store/uiStore';
 
-interface NavItem {
-  id: string;
-  label: string;
-  path: string;
-  iconKey: keyof typeof NAV_ICONS;
-}
-
-const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', label: 'Dashboard', path: '/empresa/dashboard', iconKey: 'dash' },
-  { id: 'reservas', label: 'Reservas', path: '/empresa/reservas', iconKey: 'req' },
-  { id: 'agenda', label: 'Agenda', path: '/empresa/agenda', iconKey: 'cal' },
-  { id: 'servicios', label: 'Servicios', path: '/empresa/servicios', iconKey: 'biz' },
-  { id: 'personal', label: 'Personal', path: '/empresa/personal', iconKey: 'team' },
-  { id: 'usuarios', label: 'Usuarios del portal', path: '/empresa/usuarios', iconKey: 'users' },
-  { id: 'ingresos', label: 'Pagos e ingresos', path: '/empresa/ingresos', iconKey: 'pay' },
-  { id: 'metricas', label: 'Métricas', path: '/empresa/metricas', iconKey: 'chart' },
-  { id: 'resenas', label: 'Reseñas', path: '/empresa/resenas', iconKey: 'star' },
-  { id: 'tickets', label: 'Tickets', path: '/empresa/tickets', iconKey: 'warn' },
-  { id: 'perfil', label: 'Perfil', path: '/empresa/perfil', iconKey: 'users' },
-];
-
-const ROUTE_META: Record<string, { title: string; crumb: string }> = {
+// Metadatos para el título transitorio de las páginas
+const META_ADMIN: Record<string, { title: string; crumb: string }> = {
   '/empresa/dashboard': {
     title: 'Dashboard',
     crumb: 'Empresa · Resumen de operación',
@@ -106,6 +88,8 @@ export const PortalLayout: React.FC = () => {
 
   const currentPath = location.pathname;
   const [pendingCount, setPendingCount] = useState(0);
+  const paginaConEncabezado = useUIStore((s) => s.paginaConEncabezado);
+  const migasPagina = useUIStore((s) => s.migas);
 
   useEffect(() => {
     hydrate();
@@ -175,10 +159,16 @@ export const PortalLayout: React.FC = () => {
   if (companyEstado === 'pendiente' && !['/empresa/perfil', '/empresa/avisos', '/empresa/cuenta'].includes(currentPath)) {
     return <Navigate to="/empresa/perfil" replace />;
   }
-  const navItems =
-    companyEstado === 'pendiente' ? NAV_ITEMS.filter((item) => item.id === 'perfil') : NAV_ITEMS;
 
-  let activeMeta = ROUTE_META[currentPath];
+  // Filtrar el menú según el estado de la empresa
+  const navItems =
+    companyEstado === 'pendiente' ? MENU_EMPRESA.filter((item) => item.clave === 'configuracion') : MENU_EMPRESA;
+
+  // Calcular migas
+  const migas = migasPagina ?? migasDe(MENU_EMPRESA, 'empresa', currentPath);
+
+  // Calcular metadatos de página
+  let activeMeta = META_ADMIN[currentPath];
   if (!activeMeta && currentPath.includes('/empresa/reservas/')) {
     activeMeta = {
       title: 'Detalle de reserva',
@@ -191,110 +181,48 @@ export const PortalLayout: React.FC = () => {
     };
   }
 
+  // Calcular iniciales del usuario
+  const inicialesUsuario = iniciales(user.name || `${user.nombres ?? ''} ${user.apellidos ?? ''}`);
+  const nombreUsuario = (user.nombres ?? user.name ?? '').split(/\s+/)[0] || user.name || '';
+  const rolUsuario = `Responsable · ${user.empresa?.nombreComercial ?? ''}`;
+
   return (
-    <div className="app-layout">
-      <FondoMenu abierto={menu.abierto} onCerrar={menu.cerrar} />
-      <aside id="menu-portal" className={`app-sidebar${menu.abierto ? ' open' : ''}`} aria-label="Navegación principal">
-        <div className="sb-brand">
-          <BrandLogo variant="dark" size="md" />
-        </div>
+    <div className={'app' + (menu.abierto ? ' menu-open' : '')}>
+      {/* Scrim - fondo oscuro cuando el menú está abierto */}
+      <div className="scrim" onClick={menu.cerrar} aria-hidden="true" />
 
-        <div className="sb-role">PANEL EMPRESA</div>
+      <BarraLateral
+        id="menu-portal"
+        etiquetaAria="Navegación principal"
+        rotulo="PANEL EMPRESA"
+        items={navItems}
+        pathname={currentPath}
+        quien={{
+          iniciales: companyName.charAt(0).toUpperCase(),
+          nombre: companyName,
+          detalle: companyEstadoLabel,
+        }}
+        insignias={{ reservas: pendingCount }}
+        onSalir={async () => {
+          await logout();
+          navigate('/empresa/login', { replace: true });
+        }}
+      />
 
-        <nav className="app-nav">
-          {navItems.map((item) => {
-            const isActive =
-              currentPath === item.path ||
-              (item.id === 'reservas' && currentPath.includes('/empresa/reservas'));
-            const iconSvgPath = NAV_ICONS[item.iconKey] || '';
-
-            return (
-              <div
-                key={item.id}
-                className={`navitem ${isActive ? 'on' : ''}`}
-                onClick={() => navigate(item.path)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    navigate(item.path);
-                  }
-                }}
-              >
-                <svg viewBox="0 0 24 24">
-                  <path d={iconSvgPath} />
-                </svg>
-                <span>{item.label}</span>
-                {item.id === 'reservas' && pendingCount > 0 && (
-                  <span className="n" title="Reservas confirmadas sin personal asignado">
-                    {pendingCount}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-
-        <div className="sb-user">
-          <div className="av">{companyName.charAt(0).toUpperCase()}</div>
-          <div style={{ minWidth: 0 }}>
-            <div className="nm truncate">{companyName}</div>
-            <div className="rl truncate">{companyEstadoLabel}</div>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className="tbtn"
-          onClick={async () => {
-            await logout();
-            navigate('/empresa/login', { replace: true });
+      <div className="main">
+        <EncabezadoSuperior
+          rol="empresa"
+          migas={migas}
+          menuAbierto={menu.abierto}
+          onAlternarMenu={menu.alternar}
+          usuario={{
+            iniciales: inicialesUsuario,
+            nombre: nombreUsuario,
+            rol: rolUsuario,
           }}
-          style={{
-            margin: '8px 14px 4px',
-            justifyContent: 'center',
-            background: 'rgba(255,255,255,0.08)',
-            color: '#fff',
-            borderColor: 'rgba(255,255,255,0.18)',
-          }}
-        >
-          Cerrar sesión
-        </button>
-
-        <div className="sb-foot">
-          Poppins · Higiene Asistida
-          <br />
-          ITSOLUCLICK · Santo Domingo
-        </div>
-      </aside>
-
-      <div className="app-main">
-        <header className="appbar">
-          <BotonMenu abierto={menu.abierto} controla="menu-portal" onAlternar={menu.alternar} />
-          <div>
-            <h1 className="ttl">{activeMeta.title}</h1>
-            <div className="crumb">{activeMeta.crumb}</div>
-          </div>
-
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Campana bandeja="/empresa/avisos" />
-          <button type="button" className="tbtn" onClick={() => navigate('/empresa/cuenta')}>
-            Mi cuenta
-          </button>
-          {companyEstado === 'certificada' && (
-            <div
-              className="iconbtn"
-              title={`${pendingCount} reserva(s) sin asignar en los próximos 30 días`}
-              role="button"
-              tabIndex={0}
-              onClick={() => navigate('/empresa/agenda')}
-            >
-              📅{pendingCount > 0 && <span className="dot"></span>}
-            </div>
-          )}
-          </div>
-        </header>
+          campana={<Campana bandeja="/empresa/avisos" />}
+          idMenu="menu-portal"
+        />
 
         <main className="content">
           {companyEstado === 'pendiente' && (
@@ -325,6 +253,15 @@ export const PortalLayout: React.FC = () => {
             >
               <strong>Empresa suspendida:</strong> puedes consultar tu información, pero no hacer
               cambios. Escríbenos a soporte para más información.
+            </div>
+          )}
+          {/* Título transitorio: solo se muestra cuando la pantalla no tiene su propio encabezado */}
+          {!paginaConEncabezado && (
+            <div className="phead">
+              <div>
+                <h2>{activeMeta.title}</h2>
+                <div className="s">{activeMeta.crumb}</div>
+              </div>
             </div>
           )}
           <Outlet />

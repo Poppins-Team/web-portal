@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Button } from './Button';
-import { AlertCircle, X } from 'lucide-react';
+import { TriangleAlert, Info, Loader2 } from 'lucide-react';
+import { cn } from '@/utils/cn';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -13,6 +14,7 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
   onCancel: () => void;
   children?: React.ReactNode;
+  icon?: React.ReactNode;
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -26,60 +28,80 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   onConfirm,
   onCancel,
   children,
+  icon,
 }) => {
+  const idTitulo = React.useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousActiveElement = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
+    if (!isOpen) return;
+
+    previousActiveElement.current = document.activeElement as HTMLElement;
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
+      if (e.key === 'Escape' && !isLoading) {
         onCancel();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onCancel]);
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.body.classList.add('drw-open');
+
+    const focusTimeout = setTimeout(() => {
+      const dialog = dialogRef.current;
+      if (dialog) {
+        const focusable = dialog.querySelector<HTMLElement>(
+          'textarea, input:not([readonly]):not([type=hidden]), select, [data-dlg="si"]'
+        );
+        focusable?.focus();
+      }
+    }, 30);
+
+    return () => {
+      clearTimeout(focusTimeout);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.classList.remove('drw-open');
+      previousActiveElement.current?.focus();
+    };
+  }, [isOpen, isLoading, onCancel]);
 
   if (!isOpen) return null;
 
+  const danger = variant === 'danger';
+  const defaultIcon = icon ?? (danger ? <TriangleAlert /> : <Info />);
+
   return (
     <div
+      className="dlg-bg"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200"
+      aria-labelledby={idTitulo}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isLoading) onCancel();
+      }}
+      ref={dialogRef}
     >
-      <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-elevated border border-[#EBDCDC] text-left relative animate-in zoom-in-95 duration-200">
-        <button
-          onClick={onCancel}
-          aria-label="Cerrar modal"
-          className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
-
-        <div className="flex items-start gap-4">
-          <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
-              variant === 'danger' ? 'bg-red-50 text-red-600' : 'bg-[#720026]/10 text-[#720026]'
-            }`}
-          >
-            <AlertCircle className="w-5 h-5" />
-          </div>
-          <div className="flex-1">
-            <h3 className="text-base font-semibold text-gray-900">{title}</h3>
-            <p className="text-xs text-gray-600 mt-1 leading-relaxed">{description}</p>
-            {children}
+      <div className="dlg">
+        <div className="dh">
+          <div className={cn('ico', danger ? 'dg' : 'pr')}>{defaultIcon}</div>
+          <div>
+            <h4 id={idTitulo}>{title}</h4>
+            <p>{description}</p>
           </div>
         </div>
-
-        <div className="mt-6 flex items-center justify-end gap-2.5">
-          <Button variant="secondary" size="sm" onClick={onCancel} disabled={isLoading}>
+        {children && <div className="db">{children}</div>}
+        <div className="df">
+          <Button variant="secondary" onClick={onCancel} disabled={isLoading}>
             {cancelLabel}
           </Button>
           <Button
-            variant={variant === 'danger' ? 'danger' : 'primary'}
-            size="sm"
+            variant={danger ? 'wine' : 'primary'}
             onClick={onConfirm}
-            isLoading={isLoading}
+            disabled={isLoading}
+            style={danger ? { background: 'var(--bad)', borderColor: 'var(--bad)' } : undefined}
           >
+            {isLoading && <Loader2 className="i14 animate-spin" />}
             {confirmLabel}
           </Button>
         </div>

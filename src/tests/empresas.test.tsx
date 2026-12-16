@@ -127,13 +127,13 @@ async function abrirPestana(nombre: string) {
 async function confirmarConMotivo(titulo: string, motivo = MOTIVO) {
   const dialogo = await screen.findByRole('dialog', { name: titulo });
   expect(within(dialogo).getByRole('list', { name: 'Qué va a pasar' })).toBeInTheDocument();
-  fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: motivo } });
+  fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: motivo } });
   fireEvent.click(within(dialogo).getByRole('button', { name: titulo }));
 }
 
 /** Llena la alta asistida con datos válidos (sin enviar). */
 async function llenarAlta(form: HTMLElement) {
-  const campo = (etiqueta: string, valor: string) => fireEvent.change(within(form).getByLabelText(etiqueta), { target: { value: valor } });
+  const campo = (etiqueta: string | RegExp, valor: string) => fireEvent.change(within(form).getByLabelText(etiqueta), { target: { value: valor } });
   campo('Razón social', 'Brillo Total SRL');
   campo('Nombre comercial', 'Brillo Total');
   campo('RNC', '131234567');
@@ -144,7 +144,7 @@ async function llenarAlta(form: HTMLElement) {
   campo('Nombres', 'Laura');
   campo('Apellidos', 'Martínez');
   campo('Correo', 'laura@brillototal.do');
-  campo('Motivo', 'Alta pedida en la oficina');
+  campo(/Motivo/, 'Alta pedida en la oficina');
 }
 
 const empresaCreada = (correoEnviado: boolean) => ({
@@ -168,7 +168,7 @@ describe('PW-61 · Alta asistida de una empresa', () => {
     expect(within(form).getByLabelText('RNC')).toHaveAttribute('aria-invalid', 'true');
     expect(within(form).getByLabelText('Sectores que cubre')).toHaveAttribute('aria-invalid', 'true');
     expect(within(form).getByLabelText('Correo')).toHaveAttribute('aria-invalid', 'true');
-    expect(within(form).getByLabelText('Motivo')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(form).getByLabelText(/Motivo/)).toHaveAttribute('aria-invalid', 'true');
     expect(peticiones('POST')).toHaveLength(0);
 
     await llenarAlta(form);
@@ -242,10 +242,10 @@ describe('PW-62 · Datos de la empresa: el mismo formulario del portal, solo lo 
     fireEvent.change(within(form).getByLabelText('RNC'), { target: { value: '131234567' } });
     fireEvent.change(within(form).getByLabelText('Nombre comercial'), { target: { value: 'Brillante Plus' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
-    expect(within(form).getByLabelText('Motivo')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(form).getByLabelText(/Motivo/)).toHaveAttribute('aria-invalid', 'true');
     expect(peticiones('PATCH')).toHaveLength(0);
 
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Corrige el RNC según la DGII' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Corrige el RNC según la DGII' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => expect(within(form).getByLabelText('RNC')).toHaveAccessibleDescription(/Ya hay otra empresa con ese RNC o correo/));
     expect(within(form).getByLabelText('Correo empresarial')).toHaveAccessibleDescription(/Ya hay otra empresa/);
@@ -334,9 +334,9 @@ describe('PW-64 · Zonas, servicios y adicionales con motivo', () => {
     expect(within(cajon).getByRole('note')).toHaveTextContent(AVISO_PRECIO_RESERVAS);
     fireEvent.change(within(cajon).getByLabelText('Precio base (RD$, sin ITBIS)'), { target: { value: '2000' } });
     fireEvent.click(within(cajon).getByRole('button', { name: 'Guardar' }));
-    expect(within(cajon).getByLabelText('Motivo')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(cajon).getByLabelText(/Motivo/)).toHaveAttribute('aria-invalid', 'true');
     expect(peticiones('PUT')).toHaveLength(0);
-    fireEvent.change(within(cajon).getByLabelText('Motivo'), { target: { value: 'Precio acordado con la empresa' } });
+    fireEvent.change(within(cajon).getByLabelText(/Motivo/), { target: { value: 'Precio acordado con la empresa' } });
     fireEvent.click(within(cajon).getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(peticiones('PUT')).toHaveLength(1));
     expect(peticiones('PUT')[0].cuerpo).toMatchObject({ precioCentavos: 200000, motivo: 'Precio acordado con la empresa' });
@@ -365,7 +365,7 @@ describe('PW-65 · Cupos: advertencia de capacidad y los 409', () => {
     fireEvent.click(within(panel).getByRole('button', { name: '+ Abrir cupo' }));
     const alta = within(panel).getByRole('form', { name: 'Abrir cupo' });
     fireEvent.change(within(alta).getByLabelText(/Capacidad/), { target: { value: '8' } });
-    fireEvent.change(within(alta).getByLabelText('Motivo'), { target: { value: 'Temporada alta' } });
+    fireEvent.change(within(alta).getByLabelText(/Motivo/), { target: { value: 'Temporada alta' } });
     fireEvent.click(within(alta).getByRole('button', { name: 'Crear cupo' }));
     expect(await within(alta).findByRole('alert')).toHaveTextContent('Ya hay un cupo en esa franja. Cambia la hora');
     fireEvent.click(within(alta).getByRole('button', { name: 'Crear cupo' }));
@@ -383,7 +383,7 @@ describe('PW-65 · Cupos: advertencia de capacidad y los 409', () => {
     fireEvent.click(within(panel).getByRole('button', { name: /Editar cupo del 2027-01-15 a las 09:00/ }));
     const edicion = within(panel).getByRole('form', { name: 'Editar cupo' });
     fireEvent.change(within(edicion).getByLabelText('Inicio'), { target: { value: '10:00' } });
-    fireEvent.change(within(edicion).getByLabelText('Motivo'), { target: { value: 'Cambio de horario' } });
+    fireEvent.change(within(edicion).getByLabelText(/Motivo/), { target: { value: 'Cambio de horario' } });
     fireEvent.click(within(edicion).getByRole('button', { name: 'Guardar cambios' }));
     expect(await within(edicion).findByRole('alert')).toHaveTextContent('Este cupo ya tiene reservas: no se puede borrar ni cambiar de horario');
     fireEvent.click(within(edicion).getByRole('button', { name: 'Eliminar' }));
@@ -413,7 +413,7 @@ describe('PW-66 · Responsables: invitar sin contraseña y editar con PATCH /adm
     fireEvent.change(within(invitar).getByLabelText('Apellidos'), { target: { value: 'Gómez' } });
     fireEvent.change(within(invitar).getByLabelText('Correo'), { target: { value: 'pedro@brillante.do' } });
     fireEvent.click(within(invitar).getByRole('checkbox'));
-    fireEvent.change(within(invitar).getByLabelText('Motivo'), { target: { value: 'Nuevo encargado de la empresa' } });
+    fireEvent.change(within(invitar).getByLabelText(/Motivo/), { target: { value: 'Nuevo encargado de la empresa' } });
     fireEvent.click(within(invitar).getByRole('button', { name: 'Invitar' }));
     expect(await within(panel).findByRole('alert')).toHaveTextContent(AVISO_CORREO_NO_ENVIADO);
     expect(peticiones('POST', '/responsables')[0].cuerpo).toEqual({
@@ -427,7 +427,7 @@ describe('PW-66 · Responsables: invitar sin contraseña y editar con PATCH /adm
     fireEvent.click(within(panel).getByRole('button', { name: 'Editar: Laura Martínez' }));
     const form = within(panel).getByRole('form', { name: 'Editar a Laura Martínez' });
     fireEvent.change(within(form).getByLabelText('Teléfono (opcional)'), { target: { value: '' } });
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Ya no usa ese número' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Ya no usa ese número' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() => expect(peticiones('PATCH', '/admin/responsables')).toHaveLength(1));
     // Solo lo que cambió: vaciar el teléfono lo borra (null).

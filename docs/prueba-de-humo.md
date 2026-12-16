@@ -17,7 +17,7 @@ npm run probar-api -- https://<direccion-del-backend> --origen https://<direccio
 Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo que falló, con la hora, para buscarlo en los registros.
 
 ### 1.1 Empresa certificada
-1. **Entrada.** `/empresa/login` → carga `/empresa/dashboard` con la campana de avisos y "Mi cuenta" en el encabezado.
+1. **Entrada.** `/empresa/login` → carga `/empresa/dashboard` con la campana de avisos (un punto cuando hay avisos sin leer; el número queda en su descripción accesible) y "Mi cuenta" en el encabezado. "Cerrar sesión" está al pie de la barra lateral; en pantallas angostas la barra se abre con el botón de menú y se cierra con un toque en el fondo.
 2. **Panel.**
    - Si falta configurar algo, aparece "Primeros pasos para recibir reservas" con zonas, servicios con precio, personal aprobado y cupos de los próximos 30 días. Cada botón lleva a su sección. Cuando todo está listo, la tarjeta desaparece.
    - La tarjeta "Requieren revisión" muestra un número y lleva a Reservas con ese filtro.
@@ -76,7 +76,7 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
 - "Configuración → Lo que puede hacer tu nivel" coincide con la tabla de abajo.
 
 ### 2.1 Entrada (todos los niveles)
-`/admin/login` → enrolar el QR, o escribir el código de 6 dígitos si ya tiene factor → `aal2` → `/admin/dashboard`. Probar también la campana de avisos y Mi cuenta.
+`/admin/login` → enrolar el QR, o escribir el código de 6 dígitos si ya tiene factor → `aal2` → `/admin/dashboard`. Probar también la campana de avisos, Mi cuenta y "Cerrar sesión" (al pie de la barra lateral, con el nivel escrito completo: «Superadministrador», «Operaciones»…).
 
 ### 2.2 Qué ve y hace cada nivel
 
