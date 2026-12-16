@@ -17,7 +17,7 @@ npm run probar-api -- https://<direccion-del-backend> --origen https://<direccio
 Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo que falló, con la hora, para buscarlo en los registros.
 
 ### 1.1 Empresa certificada
-1. **Entrada.** `/empresa/login` → carga `/empresa/dashboard` con la campana de avisos (un punto cuando hay avisos sin leer; el número queda en su descripción accesible) y "Mi cuenta" en el encabezado. "Cerrar sesión" está al pie de la barra lateral; en pantallas angostas la barra se abre con el botón de menú y se cierra con un toque en el fondo.
+1. **Entrada.** `/empresa/login` (panel de marca a la izquierda y formulario a la derecha; en el teléfono el panel se apila arriba; con correo o contraseña vacíos avisa «Escribe tu correo y tu contraseña.» y el ojo muestra la contraseña) → carga `/empresa/dashboard` con la campana de avisos (un punto cuando hay avisos sin leer; el número queda en su descripción accesible) y "Mi cuenta" en el encabezado. "Cerrar sesión" está al pie de la barra lateral; en pantallas angostas la barra se abre con el botón de menú y se cierra con un toque en el fondo.
 2. **Panel.**
    - Si falta configurar algo, aparece "Primeros pasos para recibir reservas" con zonas, servicios con precio, personal aprobado y cupos de los próximos 30 días. Cada botón lleva a su sección. Cuando todo está listo, la tarjeta desaparece.
    - La tarjeta "Requieren revisión" muestra un número y lleva a Reservas con ese filtro.
@@ -76,7 +76,7 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
 - "Configuración → Lo que puede hacer tu nivel" coincide con la tabla de abajo.
 
 ### 2.1 Entrada (todos los niveles)
-`/admin/login` → enrolar el QR, o escribir el código de 6 dígitos si ya tiene factor → `aal2` → `/admin/dashboard`. Probar también la campana de avisos, Mi cuenta y "Cerrar sesión" (al pie de la barra lateral, con el nivel escrito completo: «Superadministrador», «Operaciones»…).
+`/admin/login` (correo y contraseña) → `/admin/login/verificacion`: enrolar el QR (primera vez), o escribir el código de 6 dígitos en las seis casillas (se puede pegar el código completo) → `aal2` → `/admin/dashboard`. «Cancelar» vuelve a `/admin/login`; abrir `/admin/login/verificacion` sin haber iniciado sesión vuelve a `/admin/login`. Probar también la campana de avisos, Mi cuenta y "Cerrar sesión" (al pie de la barra lateral, con el nivel escrito completo: «Superadministrador», «Operaciones»…).
 
 ### 2.2 Qué ve y hace cada nivel
 
@@ -119,6 +119,12 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
 - Las tarifas de muestra dicen "Precios de ejemplo".
 
 ## 3. Restablecimiento de contraseña (`/cuenta/recuperar` y `/cuenta/restablecer`)
+0. En `/cuenta/recuperar`, al enviar aparece el aviso verde «Si el correo tiene una cuenta, te llegará el enlace en unos minutos.» y el formulario sigue visible.
 1. Pedir enlace desde `/cuenta/recuperar` con un correo registrado (idealmente correo INTEC para verificar que Microsoft SafeLinks no consuma el token).
 2. Abrir el enlace recibido → ver pantalla **Continuar** (sin consumir el token al abrir).
 3. Pulsar **Continuar** → verificar que el token desaparece de la URL → crear nueva contraseña → confirmar redirección según rol y que las sesiones previas quedaron cerradas.
+
+## 4. Registro de empresa (`/empresa/registro`)
+1. Completar los datos, elegir al menos una zona en el buscador (sale de `GET /catalogo/sectores`; cada zona queda como chip con su botón de quitar), el responsable y la contraseña (las tres reglas se marcan en vivo), adjuntar los tres documentos (RNC, póliza y representante legal; hasta 5 MB cada uno) y aceptar la política.
+2. «Enviar solicitud» → `/empresa/registro/enviado` (con el número de expediente). Entrar con ese correo y contraseña: la empresa queda pendiente (§1.2).
+3. Sin zonas, sin aceptar la política o con un RNC que no tenga 9 u 11 dígitos, los avisos salen sin llamar a la API; un correo o RNC ya registrado se ve con el motivo de la API.
