@@ -203,12 +203,13 @@ describe('ORDEN-ALAN-WEB-1 · Restablecimiento y recuperación de contraseña (W
     // Éxito
     resetPasswordForEmailMock.mockResolvedValueOnce({ data: {}, error: null });
     const first = renderAccountRoute('/cuenta/recuperar');
-    fireEvent.change(screen.getByLabelText('Correo electrónico'), {
+    fireEvent.change(screen.getByLabelText('Correo'), {
       target: { value: 'existe@poppins.do' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar enlace' }));
     await waitFor(() => {
-      expect(screen.getByText(ACCOUNT_TEXTS.resetEmailSent)).toBeInTheDocument();
+      // El nuevo marcado usa .lok con el texto del fragmento
+      expect(screen.getByText('Si el correo tiene una cuenta, te llegará el enlace en unos minutos.')).toBeInTheDocument();
     });
     expect(resetPasswordForEmailMock).toHaveBeenCalledWith('existe@poppins.do');
     first.unmount();
@@ -219,12 +220,12 @@ describe('ORDEN-ALAN-WEB-1 · Restablecimiento y recuperación de contraseña (W
       error: { code: 'user_not_found', message: 'User not found' },
     });
     const second = renderAccountRoute('/cuenta/recuperar');
-    fireEvent.change(screen.getByLabelText('Correo electrónico'), {
+    fireEvent.change(screen.getByLabelText('Correo'), {
       target: { value: 'noexiste@poppins.do' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar enlace' }));
     await waitFor(() => {
-      expect(screen.getByText(ACCOUNT_TEXTS.resetEmailSent)).toBeInTheDocument();
+      expect(screen.getByText('Si el correo tiene una cuenta, te llegará el enlace en unos minutos.')).toBeInTheDocument();
     });
     second.unmount();
 
@@ -234,7 +235,7 @@ describe('ORDEN-ALAN-WEB-1 · Restablecimiento y recuperación de contraseña (W
       error: { code: 'over_email_send_rate_limit', status: 429 },
     });
     renderAccountRoute('/cuenta/recuperar');
-    fireEvent.change(screen.getByLabelText('Correo electrónico'), {
+    fireEvent.change(screen.getByLabelText('Correo'), {
       target: { value: 'muchos@poppins.do' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar enlace' }));
