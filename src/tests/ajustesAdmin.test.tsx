@@ -113,7 +113,7 @@ describe('PW-83 · Ajustes: solo con finance_adjustments; crear un cargo con mot
     expect(await within(d).findByText('Escribe el motivo: queda en la bitácora.')).toBeInTheDocument();
     expect(peticiones('POST')).toHaveLength(0);
 
-    fireEvent.change(within(d).getByLabelText('Motivo'), { target: { value: MOTIVO } });
+    fireEvent.change(within(d).getByLabelText(/Motivo/), { target: { value: MOTIVO } });
     fireEvent.click(within(d).getByRole('button', { name: 'Crear ajuste' }));
     await waitFor(() => expect(peticiones('POST', '/admin/ajustes')).toHaveLength(1));
     expect(peticiones('POST', '/admin/ajustes')[0].cuerpo).toEqual({
@@ -157,7 +157,7 @@ describe('PW-84 · Anular solo un ajuste por liquidar', () => {
     const titulo = `Anular el cargo de ${formatCurrencyRD(500)} a Limpieza Brillante`;
     const d = dialogo(titulo);
     expect(within(d).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent('No se puede deshacer');
-    fireEvent.change(within(d).getByLabelText('Motivo'), { target: { value: 'Se creó por error' } });
+    fireEvent.change(within(d).getByLabelText(/Motivo/), { target: { value: 'Se creó por error' } });
     fireEvent.click(within(d).getByRole('button', { name: 'Anular' }));
     await waitFor(() => expect(peticiones('POST', '/anular')).toHaveLength(1));
     expect(peticiones('POST', '/anular')[0].cuerpo).toEqual({ motivo: 'Se creó por error' });

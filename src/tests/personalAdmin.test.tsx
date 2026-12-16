@@ -110,7 +110,7 @@ async function abrirFicha(panel: HTMLElement) {
 async function confirmarConMotivo(titulo: string, motivo = MOTIVO) {
   const dialogo = await screen.findByRole('dialog', { name: titulo });
   expect(within(dialogo).getByRole('list', { name: 'Qué va a pasar' })).toBeInTheDocument();
-  fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: motivo } });
+  fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: motivo } });
   fireEvent.click(within(dialogo).getByRole('button', { name: titulo }));
 }
 
@@ -149,7 +149,7 @@ describe('PW-69 · Alta de trabajadora desde el backoffice con el mismo formular
     expect(await within(cajon).findByText('Escribe el motivo: queda en la bitácora.')).toBeInTheDocument();
     expect(peticiones('POST')).toHaveLength(0);
 
-    fireEvent.change(within(cajon).getByLabelText('Motivo'), { target: { value: 'Alta pedida por la empresa' } });
+    fireEvent.change(within(cajon).getByLabelText(/Motivo/), { target: { value: 'Alta pedida por la empresa' } });
     fireEvent.click(within(cajon).getByRole('button', { name: 'Registrar personal' }));
     expect(await within(panel).findByText(AVISO_CORREO_NO_ENVIADO)).toBeInTheDocument();
     expect(peticiones('POST', '/personal')[0].cuerpo).toEqual({

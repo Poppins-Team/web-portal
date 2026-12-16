@@ -153,7 +153,7 @@ describe('PW-55 · Backoffice → Catálogo → Sectores', () => {
 
     fireEvent.change(within(form).getByLabelText('Nombre del sector'), { target: { value: 'naco' } });
     fireEvent.change(within(form).getByLabelText('Provincia'), { target: { value: 'Distrito Nacional' } });
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Lo piden las empresas de la zona' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Lo piden las empresas de la zona' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Crear sector' }));
     await waitFor(() =>
       expect(within(form).getByLabelText('Nombre del sector')).toHaveAccessibleDescription('Ya hay un sector con ese nombre en esa provincia.')
@@ -177,7 +177,7 @@ describe('PW-55 · Backoffice → Catálogo → Sectores', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
     const form = screen.getByRole('form', { name: 'Editar Naco' });
     fireEvent.change(within(form).getByLabelText('Nombre del sector'), { target: { value: 'Piantini' } });
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Corrección del nombre' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Corrección del nombre' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() =>
       expect(within(form).getByLabelText('Nombre del sector')).toHaveAccessibleDescription('Ya hay un sector con ese nombre en esa provincia.')
@@ -194,7 +194,7 @@ describe('PW-55 · Backoffice → Catálogo → Sectores', () => {
     expect(within(dialogo).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent('deja de salir en la lista que ven las empresas');
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
     expect(patches()).toHaveLength(2);
-    fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'Sector absorbido por Naco' } });
+    fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: 'Sector absorbido por Naco' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
     expect(await screen.findByRole('button', { name: 'Reactivar' })).toBeInTheDocument();
     expect(patches()[2].cuerpo).toEqual({ activo: false, motivo: 'Sector absorbido por Naco' });

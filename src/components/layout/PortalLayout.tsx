@@ -196,8 +196,8 @@ export const PortalLayout: React.FC = () => {
   ) : null;
 
   // Calcular iniciales del usuario
-  const inicialesUsuario = iniciales(`${user.nombres} ${user.apellidos}`);
-  const nombreUsuario = user.nombres.split(/\s+/)[0] || user.name || '';
+  const inicialesUsuario = iniciales(user.name || `${user.nombres ?? ''} ${user.apellidos ?? ''}`);
+  const nombreUsuario = (user.nombres ?? user.name ?? '').split(/\s+/)[0] || user.name || '';
   const rolUsuario = `Responsable · ${user.empresa?.nombreComercial ?? ''}`;
 
   return (

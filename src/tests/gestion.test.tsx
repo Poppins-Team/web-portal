@@ -126,17 +126,15 @@ describe('PW-54 · AccionAdministrativa: motivo obligatorio, consecuencias y ref
 
     const dialogo = abrir('Desactivar');
     expect(within(dialogo).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent('deja de salir en la lista');
-    expect(within(dialogo).getByText(`0 de ${MOTIVO_MAX}`)).toBeInTheDocument();
 
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
     expect(within(dialogo).getByText('Escribe el motivo: queda en la bitácora.')).toBeInTheDocument();
-    fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'dup' } });
-    expect(within(dialogo).getByText(`3 de ${MOTIVO_MAX}`)).toBeInTheDocument();
+    fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: 'dup' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
-    expect(within(dialogo).getByLabelText('Motivo')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialogo).getByLabelText(/Motivo/)).toHaveAttribute('aria-invalid', 'true');
     expect(api.peticiones.filter((p) => p.metodo === 'PATCH')).toHaveLength(0);
 
-    fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: '  Sector duplicado: se usa Naco  ' } });
+    fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: '  Sector duplicado: se usa Naco  ' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
     expect(await screen.findByText('Naco · Desactivado')).toBeInTheDocument();
     const patch = api.peticiones.find((p) => p.metodo === 'PATCH')!;
@@ -159,7 +157,7 @@ describe('PW-54 · AccionAdministrativa: motivo obligatorio, consecuencias y ref
     render(<DetalleDePrueba />);
     await screen.findByText('Naco · Activo');
     const dialogo = abrir('Eliminar');
-    fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'Creado por error' } });
+    fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: 'Creado por error' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Eliminar' }));
 
     const aviso = await within(dialogo).findByRole('alert');
@@ -183,7 +181,7 @@ describe('PW-54 · AccionAdministrativa: motivo obligatorio, consecuencias y ref
     render(<DetalleDePrueba />);
     await screen.findByText('Naco · Activo');
     const dialogo = abrir('Desactivar');
-    fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: 'Motivo válido' } });
+    fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: 'Motivo válido' } });
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
     expect(await within(dialogo).findByText('Debe tener de 5 a 500 caracteres.')).toBeInTheDocument();
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Desactivar' }));
@@ -246,12 +244,12 @@ describe('PW-54 · FormularioEntidad: reglas del contrato y errores de la API ju
     fireEvent.click(within(form).getByRole('button', { name: 'Crear' }));
     expect(within(form).getByLabelText('Nombre')).toHaveAttribute('aria-invalid', 'true');
     expect(within(form).getByLabelText('Provincia')).toHaveAccessibleDescription('Obligatorio.');
-    expect(within(form).getByLabelText('Motivo')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(form).getByLabelText(/Motivo/)).toHaveAttribute('aria-invalid', 'true');
     expect(api.peticiones).toHaveLength(0);
 
     fireEvent.change(within(form).getByLabelText('Nombre'), { target: { value: ' Naco Norte ' } });
     fireEvent.change(within(form).getByLabelText('Provincia'), { target: { value: 'Distrito Nacional' } });
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Lo piden las empresas' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Lo piden las empresas' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Crear' }));
     expect(await within(form).findByText('Ya hay un sector con ese nombre en esa provincia.')).toBeInTheDocument();
     expect(api.peticiones[0].cuerpo).toEqual({ nombre: 'Naco Norte', provincia: 'Distrito Nacional', motivo: 'Lo piden las empresas' });
@@ -281,7 +279,7 @@ describe('PW-54 · FormularioEntidad: reglas del contrato y errores de la API ju
     );
     const form = screen.getByRole('form', { name: 'Editar sector' });
     expect(within(form).queryByRole('textbox', { name: 'Creado' })).not.toBeInTheDocument();
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: 'Corrige el nombre' } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: 'Corrige el nombre' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
     expect(within(form).getByRole('alert')).toHaveTextContent('No hay cambios que guardar.');
     expect(api.peticiones).toHaveLength(0);

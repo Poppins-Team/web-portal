@@ -141,7 +141,7 @@ async function panelTicket() {
 /** Diálogo de una acción: llena el motivo y confirma con el botón `confirmar`. */
 function confirmarDialogo(titulo: string, confirmar: string, motivo = MOTIVO) {
   const dialogo = screen.getByRole('dialog', { name: titulo });
-  fireEvent.change(within(dialogo).getByLabelText('Motivo'), { target: { value: motivo } });
+  fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: motivo } });
   fireEvent.click(within(dialogo).getByRole('button', { name: confirmar }));
   return dialogo;
 }
@@ -195,7 +195,7 @@ describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y t
     expect(await within(form).findByText('Escribe el motivo: queda en la bitácora.')).toBeInTheDocument();
     expect(peticiones('POST')).toHaveLength(0);
 
-    fireEvent.change(within(form).getByLabelText('Motivo'), { target: { value: MOTIVO } });
+    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: MOTIVO } });
     fireEvent.click(within(form).getByRole('button', { name: 'Confirmar reserva' }));
     expect(await within(seccion).findByRole('status')).toHaveTextContent('POP-90');
     expect(within(seccion).getByTestId('total-real')).toHaveTextContent(formatCurrencyRD(2715));

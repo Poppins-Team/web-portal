@@ -103,7 +103,7 @@ function dialogo(titulo: string | RegExp) {
 
 function confirmar(titulo: string | RegExp, boton: string, motivo = MOTIVO) {
   const d = dialogo(titulo);
-  fireEvent.change(within(d).getByLabelText('Motivo'), { target: { value: motivo } });
+  fireEvent.change(within(d).getByLabelText(/Motivo/), { target: { value: motivo } });
   fireEvent.click(within(d).getByRole('button', { name: boton }));
   return d;
 }

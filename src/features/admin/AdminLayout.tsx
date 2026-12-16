@@ -134,7 +134,7 @@ export const AdminLayout: React.FC = () => {
 
   // Calcular iniciales del usuario
   const inicialesUsuario = iniciales(user.name);
-  const nombreUsuario = user.nombres.split(/\s+/)[0] || user.name || '';
+  const nombreUsuario = (user.nombres ?? user.name ?? '').split(/\s+/)[0] || user.name || '';
 
   return (
     <div className={'app' + (menu.abierto ? ' menu-open' : '')}>
