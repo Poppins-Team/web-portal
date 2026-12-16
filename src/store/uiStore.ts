@@ -33,7 +33,7 @@ export const useUIStore = create<UIState>((set) => ({
 
     setTimeout(() => {
       set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
-    }, 4500);
+    }, 3800);
   },
   removeToast: (id) =>
     set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
