@@ -29,15 +29,14 @@ Pruebas nuevas: `accesoEmpresa` (login, solicitud enviada, recuperar), `accesoAd
 
 Comparación lado a lado (fragmento a la izquierda, portal a la derecha) de M01-V01 a V06 a 1440 y 390 px en [`docs/m01-comparacion/`](m01-comparacion/) (`Vnn-ancho.jpg`). Consola sin errores ni advertencias en las seis pantallas. Diferencias esperadas: el fragmento mide 860 px de alto (900 menos la barra del prototipo) y el portal 900; V04 es más larga por la sección de documentos (ver consultas); los campos del fragmento traen valores de ejemplo.
 
-## Consultas para Randy
+## Consultas para Randy (respondidas el 16-dic-2026)
 
-1. **Documentos en el registro (brecha de cobertura).** El HTML (M01-V04) no trae campos de archivos y M01-V06 dice que el panel pedirá los documentos después de entrar. Pero el contrato exige `rnc`, `poliza` y `representante_legal` en `POST /registro/empresa`, y BE00 no lo cambia. Se conservaron los tres selectores en una sección «Documentación de certificación» (función existente que el diseño no muestra). Si se quiere el flujo del HTML, el backend debe aceptar el registro sin archivos; no es parte de BE-001 a BE-017.
-2. **Número de expediente.** La pantalla de éxito de antes lo mostraba; el HTML no. Se conserva como una línea discreta solo cuando se llega desde el registro. ¿Se deja o se quita?
-3. **Aviso de recuperar contraseña.** Se usó el texto del HTML («Si el correo tiene una cuenta, te llegará el enlace en unos minutos.»); el anterior (`ACCOUNT_TEXTS.resetEmailSent`) añadía «Revisa también la carpeta de spam». La constante sigue en `passwordUtils.ts` por si se prefiere el otro.
-4. **Descripción del registro.** El HTML limita a 500 caracteres y el contrato admite 2000; se dejó 500 (cumple el contrato).
-5. **`/cuenta/restablecer`** solo hereda el nuevo marco; no se rediseñó su contenido (fuera del alcance de M01).
-6. **Selector de zonas.** El HTML resalta la coincidencia (`hl`), pero esa función no viene en el fragmento; no se resalta. Los sectores ya elegidos siguen apareciendo en la lista y no se duplican (como el prototipo).
-7. **Botón de recuperar** queda desactivado mientras el correo está vacío (comportamiento de antes; el HTML lo muestra siempre activo).
+1. **Documentos en el registro (brecha de cobertura).** El HTML no trae campos de archivos, pero el contrato exige `rnc`, `poliza` y `representante_legal` en `POST /registro/empresa`. Decisión: se conservan los tres selectores («Documentación de certificación»).
+2. **Número de expediente.** Decisión: se conserva (solo cuando se llega desde el registro).
+3. **Aviso de recuperar contraseña.** Decisión: el texto del HTML más «Revisa también la carpeta de spam.».
+4. **Descripción del registro.** Decisión: 2000 caracteres, como el contrato (§5 del contexto).
+
+Quedan como notas, sin decisión pendiente: `/cuenta/restablecer` solo hereda el nuevo marco; el selector de zonas no resalta la coincidencia (la función `hl` no viene en el fragmento) y los sectores ya elegidos siguen en la lista sin duplicarse; el botón de recuperar queda desactivado con el correo vacío (comportamiento de antes).
 
 ## Nota de proceso
 
