@@ -219,7 +219,7 @@ export const CompanyRegisterView: React.FC = () => {
             className="ltext"
             id="reg-desc"
             name="desc"
-            maxLength={500}
+            maxLength={2000}
             placeholder="Qué hace distinta a tu empresa, años de experiencia…"
             value={desc}
             onChange={(e) => setDesc(e.target.value)}

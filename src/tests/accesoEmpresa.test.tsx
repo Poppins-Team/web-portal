@@ -122,7 +122,7 @@ describe('M01-V02 · Recuperar contraseña', () => {
     renderRecuperar();
     fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'ana@correo.do' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar enlace' }));
-    expect(await screen.findByText('Si el correo tiene una cuenta, te llegará el enlace en unos minutos.')).toHaveClass('lok');
+    expect(await screen.findByText('Si el correo tiene una cuenta, te llegará el enlace en unos minutos. Revisa también la carpeta de spam.')).toHaveClass('lok');
     expect(resetPasswordForEmailMock).toHaveBeenCalledWith('ana@correo.do');
     expect(screen.getByRole('button', { name: 'Enviar enlace' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '‹ Volver a iniciar sesión' })).toHaveAttribute('href', '/empresa/login');

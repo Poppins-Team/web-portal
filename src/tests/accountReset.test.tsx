@@ -209,7 +209,7 @@ describe('ORDEN-ALAN-WEB-1 · Restablecimiento y recuperación de contraseña (W
     fireEvent.click(screen.getByRole('button', { name: 'Enviar enlace' }));
     await waitFor(() => {
       // El nuevo marcado usa .lok con el texto del fragmento
-      expect(screen.getByText('Si el correo tiene una cuenta, te llegará el enlace en unos minutos.')).toBeInTheDocument();
+      expect(screen.getByText('Si el correo tiene una cuenta, te llegará el enlace en unos minutos. Revisa también la carpeta de spam.')).toBeInTheDocument();
     });
     expect(resetPasswordForEmailMock).toHaveBeenCalledWith('existe@poppins.do');
     first.unmount();
@@ -225,7 +225,7 @@ describe('ORDEN-ALAN-WEB-1 · Restablecimiento y recuperación de contraseña (W
     });
     fireEvent.click(screen.getByRole('button', { name: 'Enviar enlace' }));
     await waitFor(() => {
-      expect(screen.getByText('Si el correo tiene una cuenta, te llegará el enlace en unos minutos.')).toBeInTheDocument();
+      expect(screen.getByText('Si el correo tiene una cuenta, te llegará el enlace en unos minutos. Revisa también la carpeta de spam.')).toBeInTheDocument();
     });
     second.unmount();
 

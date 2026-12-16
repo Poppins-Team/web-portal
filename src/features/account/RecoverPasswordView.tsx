@@ -76,7 +76,7 @@ export const RecoverPasswordView: React.FC = () => {
       {sent && (
         <div className="lok" role="status">
           <MailCheck className="i14" />
-          Si el correo tiene una cuenta, te llegará el enlace en unos minutos.
+          Si el correo tiene una cuenta, te llegará el enlace en unos minutos. Revisa también la carpeta de spam.
         </div>
       )}
 
