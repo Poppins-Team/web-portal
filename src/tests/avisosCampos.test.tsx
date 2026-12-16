@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, act } from '@testing-library/react';
 import { ToastContainer } from '@/components/ui/Toast';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -80,7 +80,9 @@ describe('ToastContainer', () => {
     expect(useUIStore.getState().toasts.length).toBe(1);
 
     // Fast-forward setTimeout to remove the toast
-    vi.advanceTimersByTime(3800);
+    act(() => {
+      vi.advanceTimersByTime(3800);
+    });
 
     // The toast should be removed from the store
     expect(useUIStore.getState().toasts.length).toBe(0);

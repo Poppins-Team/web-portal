@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Tabla, type ColumnaTabla } from '@/components/ui/Tabla';
 import { FiltrosEstado, type OpcionEstado } from '@/components/ui/FiltrosEstado';
@@ -197,6 +197,8 @@ describe('useContadoresEstado', () => {
     expect(consultar).toHaveBeenCalledWith('a');
     expect(consultar).toHaveBeenCalledWith('b');
     expect(consultar).toHaveBeenCalledWith('c');
+    // deja que terminen las consultas para que el estado se asiente dentro de act
+    await waitFor(() => expect(screen.getByTestId('result').textContent).toBe('{"a":10,"b":5,"c":3}'));
   });
 
   it('deja null en el estado si la consulta falla', async () => {
@@ -215,6 +217,7 @@ describe('useContadoresEstado', () => {
     render(<MemoryRouter><TestComponent /></MemoryRouter>);
 
     // La consulta fallida deja null solo en ese estado
+    await waitFor(() => expect(screen.getByTestId('result').textContent).toBe('{"fallido":null}'));
   });
 });
 

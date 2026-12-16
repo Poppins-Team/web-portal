@@ -237,7 +237,7 @@ describe('Drawer', () => {
           title="Panel"
           onConfirm={onConfirm}
         >
-          <input data-pattern="^\\d+$" value="abc" />
+          <input data-pattern="^\\d+$" defaultValue="abc" />
         </Drawer>
       </Wrapper>
     );
@@ -258,7 +258,7 @@ describe('Drawer', () => {
           title="Panel"
           onConfirm={onConfirm}
         >
-          <input required value="algo" />
+          <input required defaultValue="algo" />
         </Drawer>
       </Wrapper>
     );
@@ -278,7 +278,7 @@ describe('Drawer', () => {
           title="Panel"
           onConfirm={onConfirm}
         >
-          <input required value="algo" />
+          <input required defaultValue="algo" />
         </Drawer>
       </Wrapper>
     );
