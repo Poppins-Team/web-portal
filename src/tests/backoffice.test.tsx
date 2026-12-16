@@ -221,7 +221,7 @@ describe('PW-38 · El detalle se abre en un panel lateral con el historial de la
     sesionAdmin('operaciones');
     api.peticiones.length = 0;
     abrir(<AdminBookingsPage />, `/admin/reservas?id=${ID}`);
-    expect(await screen.findByText(/lo consulta el nivel Superadmin/)).toBeInTheDocument();
+    expect(await screen.findByText(/lo consulta el nivel Superadministrador/)).toBeInTheDocument();
     expect(api.peticiones.some((p) => p.ruta === '/admin/bitacora')).toBe(false);
   });
 

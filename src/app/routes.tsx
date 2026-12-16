@@ -81,7 +81,7 @@ export const router = createBrowserRouter([
     children: [{ index: true, element: <AdminLoginPage /> }],
   },
   {
-    // A02–A12: Backoffice administrativo con permisos por nivel y Sidebar persistente
+    // A02–A12: Backoffice administrativo con permisos por nivel y menú lateral persistente
     path: '/admin',
     element: (
       <ErrorBoundary>
@@ -139,7 +139,7 @@ export const router = createBrowserRouter([
     children: [{ index: true, element: <CompanyRegisterView /> }],
   },
   {
-    // W02–W10: Rutas operativas del portal empresarial con Sidebar persistente
+    // W02–W10: Rutas operativas del portal empresarial con menú lateral persistente
     path: '/empresa',
     element: (
       <ErrorBoundary>

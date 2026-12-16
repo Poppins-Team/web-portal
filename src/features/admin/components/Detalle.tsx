@@ -90,7 +90,7 @@ export function HistorialBitacora({ entidad, idEntidad }: HistorialProps) {
       <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--wine)', marginBottom: 8 }}>Historial (bitácora)</div>
       {!permitido ? (
         <p className="proto-muted" style={{ fontSize: 12 }}>
-          El historial de cambios lo consulta el nivel Superadmin.
+          El historial de cambios lo consulta el nivel Superadministrador.
         </p>
       ) : error ? (
         <ErrorState message={mensajeError(error, 'No se pudo cargar el historial.')} onRetry={() => setIntento((n) => n + 1)} />
