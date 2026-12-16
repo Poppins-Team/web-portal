@@ -47,6 +47,7 @@ import { LandingPage } from '@/features/landing';
 import { CuentaLayout } from '@/features/account/CuentaLayout';
 import { ResetPasswordView } from '@/features/account/ResetPasswordView';
 import { RecoverPasswordView } from '@/features/account/RecoverPasswordView';
+import { GaleriaComponentes } from '@/features/verificacion/GaleriaComponentes';
 
 export const router = createBrowserRouter([
   {
@@ -168,6 +169,8 @@ export const router = createBrowserRouter([
       { path: '*', element: <NotFound /> },
     ],
   },
+  // Ruta de desarrollo para galería de componentes M00 (solo en DEV)
+  ...(import.meta.env.DEV ? [{ path: '/interno/componentes', element: <GaleriaComponentes /> }] : []),
   {
     path: '*',
     element: <NotFound />,

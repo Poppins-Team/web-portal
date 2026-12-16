@@ -7,10 +7,12 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   size?: 'sm' | 'md' | 'lg';
   isLoading?: boolean;
   icon?: React.ReactNode;
+  /** Ícono después del texto (p. ej. la flecha del botón «fantasma»). */
+  iconAfter?: React.ReactNode;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'primary', size = 'md', isLoading, icon, children, disabled, ...props }, ref) => {
+  ({ className, variant = 'primary', size = 'md', isLoading, icon, iconAfter, children, disabled, ...props }, ref) => {
     const variantes = {
       primary: 'btn pri',
       wine: 'btn wine',
@@ -34,6 +36,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           icon && <span className="i14">{icon}</span>
         )}
         <span>{children}</span>
+        {iconAfter && <span className="i14">{iconAfter}</span>}
       </button>
     );
   }
