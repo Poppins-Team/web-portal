@@ -15,12 +15,9 @@ export const AuthLayout: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] flex flex-col justify-center items-center p-4 sm:p-6 font-sans">
-      <div className="w-full max-w-xl">
-        <Outlet />
-      </div>
-
+    <>
+      <Outlet />
       <ToastContainer />
-    </div>
+    </>
   );
 };
