@@ -1,29 +1,17 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { PoppinsLogo } from '@/assets/PoppinsLogo';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { FormError } from '@/components/ui/ErrorState';
-import { useUIStore } from '@/store/uiStore';
+import React, { useState, FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Landmark, Store, IdCard, Mail, Phone, MapPin, User, AtSign, Smartphone, Lock, Circle, CircleCheck } from 'lucide-react';
+import { PaginaAcceso } from '@/features/auth/componentes/PaginaAcceso';
+import { BotonOjo, CampoAcceso } from '@/features/auth/componentes/CampoAcceso';
+import { useContrasenaVisible } from '@/features/auth/componentes/useContrasenaVisible';
+import { SelectorZonas } from '@/features/auth/componentes/SelectorZonas';
+import { SelectorArchivo } from '@/components/ui/SelectorArchivo';
 import { companyRepository } from '@/repositories';
 import { getErrorMessage } from '@/lib/api';
+import { validatePasswordRules } from '@/features/account/passwordUtils';
 import { VERSION_POLITICA } from '@/config/politica';
-import { SelectorSector } from '@/features/sectores/SelectorSector';
 import type { Sector } from '@/types';
-import {
-  Building2,
-  Mail,
-  Phone,
-  MapPin,
-  FileText,
-  ArrowRight,
-  CheckCircle2,
-  User,
-  Lock,
-  Upload,
-  Plus,
-  X,
-} from 'lucide-react';
+import { useUIStore } from '@/store/uiStore';
 
 /**
  * Registro de empresa (/empresa/registro).
@@ -35,88 +23,135 @@ export const CompanyRegisterView: React.FC = () => {
   const { addToast } = useUIStore();
 
   // Datos de la empresa
-  const [legalName, setLegalName] = useState('');
-  const [commercialName, setCommercialName] = useState('');
+  const [razon, setRazon] = useState('');
+  const [comercial, setComercial] = useState('');
   const [rnc, setRnc] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [description, setDescription] = useState('');
-  // Y2 (DEC-08): cada zona es un sector de la lista; no hay texto libre.
-  const [zonas, setZonas] = useState<(Sector | null)[]>([null]);
+  const [correoE, setCorreoE] = useState('');
+  const [tel, setTel] = useState('');
+  const [dir, setDir] = useState('');
+  const [desc, setDesc] = useState('');
+  const [zonas, setZonas] = useState<Sector[]>([]);
 
   // Datos del responsable principal
-  const [respNombres, setRespNombres] = useState('');
-  const [respApellidos, setRespApellidos] = useState('');
-  const [respCorreo, setRespCorreo] = useState('');
-  const [respTelefono, setRespTelefono] = useState('');
-  const [respPassword, setRespPassword] = useState('');
+  const [nom, setNom] = useState('');
+  const [ape, setApe] = useState('');
+  const [correoR, setCorreoR] = useState('');
+  const [telR, setTelR] = useState('');
 
-  // Documentos requeridos por OpenAPI
+  // Contraseñas
+  const [clave, setClave] = useState('');
+  const [clave2, setClave2] = useState('');
+
+  // Documentos
   const [docRnc, setDocRnc] = useState<File | null>(null);
   const [docPoliza, setDocPoliza] = useState<File | null>(null);
   const [docRepLegal, setDocRepLegal] = useState<File | null>(null);
-  const [acceptPolicy, setAcceptPolicy] = useState(false);
 
-  const [error, setError] = useState<string | null>(null);
+  // Política
+  const [pol, setPol] = useState(false);
+
+  // Errores de validación por campo
+  const [errores, setErrores] = useState<Record<string, boolean>>({});
+  const [errZonas, setErrZonas] = useState(false);
+  const [errReg, setErrReg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [createdId, setCreatedId] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // Visibilidad de contraseña
+  const { visible, alternar } = useContrasenaVisible();
+
+  // Reglas de contraseña en vivo
+  const reglas = validatePasswordRules(clave, clave2);
+
+  const marcarError = (campo: string, error: boolean) => {
+    setErrores((prev) => ({ ...prev, [campo]: error }));
+  };
+
+  const limpiarErrores = () => {
+    setErrores({});
+    setErrZonas(false);
+    setErrReg(null);
+  };
+
+  const validarCampo = (valor: string, regex?: RegExp): boolean => !valor.trim() || (regex !== undefined && !regex.test(valor.trim()));
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setError(null);
+    limpiarErrores();
 
-    if (
-      !legalName.trim() ||
-      !commercialName.trim() ||
-      !rnc.trim() ||
-      !email.trim() ||
-      !phone.trim() ||
-      !address.trim() ||
-      !respNombres.trim() ||
-      !respApellidos.trim() ||
-      !respCorreo.trim() ||
-      !respPassword
-    ) {
-      setError('Completa todos los campos obligatorios de la empresa y del responsable.');
+    let ok = true;
+
+    // 1. Campos requeridos vacíos
+    const camposRequeridos = [
+      { nombre: 'razon', valor: razon, regex: undefined },
+      { nombre: 'comercial', valor: comercial, regex: undefined },
+      { nombre: 'rnc', valor: rnc, regex: /^(\d{9}|\d{11})$/ },
+      { nombre: 'correoE', valor: correoE, regex: /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/ },
+      { nombre: 'tel', valor: tel, regex: /^\+?[0-9 ()-]{7,20}$/ },
+      { nombre: 'dir', valor: dir, regex: undefined },
+      { nombre: 'nom', valor: nom, regex: undefined },
+      { nombre: 'ape', valor: ape, regex: undefined },
+      { nombre: 'correoR', valor: correoR, regex: /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/ },
+      { nombre: 'clave', valor: clave, regex: undefined },
+      { nombre: 'clave2', valor: clave2, regex: undefined },
+    ];
+
+    camposRequeridos.forEach(({ nombre, valor, regex }) => {
+      const error = validarCampo(valor, regex);
+      marcarError(nombre, error);
+      if (error) ok = false;
+    });
+
+    // Teléfono responsable (opcional pero si tiene valor, validar)
+    if (telR.trim() && !/^\+?[0-9 ()-]{7,20}$/.test(telR.trim())) {
+      marcarError('telR', true);
+      ok = false;
+    }
+
+    // Contraseña: reglas
+    if (!reglas.isValid) {
+      marcarError('clave', true);
+      marcarError('clave2', true);
+      ok = false;
+    }
+
+    // 2. Sin zonas
+    if (zonas.length === 0) {
+      setErrZonas(true);
+      ok = false;
+    }
+
+    // 3. Política no marcada
+    if (!pol) {
+      setErrReg('Para continuar, acepta los Términos y la Política de Privacidad.');
       return;
     }
 
-    if (respPassword.length < 8) {
-      setError('La contraseña del responsable debe tener al menos 8 caracteres.');
+    // 4. Si hay errores de campos
+    if (!ok) {
+      setErrReg('Revisa los campos marcados. El RNC lleva 9 u 11 dígitos, sin guiones.');
       return;
     }
 
-    const zonasValidas = zonas.filter((z): z is Sector => z !== null).map((z) => ({ idSector: z.id }));
-    if (zonasValidas.length === 0) {
-      setError('Escoge al menos una zona de cobertura de la lista de sectores.');
-      return;
-    }
-
-    if (!acceptPolicy) {
-      setError('Debes aceptar las políticas de Poppins para enviar la solicitud.');
-      return;
-    }
-
+    // 5. Todo bien → llamar a la API
     setSubmitting(true);
     try {
-      const created = await companyRepository.registerCompany({
+      const creada = await companyRepository.registerCompany({
         empresa: {
-          razonSocial: legalName.trim(),
-          nombreComercial: commercialName.trim(),
+          razonSocial: razon.trim(),
+          nombreComercial: comercial.trim(),
           rnc: rnc.replace(/\D/g, ''),
-          correoEmpresarial: email.trim(),
-          telefono: phone.trim(),
-          direccionFiscal: address.trim(),
-          descripcion: description.trim() || undefined,
+          correoEmpresarial: correoE.trim(),
+          telefono: tel.trim(),
+          direccionFiscal: dir.trim(),
+          descripcion: desc.trim() || undefined,
         },
-        zonas: zonasValidas,
+        zonas: zonas.map((z) => ({ idSector: z.id })),
         responsable: {
-          nombres: respNombres.trim(),
-          apellidos: respApellidos.trim(),
-          correo: respCorreo.trim(),
-          telefono: respTelefono.trim() || undefined,
-          contrasena: respPassword,
+          nombres: nom.trim(),
+          apellidos: ape.trim(),
+          correo: correoR.trim(),
+          telefono: telR.trim() || undefined,
+          contrasena: clave,
         },
         versionPolitica: VERSION_POLITICA,
         documentos: {
@@ -125,300 +160,183 @@ export const CompanyRegisterView: React.FC = () => {
           representanteLegal: docRepLegal,
         },
       });
-      setCreatedId(created.id);
       addToast({
         title: 'Solicitud de registro enviada',
-        description: `Tu empresa "${commercialName}" quedó registrada en estado pendiente de certificación.`,
+        description: `Tu empresa "${comercial.trim()}" quedó registrada en estado pendiente de certificación.`,
         type: 'success',
       });
+      navigate('/empresa/registro/enviado', { replace: true, state: { idEmpresa: creada.id } });
     } catch (err) {
-      setError(getErrorMessage(err, 'No se pudo completar el registro.'));
+      setErrReg(getErrorMessage(err, 'No se pudo completar el registro.'));
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (createdId) {
-    return (
-      <div className="bg-white rounded-3xl p-8 sm:p-10 shadow-elevated border border-[#EBDCDC] text-center">
-        <div className="w-12 h-12 rounded-2xl bg-[#eafaf0] text-[#1f7a44] flex items-center justify-center mx-auto mb-4">
-          <CheckCircle2 className="w-6 h-6" />
-        </div>
-        <h2 className="text-xl font-bold text-[#4F000B] mb-2">Solicitud recibida</h2>
-        <p className="text-xs text-gray-600 mb-6 leading-relaxed">
-          La empresa <strong>{commercialName}</strong> quedó registrada con el expediente{' '}
-          <span className="font-mono font-bold text-[#720026]">{createdId}</span> en estado{' '}
-          <strong>pendiente</strong>. Un administrador validará tu documentación antes de certificar
-          tu empresa en el marketplace.
-        </p>
-        <Button
-          variant="primary"
-          size="lg"
-          className="w-full"
-          onClick={() => navigate('/empresa/login')}
-        >
-          Ir al inicio de sesión
-        </Button>
-      </div>
-    );
-  }
-
   return (
-    <div className="bg-white rounded-3xl p-6 sm:p-9 shadow-elevated border border-[#EBDCDC] text-center">
-      <div className="flex flex-col items-center mb-5">
-        <PoppinsLogo variant="color" size="lg" className="mb-2" />
-        <h2 className="text-xl font-bold text-[#4F000B] tracking-tight">
-          Registro de empresa aliada
-        </h2>
-        <p className="text-xs text-gray-500 mt-1">
-          Registra los datos de tu empresa y del responsable principal. Quedará en estado{' '}
-          <strong>pendiente</strong> hasta su certificación.
-        </p>
-      </div>
+    <PaginaAcceso
+      etiqueta="SOLICITAR ALIANZA"
+      titulo="Únete como empresa aliada de Poppins"
+      texto="Regístrate y un administrador validará tu empresa antes de habilitar la operación en el panel."
+      registro
+    >
+      <form className="lcard wide edit-reg" noValidate onSubmit={handleSubmit}>
+        <h3>Datos de la empresa</h3>
+        <div className="lsub">Esta información identifica a tu empresa dentro de Poppins.</div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 text-left">
-        <FormError message={error || undefined} />
-
-        <div className="text-xs font-bold uppercase tracking-wider text-[#720026] pt-1">
-          1. Datos de la empresa
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="Razón social"
-            type="text"
-            value={legalName}
-            onChange={(e) => setLegalName(e.target.value)}
-            placeholder="Nombre legal registrado, S.R.L."
-            leftIcon={<Building2 className="w-4 h-4" />}
-            required
-          />
-          <Input
-            label="Nombre comercial"
-            type="text"
-            value={commercialName}
-            onChange={(e) => setCommercialName(e.target.value)}
-            placeholder="Nombre con el que te conocen tus clientes"
-            leftIcon={<Building2 className="w-4 h-4" />}
-            required
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="RNC (9 u 11 dígitos sin guiones)"
-            type="text"
-            value={rnc}
-            onChange={(e) => setRnc(e.target.value.replace(/\D/g, '').slice(0, 11))}
-            placeholder="9 u 11 dígitos"
-            leftIcon={<FileText className="w-4 h-4" />}
-            required
-          />
-          <Input
-            label="Teléfono empresarial"
-            type="text"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="809-555-0199"
-            leftIcon={<Phone className="w-4 h-4" />}
-            required
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="Correo empresarial"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="contacto@tuempresa.do"
-            leftIcon={<Mail className="w-4 h-4" />}
-            required
-          />
-          <Input
-            label="Dirección fiscal"
-            type="text"
-            value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="Av. Winston Churchill 12, Piantini"
-            leftIcon={<MapPin className="w-4 h-4" />}
-            required
-          />
-        </div>
-
-        <div className="space-y-2">
-          <label className="block text-xs font-semibold text-[#4F000B]">Zonas de cobertura</label>
-          {zonas.map((z, i) => (
-            <div key={i} className="flex gap-2 items-start">
-              <div className="flex-1 min-w-0">
-                <SelectorSector
-                  id={`zona-registro-${i}`}
-                  etiqueta={`Zona ${i + 1}`}
-                  valor={z}
-                  ocupados={zonas.filter((o, j): o is Sector => o !== null && j !== i).map((o) => o.id)}
-                  onCambiar={(sector) => setZonas((prev) => prev.map((p, j) => (j === i ? sector : p)))}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setZonas((prev) => prev.filter((_, j) => j !== i))}
-                disabled={zonas.length === 1}
-                aria-label={`Quitar zona ${i + 1}`}
-                className="p-2 rounded-lg text-[#720026] disabled:opacity-30"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => setZonas((prev) => [...prev, null])}
-            className="text-xs font-semibold text-[#720026] flex items-center gap-1 hover:underline"
-          >
-            <Plus className="w-3.5 h-3.5" /> Agregar otra zona
-          </button>
-        </div>
-
-        <Input
-          label="Descripción breve (opcional)"
-          type="text"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Especialistas en limpieza residencial en Santo Domingo"
-        />
-
-        <div className="text-xs font-bold uppercase tracking-wider text-[#720026] pt-2 border-t border-[#F0E2E2]">
-          2. Responsable principal
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="Nombres"
-            type="text"
-            value={respNombres}
-            onChange={(e) => setRespNombres(e.target.value)}
-            placeholder="Laura"
-            leftIcon={<User className="w-4 h-4" />}
-            required
-          />
-          <Input
-            label="Apellidos"
-            type="text"
-            value={respApellidos}
-            onChange={(e) => setRespApellidos(e.target.value)}
-            placeholder="Martínez"
-            leftIcon={<User className="w-4 h-4" />}
-            required
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            label="Correo del responsable"
-            type="email"
-            value={respCorreo}
-            onChange={(e) => setRespCorreo(e.target.value)}
-            placeholder="responsable@tuempresa.do"
-            leftIcon={<Mail className="w-4 h-4" />}
-            required
-          />
-          <Input
-            label="Teléfono del responsable (opcional)"
-            type="text"
-            value={respTelefono}
-            onChange={(e) => setRespTelefono(e.target.value)}
-            placeholder="809-555-0134"
-            leftIcon={<Phone className="w-4 h-4" />}
-          />
-        </div>
-
-        <Input
-          label="Contraseña de acceso"
-          type="password"
-          value={respPassword}
-          onChange={(e) => setRespPassword(e.target.value)}
-          placeholder="Mínimo 8 caracteres"
-          leftIcon={<Lock className="w-4 h-4" />}
-          autoComplete="new-password"
-          required
-        />
-
-        <div className="text-xs font-bold uppercase tracking-wider text-[#720026] pt-2 border-t border-[#F0E2E2]">
-          3. Documentación de certificación (PDF o imagen)
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-          <label className="p-2.5 rounded-xl border border-[#EBDCDC] bg-[#faf4f0] cursor-pointer block">
-            <span className="font-semibold text-[#4F000B] flex items-center gap-1 mb-1">
-              <Upload className="w-3.5 h-3.5" /> Certificado RNC
-            </span>
+        <div className="lgrid">
+          <CampoAcceso id="reg-razon" etiqueta="Razón social" icono={Landmark} error={errores.razon}>
+            <input name="razon" id="reg-razon" placeholder="Servicios de Limpieza XYZ, SRL" required value={razon} onChange={(e) => setRazon(e.target.value)} />
+          </CampoAcceso>
+          <CampoAcceso id="reg-comercial" etiqueta="Nombre comercial" icono={Store} error={errores.comercial}>
+            <input name="comercial" id="reg-comercial" placeholder="CleanPro RD" required value={comercial} onChange={(e) => setComercial(e.target.value)} />
+          </CampoAcceso>
+          <CampoAcceso id="reg-rnc" etiqueta="RNC" icono={IdCard} error={errores.rnc}>
             <input
-              type="file"
-              accept=".pdf,image/*"
-              onChange={(e) => setDocRnc(e.target.files?.[0] ?? null)}
-              className="w-full text-[11px]"
+              name="rnc"
+              id="reg-rnc"
+              placeholder="9 u 11 dígitos, sin guiones"
+              inputMode="numeric"
+              required
+              value={rnc}
+              onChange={(e) => setRnc(e.target.value.replace(/\D/g, '').slice(0, 11))}
             />
-          </label>
-
-          <label className="p-2.5 rounded-xl border border-[#EBDCDC] bg-[#faf4f0] cursor-pointer block">
-            <span className="font-semibold text-[#4F000B] flex items-center gap-1 mb-1">
-              <Upload className="w-3.5 h-3.5" /> Póliza
-            </span>
-            <input
-              type="file"
-              accept=".pdf,image/*"
-              onChange={(e) => setDocPoliza(e.target.files?.[0] ?? null)}
-              className="w-full text-[11px]"
-            />
-          </label>
-
-          <label className="p-2.5 rounded-xl border border-[#EBDCDC] bg-[#faf4f0] cursor-pointer block">
-            <span className="font-semibold text-[#4F000B] flex items-center gap-1 mb-1">
-              <Upload className="w-3.5 h-3.5" /> Rep. legal
-            </span>
-            <input
-              type="file"
-              accept=".pdf,image/*"
-              onChange={(e) => setDocRepLegal(e.target.files?.[0] ?? null)}
-              className="w-full text-[11px]"
-            />
-          </label>
+          </CampoAcceso>
+          <CampoAcceso id="reg-correoE" etiqueta="Correo empresarial" icono={Mail} error={errores.correoE}>
+            <input type="email" name="correoE" id="reg-correoE" placeholder="contacto@cleanpro.do" required value={correoE} onChange={(e) => setCorreoE(e.target.value)} />
+          </CampoAcceso>
+          <CampoAcceso id="reg-tel" etiqueta="Teléfono" icono={Phone} error={errores.tel}>
+            <input name="tel" id="reg-tel" placeholder="(809) 555-0134" inputMode="tel" required value={tel} onChange={(e) => setTel(e.target.value)} />
+          </CampoAcceso>
+          <CampoAcceso id="reg-dir" etiqueta="Dirección fiscal" icono={MapPin} error={errores.dir}>
+            <input name="dir" id="reg-dir" placeholder="Av. Winston Churchill 12, Piantini" required value={dir} onChange={(e) => setDir(e.target.value)} />
+          </CampoAcceso>
         </div>
 
-        <label className="flex items-center gap-2 text-xs text-gray-600 cursor-pointer pt-1">
+        <div className="lf">
+          <label htmlFor="reg-desc">Descripción <span className="opt">opcional</span></label>
+          <textarea
+            className="ltext"
+            id="reg-desc"
+            name="desc"
+            maxLength={2000}
+            placeholder="Qué hace distinta a tu empresa, años de experiencia…"
+            value={desc}
+            onChange={(e) => setDesc(e.target.value)}
+          />
+        </div>
+
+        <div className="lsec">Zonas de cobertura</div>
+        <div className="lsub" style={{ marginBottom: 10 }}>
+          Los sectores donde trabajas. Solo verás reservas de hogares en esas zonas.
+        </div>
+        <SelectorZonas zonas={zonas} onCambiar={setZonas} />
+        {errZonas && (
+          <div className="lerr" id="err-zonas" role="alert">
+            Agrega al menos una zona.
+          </div>
+        )}
+
+        <div className="lsec">Responsable principal</div>
+        <div className="lsub" style={{ marginBottom: 10 }}>
+          La persona que entra al panel en nombre de la empresa. Los demás responsables se invitan después, desde Usuarios del portal.
+        </div>
+        <div className="lgrid">
+          <CampoAcceso id="reg-nom" etiqueta="Nombres" icono={User} error={errores.nom}>
+            <input name="nom" id="reg-nom" required value={nom} onChange={(e) => setNom(e.target.value)} />
+          </CampoAcceso>
+          <CampoAcceso id="reg-ape" etiqueta="Apellidos" icono={User} error={errores.ape}>
+            <input name="ape" id="reg-ape" required value={ape} onChange={(e) => setApe(e.target.value)} />
+          </CampoAcceso>
+          <CampoAcceso id="reg-correoR" etiqueta="Correo de acceso" icono={AtSign} error={errores.correoR}>
+            <input type="email" name="correoR" id="reg-correoR" placeholder="tucorreo@cleanpro.do" autoComplete="email" required value={correoR} onChange={(e) => setCorreoR(e.target.value)} />
+          </CampoAcceso>
+          <CampoAcceso id="reg-telR" etiqueta={<>Teléfono <span className="opt">opcional</span></>} icono={Smartphone} error={errores.telR}>
+            <input name="telR" id="reg-telR" inputMode="tel" value={telR} onChange={(e) => setTelR(e.target.value)} />
+          </CampoAcceso>
+        </div>
+
+        <CampoAcceso id="reg-clave" etiqueta="Contraseña" icono={Lock} error={errores.clave} extra={<BotonOjo visible={visible} onAlternar={alternar} />}>
+          <input
+            type={visible ? 'text' : 'password'}
+            name="clave"
+            id="reg-clave"
+            autoComplete="new-password"
+            maxLength={72}
+            required
+            value={clave}
+            onChange={(e) => setClave(e.target.value)}
+          />
+        </CampoAcceso>
+        <CampoAcceso id="reg-clave2" etiqueta="Repite la contraseña" icono={Lock} error={errores.clave2}>
+          <input
+            type="password"
+            name="clave2"
+            id="reg-clave2"
+            autoComplete="new-password"
+            maxLength={72}
+            required
+            value={clave2}
+            onChange={(e) => setClave2(e.target.value)}
+          />
+        </CampoAcceso>
+
+        <ul className="rules" style={{ margin: '-4px 0 14px' }}>
+          <li className={reglas.hasMinLength ? 'ok' : ''} data-r="len">
+            {reglas.hasMinLength ? <CircleCheck className="i14" /> : <Circle className="i14" />}Al menos 8 caracteres
+          </li>
+          <li className={reglas.hasLettersAndNumbers ? 'ok' : ''} data-r="mix">
+            {reglas.hasLettersAndNumbers ? <CircleCheck className="i14" /> : <Circle className="i14" />}Letras y números
+          </li>
+          <li className={reglas.matches ? 'ok' : ''} data-r="eq">
+            {reglas.matches ? <CircleCheck className="i14" /> : <Circle className="i14" />}Las dos coinciden
+          </li>
+        </ul>
+
+        <div className="lsec">Documentación de certificación</div>
+        <div className="lsub" style={{ marginBottom: 10 }}>
+          Adjunta los tres documentos en PDF o imagen, de hasta 5 MB cada uno.
+        </div>
+        <div className="lgrid">
+          <div className="lf" role="group" aria-labelledby="lbl-rnc">
+            <label id="lbl-rnc">Certificado RNC</label>
+            <SelectorArchivo name="rnc" accept=".pdf,image/*" onElegir={setDocRnc} />
+          </div>
+          <div className="lf" role="group" aria-labelledby="lbl-poliza">
+            <label id="lbl-poliza">Póliza de seguro</label>
+            <SelectorArchivo name="poliza" accept=".pdf,image/*" onElegir={setDocPoliza} />
+          </div>
+          <div className="lf" role="group" aria-labelledby="lbl-rep-legal">
+            <label id="lbl-rep-legal">Representante legal</label>
+            <SelectorArchivo name="representante_legal" accept=".pdf,image/*" onElegir={setDocRepLegal} />
+          </div>
+        </div>
+
+        <label className="lcheck">
           <input
             type="checkbox"
-            checked={acceptPolicy}
-            onChange={(e) => setAcceptPolicy(e.target.checked)}
+            name="pol"
+            checked={pol}
+            onChange={(e) => setPol(e.target.checked)}
           />
-          Acepto los términos y política de privacidad de Poppins (versión {VERSION_POLITICA}).
+          Acepto los Términos y la Política de Privacidad de Poppins (Ley 172-13 sobre protección de datos).
         </label>
 
-        <div className="pt-2">
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            isLoading={submitting}
-            icon={<ArrowRight className="w-4 h-4" />}
-            className="w-full text-sm font-semibold py-3"
-          >
-            Enviar solicitud de registro
-          </Button>
+        {errReg && (
+          <div className="lerr" id="err-reg" role="alert">
+            {errReg}
+          </div>
+        )}
+        <button className="lbtn" type="submit" id="pwbtn" disabled={submitting}>
+          Enviar solicitud
+        </button>
+        <div className="lhint">
+          <Link className="llink" to="/empresa/login">
+            ‹ Volver a iniciar sesión
+          </Link>
         </div>
       </form>
-
-      <div className="mt-5 text-xs text-gray-500">
-        ¿Ya tienes una cuenta registrada?{' '}
-        <button
-          type="button"
-          onClick={() => navigate('/empresa/login')}
-          className="font-semibold text-[#720026] hover:underline"
-        >
-          Iniciar sesión
-        </button>
-      </div>
-    </div>
+    </PaginaAcceso>
   );
 };
 

@@ -2,11 +2,10 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/authStore';
 import { useUIStore } from '@/store/uiStore';
-import { PoppinsLogo } from '@/assets/PoppinsLogo';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { FormError } from '@/components/ui/ErrorState';
-import { Lock, Mail, ArrowRight } from 'lucide-react';
+import { Mail, Lock } from 'lucide-react';
+import { PaginaAcceso } from '@/features/auth/componentes/PaginaAcceso';
+import { BotonOjo, CampoAcceso } from '@/features/auth/componentes/CampoAcceso';
+import { useContrasenaVisible } from '@/features/auth/componentes/useContrasenaVisible';
 
 export const LoginView: React.FC = () => {
   const navigate = useNavigate();
@@ -18,18 +17,20 @@ export const LoginView: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { visible, alternar } = useContrasenaVisible();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (!email.trim() || !password) {
-      setError('Por favor ingresa tu correo electrónico y contraseña.');
+    const cleanEmail = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(cleanEmail) || !password) {
+      setError('Escribe tu correo y tu contraseña.');
       return;
     }
 
     setLoading(true);
-    const result = await login(email, password);
+    const result = await login(cleanEmail, password);
     setLoading(false);
 
     if (result.ok) {
@@ -46,88 +47,70 @@ export const LoginView: React.FC = () => {
   };
 
   return (
-    <div className="bg-white rounded-3xl p-8 sm:p-10 shadow-elevated border border-[#EBDCDC] text-center">
-      <div className="flex flex-col items-center mb-8">
-        <PoppinsLogo variant="color" size="lg" className="mb-3" />
-        <h2 className="text-xl font-bold text-[#4F000B] tracking-tight">
-          Portal para empresas
-        </h2>
-        <p className="text-xs text-gray-500 mt-1">
-          Accede con tu cuenta de responsable de empresa
-        </p>
-      </div>
+    <PaginaAcceso
+      etiqueta="PANEL EMPRESA"
+      titulo="Gestiona tu operación de limpieza en un solo lugar"
+      texto="Reservas confirmadas, agenda, personal y pagos, todo conectado a Poppins."
+    >
+      <form className="lcard" noValidate onSubmit={handleSubmit}>
+        <h3>Iniciar sesión</h3>
+        <div className="lsub">Accede con tu cuenta de empresa certificada.</div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 text-left">
-        <FormError message={error || undefined} />
+        <CampoAcceso id="login-email" etiqueta="Correo" icono={Mail}>
+          <input
+            id="login-email"
+            type="email"
+            name="correo"
+            placeholder="empresa@correo.do"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </CampoAcceso>
 
-        <Input
-          label="Correo electrónico"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="empresa@correo.do"
-          leftIcon={<Mail className="w-4 h-4" />}
-          autoComplete="email"
-          required
-        />
+        <CampoAcceso id="login-password" etiqueta="Contraseña" icono={Lock}>
+          <input
+            id="login-password"
+            type={visible ? 'text' : 'password'}
+            name="clave"
+            placeholder="••••••••"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <BotonOjo visible={visible} onAlternar={alternar} />
+        </CampoAcceso>
 
-        <Input
-          label="Contraseña"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="••••••••"
-          leftIcon={<Lock className="w-4 h-4" />}
-          autoComplete="current-password"
-          required
-        />
-
-        <div className="flex justify-end">
+        <div style={{ textAlign: 'right', margin: '-6px 0 14px' }}>
           <Link
+            className="llink"
             to="/cuenta/recuperar"
             state={{ from: '/empresa/login' }}
-            className="text-xs font-semibold text-poppins-brandred hover:underline py-1"
           >
             ¿Olvidaste tu contraseña?
           </Link>
         </div>
 
-        <div className="pt-2">
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            isLoading={loading}
-            icon={<ArrowRight className="w-4 h-4" />}
-            className="w-full text-sm font-semibold py-3"
-          >
-            Entrar
-          </Button>
+        {error && <div className="lerr" role="alert">{error}</div>}
+
+        <button className="lbtn" type="submit" disabled={loading}>
+          Entrar
+        </button>
+
+        <div className="lhint">
+          ¿Sin cuenta?{' '}
+          <Link className="llink" to="/empresa/registro">
+            Solicita tu alianza con Poppins.
+          </Link>
+          <br />
+          <Link className="llink muted2" to="/admin/login">
+            Acceso administrativo
+          </Link>
         </div>
       </form>
-
-      <div className="mt-6 pt-5 border-t border-[#F0E2E2] text-xs text-gray-600 space-y-2">
-        <div>
-          ¿Sin cuenta?{' '}
-          <button
-            type="button"
-            onClick={() => navigate('/empresa/registro')}
-            className="font-semibold text-[#720026] hover:underline"
-          >
-            Solicita tu alianza con Poppins
-          </button>
-        </div>
-        <div>
-          <button
-            type="button"
-            onClick={() => navigate('/admin/login')}
-            className="text-[11px] font-semibold text-gray-500 hover:text-[#720026] hover:underline"
-          >
-            Acceso administrativo →
-          </button>
-        </div>
-      </div>
-    </div>
+    </PaginaAcceso>
   );
 };
 
