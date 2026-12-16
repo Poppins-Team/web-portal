@@ -84,7 +84,11 @@ Aparte, y que no es de M00: react-router escribe en pruebas dos avisos «Future 
 
 Se limpiaron las advertencias de React que salían en pruebas de M00: `value` sin `onChange` en las pruebas del panel (ahora `defaultValue`) y dos `act(...)` en las pruebas de avisos y del hook de contadores (esta última no comprobaba nada; ahora sí). Queda un `act(...)` en `personal.test.tsx` (foto del personal), de antes de M00 y fuera de esta unidad.
 
-**Sin verificar todavía:** el marco con una sesión real (datos reales de empresa y administrador) y el recorrido de Randy. Va la lista corta abajo.
+## Revisión con sesión real y criterios no aplicables
+
+- **Marco con sesión real:** revisado por la persona responsable con una sesión real de empresa y otra de administrador, además del recorrido de las pantallas existentes: sin observaciones (16-dic-2026). La lista de abajo es la que se usó.
+- **«Su confirmación ejecuta la operación real» (M00-P01 a P05): no aplica a M00.** Son paneles y diálogos de muestra de la galería; cada módulo valida las operaciones reales de sus propios paneles. Se da por cumplido como *no aplicable*, por decisión de la persona responsable. El comportamiento de cada panel (apertura, validación, motivo, cambios sin guardar, Escape, ancho completo en teléfono) sí está probado.
+- **Pendiente de Randy:** las 12 consultas de más abajo; ninguna bloquea el módulo.
 
 ## Qué mirar con sesión real
 
