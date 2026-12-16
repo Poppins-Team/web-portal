@@ -8,6 +8,7 @@ import { NotFound } from '@/components/layout/NotFound';
 // Vistas funcionales Portal Empresa (W01 a W10) + Métricas + Tickets + Registro
 import { LoginView } from '@/features/auth/LoginView';
 import { CompanyRegisterView } from '@/features/auth/CompanyRegisterView';
+import { RegistroEnviadoView } from '@/features/auth/RegistroEnviadoView';
 import { DashboardView } from '@/features/dashboard/DashboardView';
 import { BookingsListView } from '@/features/bookings/BookingsListView';
 import { BookingDetailView } from '@/features/bookings/BookingDetailView';
@@ -24,6 +25,7 @@ import { CompanyTicketsView } from '@/features/tickets/CompanyTicketsView';
 // Vistas Backoffice Administrativo (A01 a A12)
 import { AdminLayout } from '@/features/admin/AdminLayout';
 import { AdminLoginPage } from '@/features/admin/pages/AdminLoginPage';
+import { AdminVerificacionPage } from '@/features/admin/pages/AdminVerificacionPage';
 import { AdminDashboardPage } from '@/features/admin/pages/AdminDashboardPage';
 import { AdminUsersPage } from '@/features/admin/pages/AdminUsersPage';
 import { AdminCompaniesPage } from '@/features/admin/pages/AdminCompaniesPage';
@@ -79,7 +81,10 @@ export const router = createBrowserRouter([
         <AuthLayout />
       </ErrorBoundary>
     ),
-    children: [{ index: true, element: <AdminLoginPage /> }],
+    children: [
+      { index: true, element: <AdminLoginPage /> },
+      { path: 'verificacion', element: <AdminVerificacionPage /> },
+    ],
   },
   {
     // A02–A12: Backoffice administrativo con permisos por nivel y menú lateral persistente
@@ -128,7 +133,10 @@ export const router = createBrowserRouter([
         <AuthLayout />
       </ErrorBoundary>
     ),
-    children: [{ index: true, element: <CompanyRegisterView /> }],
+    children: [
+      { index: true, element: <CompanyRegisterView /> },
+      { path: 'enviado', element: <RegistroEnviadoView /> },
+    ],
   },
   {
     path: '/empresa/solicitar-alianza',

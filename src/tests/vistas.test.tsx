@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import React from 'react';
 import { DashboardView } from '@/features/dashboard/DashboardView';
 import { CompanyRegisterView } from '@/features/auth/CompanyRegisterView';
+import { RegistroEnviadoView } from '@/features/auth/RegistroEnviadoView';
 import { MetricsView } from '@/features/metrics/MetricsView';
 import { CalendarPageView } from '@/features/calendar/CalendarPageView';
 import { BookingDetailView } from '@/features/bookings/BookingDetailView';
@@ -113,64 +114,124 @@ describe('PW-26 y PW-56 · Registro de empresa', () => {
     escribir('Razón social', 'Limpieza Brillante SRL');
     escribir('Nombre comercial', 'Limpieza Brillante');
     escribir(/^RNC/, '131234567');
-    escribir('Teléfono empresarial', '809-555-0100');
     escribir('Correo empresarial', 'info@brillante.do');
+    escribir('Teléfono', '809-555-0100');
     escribir('Dirección fiscal', 'Calle Principal 10, Santo Domingo');
     escribir('Nombres', 'Laura');
     escribir('Apellidos', 'Martínez');
-    escribir('Correo del responsable', 'laura@brillante.do');
-    escribir('Contraseña de acceso', 'Contrasena123');
+    escribir('Correo de acceso', 'laura@brillante.do');
+    escribir('Contraseña', 'Contrasena123');
+    escribir('Repite la contraseña', 'Contrasena123');
     // Y2 (DEC-08): la zona se escoge de la lista de sectores.
-    if (conZona) fireEvent.click(await screen.findByRole('button', { name: 'Naco · Distrito Nacional' }));
-    const archivos = Array.from(document.querySelectorAll('input[type="file"]'));
-    archivos.forEach((input, i) => {
-      const archivo = new File(['x'], `doc${i}.pdf`, { type: 'application/pdf' });
-      fireEvent.change(input, { target: { files: [archivo] } });
+    if (conZona) {
+      const inputZona = screen.getByPlaceholderText('Escribe el sector: Naco, Los Mina…');
+      fireEvent.focus(inputZona);
+      await waitFor(() => expect(screen.getByRole('option', { name: /Naco/ })).toBeInTheDocument());
+      fireEvent.mouseDown(screen.getByRole('option', { name: /Naco/ }));
+    }
+    // Los archivos se seleccionan a través de los labels
+    const archivo = new File(['x'], 'test.pdf', { type: 'application/pdf' });
+    const labels = screen.getAllByRole('group');
+    labels.forEach(label => {
+      const input = label.querySelector('input[type="file"]');
+      if (input) {
+        fireEvent.change(input, { target: { files: [archivo] } });
+      }
     });
   }
 
-  it('la política llega sin marcar, es obligatoria y no se envía nada si no se acepta', async () => {
+  function irARegistro() {
+    return render(
+      <MemoryRouter initialEntries={['/empresa/registro']}>
+        <Routes>
+          <Route path="/empresa/registro" element={<CompanyRegisterView />} />
+          <Route path="/empresa/registro/enviado" element={<RegistroEnviadoView />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  it('la política llega sin marcar, es obligatoria y no se envía nada si no se acepta ', async () => {
     api = instalarApiFalsa(SECTORES);
-    irA(<CompanyRegisterView />);
+    irARegistro();
     const politica = screen.getByRole('checkbox') as HTMLInputElement;
     expect(politica.checked).toBe(false);
     await llenarFormulario();
     fireEvent.click(screen.getByRole('button', { name: /Enviar solicitud/i }));
-    expect(await screen.findByText(/Debes aceptar las políticas/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Para continuar, acepta los Términos y la Política de Privacidad/i)).toBeInTheDocument();
     expect(api.peticiones.filter((p) => p.metodo === 'POST')).toHaveLength(0);
   });
 
-  it('PW-56: sin escoger un sector de la lista no se envía; no hay campo de texto libre para la zona', async () => {
+  it('PW-56: sin escoger un sector de la lista no se envía ; se escribe en el buscador y se elige la opción', async () => {
     api = instalarApiFalsa(SECTORES);
-    irA(<CompanyRegisterView />);
+    irARegistro();
     await llenarFormulario(false);
-    expect(screen.getByLabelText('Zona 1')).toHaveAttribute('type', 'search');
+    // No hay campo de texto libre para la zona; el buscador es el selector
+    expect(screen.getByPlaceholderText('Escribe el sector: Naco, Los Mina…')).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Sector o zona (ej. Naco)')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: /Acepto/i }));
     fireEvent.click(screen.getByRole('button', { name: /Enviar solicitud/i }));
-    expect(await screen.findByText('Escoge al menos una zona de cobertura de la lista de sectores.')).toBeInTheDocument();
+    expect(await screen.findByText('Agrega al menos una zona.')).toBeInTheDocument();
     expect(api.peticiones.filter((p) => p.metodo === 'POST')).toHaveLength(0);
   });
 
-  it('envía varias zonas, la versión de la política y muestra el expediente con el idEmpresa', async () => {
+  it('envía varias zonas (zonas: [{ idSector }, …]), la versión de la política "1.0" y los archivos', async () => {
     api = instalarApiFalsa(
       { ...SECTORES, 'POST /registro/empresa': ejemplo('POST', '/registro/empresa', { idEmpresa: ID2 }) },
       { datos: { 'POST /registro/empresa': 'RegistroEmpresa' } }
     );
-    irA(<CompanyRegisterView />);
-    await llenarFormulario();
-    fireEvent.click(screen.getByText(/Agregar otra zona/i));
-    // En la zona 2, Naco ya está escogido y no se puede repetir.
-    expect(await screen.findByRole('button', { name: /Naco · Distrito Nacional \(ya agregado\)/ })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Piantini · Distrito Nacional' }));
+    irARegistro();
+    // Llenar el formulario con datos válidos
+    const escribir = (etiqueta: RegExp | string, valor: string) =>
+      fireEvent.change(screen.getByLabelText(etiqueta), { target: { value: valor } });
+    escribir('Razón social', 'Limpieza Brillante SRL');
+    escribir('Nombre comercial', 'Limpieza Brillante');
+    escribir('RNC', '131234567');
+    escribir('Correo empresarial', 'info@brillante.do');
+    escribir('Teléfono', '809-555-0100');
+    escribir('Dirección fiscal', 'Calle Principal 10, Santo Domingo');
+    escribir('Nombres', 'Laura');
+    escribir('Apellidos', 'Martínez');
+    escribir('Correo de acceso', 'laura@brillante.do');
+    escribir('Contraseña', 'Contrasena123');
+    escribir('Repite la contraseña', 'Contrasena123');
+
+    // Seleccionar una zona
+    const inputZona = screen.getByPlaceholderText('Escribe el sector: Naco, Los Mina…');
+    fireEvent.focus(inputZona);
+    await waitFor(() => expect(screen.getByRole('option', { name: /Naco/ })).toBeInTheDocument());
+    fireEvent.mouseDown(screen.getByRole('option', { name: /Naco/ }));
+
+    // Agregar segunda zona
+    fireEvent.change(inputZona, { target: { value: 'pia' } });
+    await waitFor(() => expect(screen.getByRole('option', { name: /Piantini/ })).toBeInTheDocument());
+    fireEvent.mouseDown(screen.getByRole('option', { name: /Piantini/ }));
+
+    // Marcar política
     fireEvent.click(screen.getByRole('checkbox'));
+
+    // Seleccionar archivos
+    const archivo = new File(['x'], 'test.pdf', { type: 'application/pdf' });
+    const labels = screen.getAllByRole('group');
+    labels.forEach(label => {
+      const input = label.querySelector('input[type="file"]');
+      if (input) {
+        fireEvent.change(input, { target: { files: [archivo] } });
+      }
+    });
+
+    // Enviar formulario
     fireEvent.click(screen.getByRole('button', { name: /Enviar solicitud/i }));
 
-    expect(await screen.findByText(ID2)).toBeInTheDocument();
+    // Tras el éxito se llega a «Solicitud enviada» con el número de expediente
+    
+    expect(await screen.findByText(new RegExp(ID2))).toBeInTheDocument();
     const datos = JSON.parse(String(api.peticiones.find((p) => p.metodo === 'POST')!.formData!.get('datos')));
     expect(datos.zonas).toEqual([{ idSector: S_NACO }, { idSector: S_PIANTINI }]);
     expect(datos.versionPolitica).toBe('1.0');
-    // El registro es público: la lista de sectores se pide sin sesión.
+    const formData = api.peticiones.find((p) => p.metodo === 'POST')!.formData!;
+    expect(['rnc', 'poliza', 'representante_legal'].every((c) => formData.get(c) instanceof File)).toBe(true);
+    // El registro es público: la lista de sectores se pide sin Authorization
     expect(api.peticiones.find((p) => p.ruta === '/catalogo/sectores')!.cabeceras.Authorization).toBeUndefined();
   });
 });
