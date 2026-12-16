@@ -114,6 +114,25 @@ function portalEmpresa(ruta: string) {
   );
 }
 
+describe('M00 · Encabezado de la empresa: solo campana y «Mi cuenta»', () => {
+  it('no hay botón de agenda en el encabezado y la insignia de reservas sin asignar sigue en el menú', async () => {
+    sesionEmpresa();
+    const agenda = ejemplo('GET', '/empresa/agenda') as { sinAsignar: unknown[] };
+    const pendientes = agenda.sinAsignar.length;
+    expect(pendientes).toBeGreaterThan(0);
+    api = instalarApiFalsa({ ...bandejaFalsa(), 'GET /empresa/agenda': agenda });
+    portalEmpresa('/empresa/dashboard');
+
+    await screen.findByRole('link', { name: /Avisos \(2 sin leer\)/ });
+    const encabezado = document.querySelector('.top') as HTMLElement;
+    expect(within(encabezado).queryByRole('link', { name: /sin asignar/i })).not.toBeInTheDocument();
+    expect(encabezado.querySelector('a[href="/empresa/agenda"]')).toBeNull();
+
+    const reservas = within(screen.getByRole('navigation', { name: 'Menú principal' })).getByRole('link', { name: /Reservas/ });
+    await waitFor(() => expect(reservas.querySelector('.n')).toHaveTextContent(String(pendientes)));
+  });
+});
+
 describe('PW-40 · Bandeja de avisos: contador, marcar uno y todos', () => {
   it('empresa: la campana muestra sinLeer, lleva a la bandeja y el contador baja al marcar uno y todos', async () => {
     sesionEmpresa();

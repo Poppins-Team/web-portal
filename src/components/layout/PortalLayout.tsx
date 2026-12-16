@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Navigate, useLocation, useNavigate, Outlet, Link } from 'react-router-dom';
-import { CalendarClock } from 'lucide-react';
+import { Navigate, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { ToastContainer } from '@/components/ui/Toast';
 import { availabilityRepository } from '@/repositories';
 import { estadoEmpresa, useAuthStore } from '@/store/authStore';
@@ -182,19 +181,6 @@ export const PortalLayout: React.FC = () => {
     };
   }
 
-  // Calcular acción de agenda (solo con empresa certificada)
-  const accionAgenda = companyEstado === 'certificada' ? (
-    <Link
-      to="/empresa/agenda"
-      className="ibtn"
-      aria-label={`${pendingCount} reserva(s) sin asignar en los próximos 30 días`}
-      title={`${pendingCount} reserva(s) sin asignar en los próximos 30 días`}
-    >
-      <CalendarClock />
-      {pendingCount > 0 && <span className="dot" />}
-    </Link>
-  ) : null;
-
   // Calcular iniciales del usuario
   const inicialesUsuario = iniciales(user.name || `${user.nombres ?? ''} ${user.apellidos ?? ''}`);
   const nombreUsuario = (user.nombres ?? user.name ?? '').split(/\s+/)[0] || user.name || '';
@@ -234,7 +220,6 @@ export const PortalLayout: React.FC = () => {
             nombre: nombreUsuario,
             rol: rolUsuario,
           }}
-          extra={accionAgenda}
           campana={<Campana bandeja="/empresa/avisos" />}
           idMenu="menu-portal"
         />

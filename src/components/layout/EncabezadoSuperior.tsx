@@ -10,7 +10,6 @@ interface EncabezadoSuperiorProps {
   menuAbierto: boolean;
   onAlternarMenu: () => void;
   usuario: { iniciales: string; nombre: string; rol: string };
-  extra?: React.ReactNode; // acciones propias de un portal, a la izquierda de la campana
   campana?: React.ReactNode; // por defecto <Campana bandeja={`/${rol}/avisos`} />; la galería de verificación pasa una estática para no llamar a la API
   idMenu: string; // id del menú lateral para aria-controls
 }
@@ -21,7 +20,6 @@ export const EncabezadoSuperior: React.FC<EncabezadoSuperiorProps> = ({
   menuAbierto,
   onAlternarMenu,
   usuario,
-  extra,
   campana,
   idMenu,
 }) => {
@@ -52,7 +50,6 @@ export const EncabezadoSuperior: React.FC<EncabezadoSuperiorProps> = ({
         ))}
       </nav>
       <span className="sp" />
-      {extra}
       {campana ?? <Campana bandeja={`/${rol}/avisos`} />}
       <span className="vsep" />
       <Link
