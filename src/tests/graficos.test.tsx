@@ -1,11 +1,13 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { GraficoBarras } from '@/components/ui/graficos/GraficoBarras';
 import { GraficoLinea } from '@/components/ui/graficos/GraficoLinea';
 import { Dona } from '@/components/ui/graficos/Dona';
 import { Anillo } from '@/components/ui/graficos/Anillo';
 import { FilasAlerta } from '@/components/ui/graficos/FilasAlerta';
+import { ParticipacionCategoria } from '@/components/ui/graficos/ParticipacionCategoria';
+import { Mosaicos } from '@/components/ui/Mosaicos';
 import { kRD } from '@/utils/formato';
 import { UserRoundX, Bell } from 'lucide-react';
 
@@ -228,5 +230,62 @@ describe('FilasAlerta', () => {
     expect(links[0]).toHaveClass('bad');
     expect(links[1]).toHaveClass('warn');
     expect(links[2]).toHaveClass('info');
+  });
+});
+
+describe('ParticipacionCategoria', () => {
+  const lista = [
+    { id: 'a', name: 'Limpieza Profunda', completed: 5 },
+    { id: 'b', name: 'Limpieza Express', completed: 2 },
+    { id: 'c', name: 'Limpieza por Mudanza', completed: 0 },
+  ];
+
+  it('muestra el total, el porcentaje de cada categoría y la líder', () => {
+    const { container } = render(<ParticipacionCategoria lista={lista} />);
+    expect(container.querySelector('.cs-c')).toHaveTextContent('7completados');
+    expect(Array.from(container.querySelectorAll('.cs-r .pc')).map((e) => e.textContent)).toEqual(['71%', '29%', '0%']);
+    expect(container.querySelector('.cs-n')).toHaveTextContent('Limpieza Profunda concentra 71% de los servicios del mes.');
+    expect(container.querySelectorAll('svg circle[stroke-dasharray]')).toHaveLength(2);
+  });
+
+  it('usa los colores del diseño en orden y no pinta arcos de categorías sin servicios', () => {
+    const { container } = render(<ParticipacionCategoria lista={lista} />);
+    const trazos = Array.from(container.querySelectorAll('svg circle[stroke-dasharray]')).map((c) => c.getAttribute('stroke'));
+    expect(trazos).toEqual(['#720026', '#FF7F51']);
+  });
+
+  it('sin servicios muestra 0 y no hay frase de categoría líder', () => {
+    const { container } = render(<ParticipacionCategoria lista={lista.map((c) => ({ ...c, completed: 0 }))} />);
+    expect(container.querySelector('.cs-c')).toHaveTextContent('0completados');
+    expect(container.querySelector('.cs-n')).toBeNull();
+  });
+});
+
+describe('Mosaicos · estados de carga y error', () => {
+  const base = { icono: <UserRoundX />, color: 'tang' as const, etiqueta: 'Reservas por asignar' };
+
+  it('cargando pinta un esqueleto y conserva la etiqueta', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <Mosaicos items={[{ ...base, valor: 3, cargando: true, ruta: '/empresa/agenda' }]} />
+      </MemoryRouter>
+    );
+    expect(container.querySelectorAll('.skel').length).toBeGreaterThan(0);
+    expect(screen.getByText('Reservas por asignar')).toBeInTheDocument();
+    expect(screen.queryByText('3')).not.toBeInTheDocument();
+    expect(container.querySelector('a')).toBeNull();
+  });
+
+  it('con error muestra «—» y «Reintentar» llama a alReintentar', () => {
+    const alReintentar = vi.fn();
+    render(
+      <MemoryRouter>
+        <Mosaicos items={[{ ...base, valor: 3, error: true, alReintentar, ruta: '/empresa/agenda' }]} />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText('3')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(alReintentar).toHaveBeenCalledTimes(1);
   });
 });

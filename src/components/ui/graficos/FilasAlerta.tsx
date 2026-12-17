@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 interface FilaAlerta {
   texto: string;
-  cantidad: number;
+  cantidad: React.ReactNode;
   tono: 'bad' | 'warn' | 'tang' | 'info' | 'wine' | 'ok';
   ruta: string;
   icono: React.ReactNode;

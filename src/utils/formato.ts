@@ -8,6 +8,19 @@ export const fechaLarga = (iso: string | null | undefined): string => {
   return `${d} ${MESES[m - 1]} ${y}`;
 };
 
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** «Lunes, 14 de diciembre de 2026» (el saludo del dashboard). */
+export const fechaConDia = (iso: string): string => {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  const dia = DIAS_SEMANA[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${dia[0].toUpperCase()}${dia.slice(1)}, ${d} de ${MESES_LARGOS[m - 1]} de ${y}`;
+};
+
+/** Primer nombre de «Randy Alan Pérez» → «Randy». */
+export const primerNombre = (nombres: string | null | undefined): string => (nombres ?? '').trim().split(/\s+/)[0] ?? '';
+
 export const fechaCorta = (iso: string): string => {
   const [, m, d] = iso.slice(0, 10).split('-').map(Number);
   return `${d} ${MESES[m - 1]}`;
