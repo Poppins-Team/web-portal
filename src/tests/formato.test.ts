@@ -9,6 +9,8 @@ import {
   kRD,
   escalaRedonda,
   normalizar,
+  fechaConDia,
+  primerNombre,
 } from '@/utils/formato';
 
 describe('formato', () => {
@@ -99,6 +101,21 @@ describe('formato', () => {
   describe('normalizar', () => {
     it('quita tildes y pone minúsculas', () => {
       expect(normalizar('ÁrBol')).toBe('arbol');
+    });
+  });
+
+  describe('fechaConDia', () => {
+    it('escribe el día de la semana, el mes completo y el año', () => {
+      expect(fechaConDia('2026-12-14')).toBe('Lunes, 14 de diciembre de 2026');
+      expect(fechaConDia('2027-01-01')).toBe('Viernes, 1 de enero de 2027');
+    });
+  });
+
+  describe('primerNombre', () => {
+    it('toma la primera palabra y tolera valores vacíos', () => {
+      expect(primerNombre('Randy Alan')).toBe('Randy');
+      expect(primerNombre('  Ana ')).toBe('Ana');
+      expect(primerNombre(undefined)).toBe('');
     });
   });
 });

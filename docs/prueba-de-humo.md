@@ -20,7 +20,8 @@ Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo q
 1. **Entrada.** `/empresa/login` (panel de marca a la izquierda y formulario a la derecha; en el teléfono el panel se apila arriba; con correo o contraseña vacíos avisa «Escribe tu correo y tu contraseña.» y el ojo muestra la contraseña) → carga `/empresa/dashboard` con la campana de avisos (un punto cuando hay avisos sin leer; el número queda en su descripción accesible) y "Mi cuenta" en el encabezado. "Cerrar sesión" está al pie de la barra lateral; en pantallas angostas la barra se abre con el botón de menú y se cierra con un toque en el fondo.
 2. **Panel.**
    - Si falta configurar algo, aparece "Primeros pasos para recibir reservas" con zonas, servicios con precio, personal aprobado y cupos de los próximos 30 días. Cada botón lleva a su sección. Cuando todo está listo, la tarjeta desaparece.
-   - La tarjeta "Requieren revisión" muestra un número y lleva a Reservas con ese filtro.
+   - Mosaicos: «Servicios hoy», «Reservas por asignar», «Ingresos del mes», «Requieren revisión» (lleva a Reservas con ese filtro) y «Calificación». Cada bloque (mosaicos, categorías, indicadores, panel de atención, agenda, reservas recientes) carga por separado: si uno falla se ve «—» o un aviso con «Reintentar» y los demás siguen. Un clic en una reserva reciente abre su detalle.
+   - «Servicios completados por categoría» muestra la dona con la lista y la frase de la categoría líder; «Indicadores del mes» muestra los anillos de puntualidad y de hogares que repiten, y el ticket promedio por reserva pagada.
 3. **Reservas** (`/empresa/reservas`):
    - estado, "Requieren revisión", búsqueda por código o nombre del cliente (espera a que se deje de escribir y pide 2 caracteres), servicio y personal;
    - recargar la página conserva los filtros; "Quitar filtros" los limpia;
@@ -82,7 +83,7 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
 
 | Sección | Superadmin | Operaciones | Soporte | Finanzas |
 |---|---|---|---|---|
-| Dashboard | Todas las tarjetas, incluida "Requieren revisión" | Todas las tarjetas | Reservas, revisión, empresas, tickets y reseñas (sin verificaciones) | Reservas, revisión y empresas |
+| Dashboard | Los seis mosaicos, el gráfico, la dona, las seis alertas y las últimas reservas | Igual, sin la alerta de reembolsos | Sin «Verificaciones pendientes» ni reembolsos; con tickets y reseñas | Sin verificaciones, tickets ni reseñas; con reembolsos pendientes |
 | Usuarios | Gestiona y crea administradores; elimina cuentas | Suspende, reactiva y edita credenciales | Solo consulta | No ve |
 | Empresas | Certifica, suspende, reactiva | Certifica, suspende, reactiva | Solo consulta | Consulta y ajusta la comisión |
 | Verificaciones | Aprueba y rechaza, ve documentos | Aprueba y rechaza, ve documentos | No ve | No ve |

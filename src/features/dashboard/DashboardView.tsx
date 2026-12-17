@@ -1,266 +1,372 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  Bell,
+  CalendarCheck,
+  CalendarRange,
+  ChevronRight,
+  ClipboardList,
+  Eye,
+  Flag,
+  Receipt,
+  ShieldAlert,
+  Star,
+  UserRoundX,
+  Wallet,
+} from 'lucide-react';
 import {
   availabilityRepository,
   bookingRepository,
   companyRepository,
   financeRepository,
+  staffRepository,
 } from '@/repositories';
-import type { Agenda, Booking, CompanyMetrics, CompanyProfile } from '@/types';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import type { Booking } from '@/types';
+import { PageHead } from '@/components/ui/PageHead';
+import { Mosaicos } from '@/components/ui/Mosaicos';
+import { Tarjeta } from '@/components/ui/Tarjeta';
+import { Tabla } from '@/components/ui/Tabla';
+import { Badge } from '@/components/ui/Badge';
+import { Persona } from '@/components/ui/Persona';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { ESTADO_RESERVA } from '@/components/ui/estadosInsignia';
+import { Anillo } from '@/components/ui/graficos/Anillo';
+import { FilasAlerta } from '@/components/ui/graficos/FilasAlerta';
+import { ParticipacionCategoria } from '@/components/ui/graficos/ParticipacionCategoria';
+import { useConsulta, type EstadoConsulta } from '@/hooks/useConsulta';
+import { useAvisosStore } from '@/features/cuenta-portal/avisosStore';
 import { getErrorMessage } from '@/lib/api';
-import { formatCurrencyRD, formatDateShort } from '@/utils/format';
+import { useAuthStore, useSoloLectura } from '@/store/authStore';
 import { hoyEnSantoDomingo } from '@/utils/dates';
-import { STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
-import { useSoloLectura } from '@/store/authStore';
+import { dineroRD, fechaConDia, fechaLarga, hora12, primerNombre } from '@/utils/formato';
 import { PrimerosPasos } from './PrimerosPasos';
 
-function porcentaje(tasa: number | null): string {
-  return tasa === null ? '—' : `${Math.round(tasa * 1000) / 10} %`;
+const porcentaje = (tasa: number | null): number | null => (tasa === null ? null : Math.round(tasa * 100));
+
+/** Esqueleto mientras llega el dato, error con «Reintentar» si falla y, si no, el contenido. */
+function Bloque<T>({
+  consulta,
+  alto,
+  children,
+}: {
+  consulta: EstadoConsulta<T>;
+  alto: number;
+  children: (dato: T) => React.ReactNode;
+}): JSX.Element {
+  if (consulta.cargando) return <div className="skel" style={{ height: alto }} />;
+  if (consulta.error !== null || consulta.dato === null) {
+    return <ErrorState message={getErrorMessage(consulta.error, 'No se pudo consultar.')} onRetry={consulta.recargar} />;
+  }
+  return <>{children(consulta.dato)}</>;
 }
 
 /**
- * Panel principal. Los KPI salen de `GET /empresa/metricas` (mes en curso) y la agenda del día de
- * `GET /empresa/agenda?vista=dia`; el navegador no suma ni calcula montos. "Requieren revisión" es el
- * `total` de `GET /empresa/reservas?requiereRevision=true`.
+ * M02-V02 · Dashboard de la empresa. Cada bloque tiene su propia consulta: si una falla, solo su mosaico o su
+ * tarjeta muestra el error con «Reintentar». Los totales los entrega la API (el navegador no suma): servicios
+ * de hoy y reservas sin personal de `GET /empresa/agenda`, ingresos e indicadores de `GET /empresa/metricas`,
+ * «Requieren revisión» es el `total` de `GET /empresa/reservas?requiereRevision=true` y la calificación sale
+ * del perfil.
  */
 export const DashboardView: React.FC = () => {
   const navigate = useNavigate();
   const soloLectura = useSoloLectura();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [today, setToday] = useState('');
-  const [metrics, setMetrics] = useState<CompanyMetrics | null>(null);
-  const [agenda, setAgenda] = useState<Agenda | null>(null);
-  const [recent, setRecent] = useState<Booking[]>([]);
-  const [company, setCompany] = useState<CompanyProfile | null>(null);
-  const [enRevision, setEnRevision] = useState(0);
+  const user = useAuthStore((s) => s.user);
+  const sinLeer = useAvisosStore((s) => s.sinLeer);
+  const hoy = useMemo(() => hoyEnSantoDomingo(), []);
 
-  const loadData = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const hoy = hoyEnSantoDomingo();
-      const [m, a, r, c, rev] = await Promise.all([
-        financeRepository.getMetrics({ from: `${hoy.slice(0, 8)}01`, to: hoy }),
-        availabilityRepository.getAgenda({ from: hoy, to: hoy, view: 'dia' }),
-        bookingRepository.list({ limite: 5 }),
-        companyRepository.getProfile(),
-        // DEC-06: solo el total de las marcadas para revisión.
-        bookingRepository.list({ requiresReview: true, limite: 1 }),
-      ]);
-      setToday(hoy);
-      setMetrics(m);
-      setAgenda(a);
-      setRecent(r.items);
-      setCompany(c);
-      setEnRevision(rev.total);
-    } catch (err) {
-      setError(getErrorMessage(err, 'No fue posible cargar el panel.'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const agenda = useConsulta(() => availabilityRepository.getAgenda({ from: hoy, to: hoy, view: 'dia' }));
+  const metricas = useConsulta(() => financeRepository.getMetrics({ from: `${hoy.slice(0, 8)}01`, to: hoy }));
+  const revision = useConsulta(() => bookingRepository.list({ requiresReview: true, limite: 1 }));
+  const perfil = useConsulta(() => companyRepository.getProfile());
+  const recientes = useConsulta(() => bookingRepository.list({ limite: 6 }));
+  const personal = useConsulta(() => staffRepository.list());
 
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  if (loading) return <LoadingSkeleton rows={5} />;
-  if (error || !metrics || !agenda || !company) {
-    return <ErrorState message={error ?? 'No fue posible cargar el panel.'} onRetry={loadData} />;
-  }
-
-  const todayBookings = agenda.slots
-    .flatMap((s) => s.bookings)
+  const serviciosHoy = (agenda.dato?.slots ?? [])
+    .flatMap((cupo) => cupo.bookings)
+    .filter((reserva) => reserva.status !== 'cancelada')
     .sort((a, b) => a.time.localeCompare(b.time));
-  const maxCategory = Math.max(1, ...metrics.servicesByCategory.map((c) => c.completed));
+  const sinPersonal = serviciosHoy.filter((reserva) => !reserva.staffId).length;
+  const conVerificacionPendiente = personal.dato?.filter((p) => p.status !== 'aprobada').length;
+
+  const estado = (consulta: EstadoConsulta<unknown>) => ({
+    cargando: consulta.cargando,
+    error: consulta.error !== null,
+    alReintentar: consulta.recargar,
+  });
 
   return (
-    <div className="proto-pane">
+    <div>
       {!soloLectura && <PrimerosPasos />}
-      <div className="kpis">
-        <div className="kpi c1" onClick={() => navigate('/empresa/agenda')} style={{ cursor: 'pointer' }} title="Ver agenda">
-          <div className="lb">Sin personal asignado hoy</div>
-          <div className="vl">{agenda.unassigned.length}</div>
-          <div className="dl">Reservas por asignar</div>
-        </div>
-        <div className="kpi c2" onClick={() => navigate('/empresa/agenda')} style={{ cursor: 'pointer' }} title="Ver agenda">
-          <div className="lb">Servicios hoy</div>
-          <div className="vl">{todayBookings.length}</div>
-          <div className="dl">{formatDateShort(today)}</div>
-        </div>
-        <div className="kpi c3" onClick={() => navigate('/empresa/ingresos')} style={{ cursor: 'pointer' }} title="Ver ingresos">
-          <div className="lb">Ingresos del mes</div>
-          <div className="vl">{formatCurrencyRD(metrics.grossIncome)}</div>
-          <div className="dl up">Neto {formatCurrencyRD(metrics.netIncome)}</div>
-        </div>
-        <div
-          className="kpi c2"
-          onClick={() => navigate('/empresa/reservas?requiereRevision=true')}
-          style={{ cursor: 'pointer' }}
-          title="Ver reservas que requieren revisión"
-          aria-label={`Requieren revisión: ${enRevision}`}
-        >
-          <div className="lb">Requieren revisión</div>
-          <div className="vl">{enRevision}</div>
-          <div className="dl">Atrasadas o con personal retirado</div>
-        </div>
-        <div className="kpi c4" onClick={() => navigate('/empresa/resenas')} style={{ cursor: 'pointer' }} title="Ver reseñas">
-          <div className="lb">Calificación</div>
-          <div className="vl">{company.totalReviews > 0 ? `${company.rating} ★` : '—'}</div>
-          <div className="dl">{company.totalReviews} reseñas</div>
-        </div>
-      </div>
+      <PageHead titulo="Dashboard" subtitulo={`${fechaConDia(hoy)} · Bienvenido, ${primerNombre(user?.nombres)}`}>
+        <Link className="btn" to="/empresa/agenda">
+          <CalendarRange className="i14" />
+          Ver agenda
+        </Link>
+        <Link className="btn pri" to="/empresa/reservas">
+          <ClipboardList className="i14" />
+          Ver reservas
+        </Link>
+      </PageHead>
 
-      <div className="proto-grid2" style={{ marginTop: '16px' }}>
-        <div className="proto-card">
-          <div className="cardhead">
-            <div className="t">Servicios completados · mes en curso</div>
-            <div className="a" onClick={() => navigate('/empresa/metricas')} role="button" tabIndex={0}>
+      <Mosaicos
+        items={[
+          {
+            icono: <CalendarCheck />,
+            color: 'wine',
+            valor: serviciosHoy.length,
+            etiqueta: 'Servicios hoy',
+            sub: `${sinPersonal} sin personal asignado`,
+            tonoSub: 'bad',
+            ruta: '/empresa/agenda',
+            ...estado(agenda),
+          },
+          {
+            icono: <UserRoundX />,
+            color: 'tang',
+            valor: agenda.dato?.unassigned.length,
+            etiqueta: 'Reservas por asignar',
+            sub: 'Asigna personal antes de la hora',
+            ruta: '/empresa/agenda',
+            ...estado(agenda),
+          },
+          {
+            icono: <Wallet />,
+            color: 'ok',
+            valor: metricas.dato && dineroRD(metricas.dato.grossIncome),
+            etiqueta: 'Ingresos del mes',
+            sub: metricas.dato && `${dineroRD(metricas.dato.netIncome)} netos`,
+            ruta: '/empresa/ingresos',
+            ...estado(metricas),
+          },
+          {
+            icono: <Flag />,
+            color: 'bad',
+            valor: revision.dato?.total,
+            etiqueta: 'Requieren revisión',
+            sub: 'Atrasadas o con personal retirado',
+            ruta: '/empresa/reservas?requiereRevision=true',
+            ...estado(revision),
+          },
+          {
+            icono: <Star />,
+            color: 'warn',
+            valor: perfil.dato && (perfil.dato.totalReviews > 0 ? perfil.dato.rating.toFixed(1) : '—'),
+            etiqueta: 'Calificación',
+            sub: perfil.dato && `${perfil.dato.totalReviews} ${perfil.dato.totalReviews === 1 ? 'reseña' : 'reseñas'}`,
+            ruta: '/empresa/resenas',
+            ...estado(perfil),
+          },
+        ]}
+      />
+
+      <div className="grid2 stretch" style={{ gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,1fr)' }}>
+        <Tarjeta
+          titulo="Servicios completados por categoría"
+          descripcion="Mes en curso"
+          derecha={
+            <Link className="btn sm ghost" to="/empresa/metricas">
               Ver métricas
-            </div>
-          </div>
-          {metrics.servicesByCategory.length === 0 ? (
-            <div className="proto-muted" style={{ padding: '16px 0', textAlign: 'center' }}>
-              Aún no hay servicios completados este mes.
-            </div>
-          ) : (
-            metrics.servicesByCategory.map((c) => (
-              <div key={c.id} className="proto-progress">
-                <div className="pl">
-                  <span>{c.name}</span>
-                  <b>{c.completed}</b>
-                </div>
-                <div className="track">
+              <ChevronRight className="i14" />
+            </Link>
+          }
+        >
+          <Bloque consulta={metricas} alto={200}>
+            {(m) => <ParticipacionCategoria lista={m.servicesByCategory} />}
+          </Bloque>
+        </Tarjeta>
+        <Tarjeta titulo="Indicadores del mes">
+          <Bloque consulta={metricas} alto={200}>
+            {(m) => (
+              <>
+                <Anillo
+                  porcentaje={porcentaje(m.punctuality.rate)}
+                  titulo="Puntualidad"
+                  subtitulo={`${m.punctuality.onTime} de ${m.punctuality.measured} llegadas a tiempo (±${m.punctualityToleranceMinutes} min)`}
+                />
+                <Anillo
+                  porcentaje={porcentaje(m.repurchase.rate)}
+                  titulo="Hogares que repiten"
+                  subtitulo={`${m.repurchase.repeating} de ${m.repurchase.households} hogares`}
+                />
+                <div className="ind">
                   <div
-                    className="fill"
-                    style={{ width: `${(c.completed / maxCategory) * 100}%`, background: 'var(--wine)' }}
-                  ></div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="proto-card">
-          <div className="cardhead">
-            <div className="t">Agenda del día</div>
-            <div className="a" onClick={() => navigate('/empresa/agenda')} role="button" tabIndex={0}>
-              Agenda
-            </div>
-          </div>
-          <div style={{ fontSize: '12.5px' }}>
-            {todayBookings.length === 0 ? (
-              <div className="proto-muted" style={{ padding: '16px 0', textAlign: 'center' }}>
-                No hay servicios programados para hoy.
-              </div>
-            ) : (
-              todayBookings.map((b, idx) => (
-                <div
-                  key={b.id}
-                  onClick={() => navigate(`/empresa/reservas/${b.id}`)}
-                  className="hover:bg-[#fdf6f2] px-2 rounded-lg transition-colors"
-                  style={{
-                    display: 'flex',
-                    gap: '12px',
-                    padding: '11px 8px',
-                    borderBottom: idx < todayBookings.length - 1 ? '1px solid var(--line)' : 'none',
-                    cursor: 'pointer',
-                    alignItems: 'center',
-                  }}
-                >
-                  <b style={{ color: idx === 0 ? 'var(--tang)' : 'var(--wine)', width: '64px' }}>{b.time}</b>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600 }} className="truncate">
-                      {b.category} · {b.code}
-                    </div>
-                    <div className="proto-muted truncate">
-                      {b.sector} · {b.staffName || 'sin asignar'}
-                    </div>
+                    style={{
+                      width: 74,
+                      height: 74,
+                      borderRadius: '50%',
+                      background: 'var(--soft)',
+                      border: '1px solid var(--line)',
+                      display: 'grid',
+                      placeItems: 'center',
+                      color: 'var(--wine)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Receipt />
                   </div>
-                  <span className={`proto-badge ${b.staffId ? STATUS_BADGE[b.status] : 'b-warn'}`}>
-                    {b.staffId ? STATUS_LABELS[b.status] : 'Asignar'}
-                  </span>
+                  <div>
+                    <div className="t">{dineroRD(m.averageTicket)}</div>
+                    <div className="s">Ticket promedio por reserva pagada</div>
+                  </div>
                 </div>
-              ))
+              </>
             )}
-          </div>
-        </div>
+          </Bloque>
+        </Tarjeta>
       </div>
 
-      <div className="proto-grid2" style={{ marginTop: '16px' }}>
-        <div className="proto-card" style={{ padding: '18px 10px 8px' }}>
-          <div className="cardhead" style={{ padding: '0 10px' }}>
-            <div className="t">Reservas recientes</div>
-            <div className="a" onClick={() => navigate('/empresa/reservas')} role="button" tabIndex={0}>
-              Ver todas
-            </div>
-          </div>
-          <table className="proto-table">
-            <thead>
-              <tr>
-                <th>Reserva</th>
-                <th>Servicio</th>
-                <th>Fecha</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map((b) => (
-                <tr key={b.id} className="clickable" onClick={() => navigate(`/empresa/reservas/${b.id}`)}>
-                  <td>
-                    <b style={{ color: 'var(--red)', fontFamily: 'monospace' }}>{b.code}</b>
-                  </td>
-                  <td>{b.serviceName}</td>
-                  <td>{formatDateShort(b.date)}</td>
-                  <td>
-                    <span className={`proto-badge ${STATUS_BADGE[b.status]}`}>{STATUS_LABELS[b.status]}</span>
-                  </td>
-                </tr>
-              ))}
-              {recent.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="proto-muted" style={{ textAlign: 'center' }}>
-                    Todavía no tienes reservas.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+      <div className="grid2 stretch" style={{ marginTop: 16, gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.6fr)' }}>
+        <Tarjeta titulo="Panel de atención">
+          <FilasAlerta
+            filas={[
+              {
+                texto: 'Reservas sin personal asignado',
+                cantidad: agenda.dato?.unassigned.length ?? '—',
+                tono: 'bad',
+                ruta: '/empresa/agenda',
+                icono: <UserRoundX className="i14" />,
+              },
+              {
+                texto: 'Reservas que requieren revisión',
+                cantidad: revision.dato?.total ?? '—',
+                tono: 'tang',
+                ruta: '/empresa/reservas?requiereRevision=true',
+                icono: <Flag className="i14" />,
+              },
+              {
+                texto: 'Personal con verificación pendiente o rechazada',
+                cantidad: conVerificacionPendiente ?? '—',
+                tono: 'wine',
+                ruta: '/empresa/personal',
+                icono: <ShieldAlert className="i14" />,
+              },
+              {
+                texto: 'Avisos sin leer',
+                cantidad: sinLeer ?? '—',
+                tono: 'info',
+                ruta: '/empresa/avisos',
+                icono: <Bell className="i14" />,
+              },
+            ]}
+          />
+        </Tarjeta>
+        <Tarjeta
+          titulo="Agenda del día"
+          plana
+          derecha={
+            <Link className="btn sm ghost" to="/empresa/agenda">
+              Agenda
+              <ChevronRight className="i14" />
+            </Link>
+          }
+        >
+          <Bloque consulta={agenda} alto={200}>
+            {() =>
+              serviciosHoy.length === 0 ? (
+                <EmptyState title="No hay servicios programados para hoy" description="" />
+              ) : (
+                <div className="agenda-day">
+                  {serviciosHoy.map((reserva) => {
+                    const [etiqueta, tono] = ESTADO_RESERVA[reserva.status];
+                    return (
+                      <Link key={reserva.id} className="agi" to={`/empresa/reservas/${reserva.id}`}>
+                        <span className="h">{hora12(reserva.time)}</span>
+                        <div>
+                          <div style={{ fontWeight: 600 }}>
+                            {reserva.category} · <span className="mono">{reserva.code}</span>
+                          </div>
+                          <div className="muted" style={{ fontSize: '11.5px' }}>
+                            {reserva.sector} · {reserva.staffName ?? <span className="t-bad">Sin personal</span>}
+                          </div>
+                        </div>
+                        <Badge tono={tono}>{etiqueta}</Badge>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )
+            }
+          </Bloque>
+        </Tarjeta>
+      </div>
 
-        <div className="proto-card">
-          <div className="cardhead">
-            <div className="t">Indicadores del mes</div>
-          </div>
-          <div className="proto-progress">
-            <div className="pl">
-              <span>Puntualidad</span>
-              <b>{porcentaje(metrics.punctuality.rate)}</b>
-            </div>
-            <div className="proto-muted">
-              {metrics.punctuality.onTime} de {metrics.punctuality.measured} servicios a tiempo
-            </div>
-          </div>
-          <div className="proto-progress">
-            <div className="pl">
-              <span>Hogares que repiten</span>
-              <b>{porcentaje(metrics.repurchase.rate)}</b>
-            </div>
-            <div className="proto-muted">
-              {metrics.repurchase.repeating} de {metrics.repurchase.households} hogares
-            </div>
-          </div>
-          <div className="proto-progress">
-            <div className="pl">
-              <span>Ticket promedio</span>
-              <b>{formatCurrencyRD(metrics.averageTicket)}</b>
-            </div>
-            <div className="proto-muted">{metrics.paidBookings} reservas pagadas</div>
-          </div>
-        </div>
+      <div style={{ marginTop: 16 }}>
+        <Tarjeta
+          titulo="Reservas recientes"
+          plana
+          derecha={
+            <Link className="btn sm ghost" to="/empresa/reservas">
+              Ver todas
+              <ChevronRight className="i14" />
+            </Link>
+          }
+        >
+          <Bloque consulta={recientes} alto={200}>
+            {({ items }) =>
+              items.length === 0 ? (
+                <EmptyState title="Todavía no tienes reservas" description="" />
+              ) : (
+                <>
+                  <Tabla<Booking>
+                    columnas={[
+                      { clave: 'reserva', titulo: 'Reserva', celda: (r) => <b className="mono">{r.code}</b> },
+                      { clave: 'servicio', titulo: 'Servicio', celda: (r) => r.serviceName },
+                      {
+                        clave: 'fecha',
+                        titulo: 'Fecha',
+                        celda: (r) => (
+                          <>
+                            {fechaLarga(r.date)} <span className="muted">· {hora12(r.time)}</span>
+                          </>
+                        ),
+                      },
+                      { clave: 'zona', titulo: 'Zona', celda: (r) => r.zone },
+                      {
+                        clave: 'personal',
+                        titulo: 'Personal asignado',
+                        celda: (r) =>
+                          r.assignedStaffName ? (
+                            <Persona nombre={r.assignedStaffName} color="#CE4257" />
+                          ) : (
+                            <Badge tono="warn">Sin asignar</Badge>
+                          ),
+                      },
+                      {
+                        clave: 'estado',
+                        titulo: 'Estado',
+                        celda: (r) => (
+                          <Badge tono={ESTADO_RESERVA[r.status][1]}>{ESTADO_RESERVA[r.status][0]}</Badge>
+                        ),
+                      },
+                      { clave: 'monto', titulo: 'Monto', num: true, celda: (r) => <b>{dineroRD(r.totalAmount)}</b> },
+                      {
+                        clave: 'ver',
+                        titulo: '',
+                        num: true,
+                        sinEtiqueta: true,
+                        celda: (r) => (
+                          <Link className="btn sm" to={`/empresa/reservas/${r.id}`}>
+                            <Eye className="i14" />
+                            Ver
+                          </Link>
+                        ),
+                      },
+                    ]}
+                    filas={items}
+                    idFila={(r) => r.id}
+                    alAbrir={(r) => navigate(`/empresa/reservas/${r.id}`)}
+                  />
+                  <div className="tfoot">
+                    <span>
+                      {items.length} {items.length === 1 ? 'reserva' : 'reservas'}
+                    </span>
+                  </div>
+                </>
+              )
+            }
+          </Bloque>
+        </Tarjeta>
       </div>
     </div>
   );

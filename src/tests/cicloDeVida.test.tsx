@@ -237,13 +237,18 @@ describe('PW-52 · Requieren revisión (DEC-06)', () => {
         p.consulta.requiereRevision === 'true'
           ? ejemploPagina('GET', '/admin/reservas', { requiereRevision: true }, 4)
           : ejemploPagina('GET', '/admin/reservas', {}, 30),
-      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 3),
       'GET /admin/verificaciones': ejemploPagina('GET', '/admin/verificaciones', {}, 1),
+      'GET /admin/tickets': ejemploPagina('GET', '/admin/tickets', {}, 2),
+      'GET /admin/resenas': ejemploPagina('GET', '/admin/resenas', {}, 0),
       'GET /admin/reportes/reservas': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'reservas', filas: [] }),
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 0),
+      'GET /admin/reportes/ingresos': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'ingresos' }),
     });
     abrir(<AdminDashboardPage />, '/admin/dashboard');
-    const tarjeta = await screen.findByLabelText('Requieren revisión: 4');
-    fireEvent.click(tarjeta);
+    const tarjeta = () => screen.getByText('Requieren revisión', { selector: '.tl' }).closest('.tile') as HTMLElement;
+    await screen.findByText('Requieren revisión', { selector: '.tl' });
+    await waitFor(() => expect(tarjeta()).toHaveTextContent('4'));
+    fireEvent.click(tarjeta());
     expect(await screen.findByTestId('url')).toHaveTextContent('/admin/reservas?requiereRevision=true');
   });
 
@@ -288,7 +293,10 @@ describe('PW-52 · Requieren revisión (DEC-06)', () => {
       'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
     });
     const { unmount } = abrir(<DashboardView />, '/empresa/dashboard');
-    fireEvent.click(await screen.findByLabelText('Requieren revisión: 2'));
+    const tarjetaEmpresa = () => screen.getByText('Requieren revisión', { selector: '.tl' }).closest('.tile') as HTMLElement;
+    await screen.findByText('Requieren revisión', { selector: '.tl' });
+    await waitFor(() => expect(tarjetaEmpresa()).toHaveTextContent('2'));
+    fireEvent.click(tarjetaEmpresa());
     expect(await screen.findByTestId('url')).toHaveTextContent('/empresa/reservas?requiereRevision=true');
     unmount();
 
