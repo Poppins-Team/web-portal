@@ -4,7 +4,7 @@
  * que cada prueba necesita.
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent, cleanup, act } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, cleanup, act, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import React from 'react';
 import { DashboardView } from '@/features/dashboard/DashboardView';
@@ -417,63 +417,71 @@ describe('PW-34 · Errores visibles (nunca ceros ni listas vacías)', () => {
     await waitFor(() => expect(intentos).toBe(2));
   });
 
+  const reporteDashboard = (tipo: string, filas: { clave: string; cantidad: number }[]) =>
+    ejemplo('GET', '/admin/reportes/{tipo}', { tipo, filas });
+
   it('en el dashboard, una tarjeta con error muestra "—" y las demás siguen funcionando', async () => {
     sesionAdmin('superadmin');
     api = instalarApiFalsa({
-      'GET /admin/reservas': (p: PeticionRegistrada) =>
-        ejemploPagina('GET', '/admin/reservas', {}, p.consulta.estado === 'confirmada' ? 5 : 12),
-      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 3),
+      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', {}, 12),
       'GET /admin/verificaciones': new ErrorFalso(500, 'error_interno', 'Falla temporal'),
       'GET /admin/tickets': ejemploPagina('GET', '/admin/tickets', {}, 4),
       'GET /admin/resenas': ejemploPagina('GET', '/admin/resenas', {}, 2),
-      'GET /admin/reportes/reservas': ejemplo('GET', '/admin/reportes/{tipo}', {
-        tipo: 'reservas',
-        filas: [
-          { clave: 'confirmada', cantidad: 5 },
-          { clave: 'completada', cantidad: 7 },
-        ],
-      }),
+      'GET /admin/reembolsos/pendientes': ejemploPagina('GET', '/admin/reembolsos/pendientes', {}, 0),
+      'GET /admin/reportes/reservas': reporteDashboard('reservas', [
+        { clave: 'confirmada', cantidad: 5 },
+        { clave: 'completada', cantidad: 7 },
+      ]),
+      'GET /admin/reportes/empresas': reporteDashboard('empresas', [{ clave: 'certificada', cantidad: 3 }]),
+      'GET /admin/reportes/ingresos': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'ingresos' }),
     });
     irA(<AdminDashboardPage />);
-    expect(await screen.findByText('Verificaciones pendientes')).toBeInTheDocument();
-    const tarjeta = screen.getByText('Verificaciones pendientes').closest('.kpi') as HTMLElement;
-    expect(tarjeta).toHaveTextContent('—');
-    expect(screen.getByText('Reservas totales').closest('.kpi')).toHaveTextContent('12');
-    expect(screen.getByText('Reservas totales').closest('.kpi')).toHaveTextContent('5 confirmadas');
-    expect(document.querySelector('.bars')).toHaveTextContent('Completada (7)');
-    expect(screen.getByRole('alert')).toHaveTextContent(/no se pudieron cargar/i);
+    const tile = (etiqueta: string) => screen.getByText(etiqueta, { selector: '.tl' }).closest('.tile') as HTMLElement;
+    await screen.findByText('Verificaciones pendientes', { selector: '.tl' });
+    await waitFor(() => expect(tile('Verificaciones pendientes')).toHaveTextContent('—'));
+    expect(within(tile('Verificaciones pendientes')).getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    await waitFor(() => expect(tile('Reservas totales')).toHaveTextContent('12'));
+    expect(tile('Reservas totales')).toHaveTextContent('5 confirmadas');
+    expect(screen.getAllByText('Completada: 7', { selector: 'title' }).length).toBeGreaterThan(0);
   });
 
-  it('reducción de peticiones: superadmin hace 9 consultas (antes 13) y las reservas por estado salen de un solo reporte', async () => {
+  it('reducción de peticiones: superadmin hace 10 consultas y las reservas por estado salen de un solo reporte', async () => {
     sesionAdmin('superadmin');
     api = instalarApiFalsa({
       'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', {}, 12),
-      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 3),
       'GET /admin/verificaciones': ejemploPagina('GET', '/admin/verificaciones', {}, 1),
       'GET /admin/tickets': ejemploPagina('GET', '/admin/tickets', {}, 4),
       'GET /admin/resenas': ejemploPagina('GET', '/admin/resenas', {}, 2),
-      'GET /admin/reportes/reservas': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'reservas', filas: [] }),
+      'GET /admin/reembolsos/pendientes': ejemploPagina('GET', '/admin/reembolsos/pendientes', {}, 0),
+      'GET /admin/reportes/reservas': reporteDashboard('reservas', []),
+      'GET /admin/reportes/empresas': reporteDashboard('empresas', []),
+      'GET /admin/reportes/ingresos': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'ingresos' }),
     });
     irA(<AdminDashboardPage />);
-    expect(await screen.findByText('Reservas totales')).toBeInTheDocument();
-    expect(api.peticiones).toHaveLength(9);
-    // Una para el total y otra para "Requieren revisión" (X7); ninguna por estado.
+    await screen.findByText('Reservas totales');
+    await waitFor(() => expect(api!.peticiones).toHaveLength(10));
+    // «Requieren revisión» (X7) y las últimas seis reservas; ninguna consulta por estado.
     const reservas = api.peticiones.filter((p) => p.ruta === '/admin/reservas');
-    expect(reservas.map((p) => p.consulta.requiereRevision)).toEqual([undefined, 'true']);
+    expect(reservas.map((p) => p.consulta.requiereRevision)).toHaveLength(2);
+    expect(reservas.filter((p) => p.consulta.requiereRevision === 'true')).toHaveLength(1);
   });
 
-  it('finanzas solo pide lo que sus capacidades permiten (reservas, empresas y el reporte)', async () => {
+  it('finanzas solo pide lo que sus capacidades permiten (reservas, empresas, ingresos y reembolsos)', async () => {
     sesionAdmin('finanzas');
     api = instalarApiFalsa({
       'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', {}, 12),
-      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 3),
-      'GET /admin/reportes/reservas': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'reservas', filas: [] }),
+      'GET /admin/reembolsos/pendientes': ejemploPagina('GET', '/admin/reembolsos/pendientes', {}, 0),
+      'GET /admin/reportes/reservas': reporteDashboard('reservas', []),
+      'GET /admin/reportes/empresas': reporteDashboard('empresas', []),
+      'GET /admin/reportes/ingresos': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'ingresos' }),
     });
     irA(<AdminDashboardPage />);
-    expect(await screen.findByText('Reservas totales')).toBeInTheDocument();
+    await screen.findByText('Reservas totales');
+    await waitFor(() => expect(api!.peticiones).toHaveLength(6));
     expect(api.peticiones.map((p) => p.ruta).sort()).toEqual([
-      '/admin/empresas',
-      '/admin/empresas',
+      '/admin/reembolsos/pendientes',
+      '/admin/reportes/empresas',
+      '/admin/reportes/ingresos',
       '/admin/reportes/reservas',
       '/admin/reservas',
       '/admin/reservas',
