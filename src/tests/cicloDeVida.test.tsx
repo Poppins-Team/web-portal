@@ -241,7 +241,7 @@ describe('PW-52 · Requieren revisión (DEC-06)', () => {
       'GET /admin/tickets': ejemploPagina('GET', '/admin/tickets', {}, 2),
       'GET /admin/resenas': ejemploPagina('GET', '/admin/resenas', {}, 0),
       'GET /admin/reportes/reservas': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'reservas', filas: [] }),
-      'GET /admin/reportes/empresas': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'empresas', filas: [] }),
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 0),
       'GET /admin/reportes/ingresos': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'ingresos' }),
     });
     abrir(<AdminDashboardPage />, '/admin/dashboard');

@@ -68,14 +68,6 @@ const reporteReservas = () =>
     ],
   });
 
-const reporteEmpresas = () =>
-  reporte('empresas', {
-    filas: [
-      { clave: 'certificada', cantidad: 3 },
-      { clave: 'pendiente', cantidad: 1 },
-    ],
-  });
-
 const reporteIngresos = () =>
   reporte('ingresos', {
     totales: { pagos: 12, brutoCentavos: 6960000, reembolsadoCentavos: 0, comisionCentavos: 1028400, netoCentavos: 5931600 },
@@ -85,7 +77,8 @@ const reporteIngresos = () =>
 function apiAdmin(sobre: Record<string, Respuesta> = {}) {
   return instalarApiFalsa({
     'GET /admin/reportes/reservas': reporteReservas(),
-    'GET /admin/reportes/empresas': reporteEmpresas(),
+    'GET /admin/empresas': (p: PeticionRegistrada) =>
+      ejemploPagina('GET', '/admin/empresas', {}, p.consulta.estado === 'pendiente' ? 1 : 3),
     'GET /admin/reportes/ingresos': reporteIngresos(),
     'GET /admin/reservas': (p: PeticionRegistrada) =>
       p.consulta.requiereRevision === 'true'
@@ -165,6 +158,9 @@ describe('M02-V01 · Dashboard del administrador', () => {
     expect(pedido('/admin/reportes/ingresos').consulta).toMatchObject({ desde: '2026-12-01', hasta: '2026-12-14' });
     expect(pedido('/admin/reportes/reservas').consulta).toMatchObject({ desde: '2025-12-15', hasta: '2026-12-14' });
     expect(pedido('/admin/reservas', (p) => p.consulta.requiereRevision === 'true').consulta.limite).toBe('1');
+    expect(pedido('/admin/empresas', (p) => p.consulta.estado === 'certificada').consulta.limite).toBe('1');
+    expect(pedido('/admin/empresas', (p) => p.consulta.estado === 'pendiente').consulta.limite).toBe('1');
+    expect(rutasPedidas().has('/admin/reportes/empresas')).toBe(false);
     expect(pedido('/admin/verificaciones').consulta).toMatchObject({ estado: 'pendiente', limite: '1' });
     expect(pedido('/admin/tickets', (p) => p.consulta.sla === 'vencido').consulta.limite).toBe('1');
     expect(pedido('/admin/tickets', (p) => p.consulta.estado === 'abierto').consulta.limite).toBe('1');

@@ -29,7 +29,7 @@ export interface EstadoConsulta<T> {
  * Una consulta independiente con su propio estado de carga y de error: si falla, solo el bloque que la usa
  * muestra el error con «Reintentar»; los demás siguen. Descarta respuestas de pedidos viejos y no escribe
  * estado después de desmontar. `activa=false` no pide nada.
- * `enCola=true` limita las consultas simultáneas (el dashboard del administrador pide hasta diez a la vez).
+ * `enCola=true` limita las consultas simultáneas (el dashboard del administrador pide hasta once a la vez).
  */
 export function useConsulta<T>(consulta: () => Promise<T>, activa = true, enCola = false): EstadoConsulta<T> {
   const [estado, setEstado] = useState<{ cargando: boolean; error: unknown | null; dato: T | null }>({

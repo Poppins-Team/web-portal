@@ -432,7 +432,7 @@ describe('PW-34 · Errores visibles (nunca ceros ni listas vacías)', () => {
         { clave: 'confirmada', cantidad: 5 },
         { clave: 'completada', cantidad: 7 },
       ]),
-      'GET /admin/reportes/empresas': reporteDashboard('empresas', [{ clave: 'certificada', cantidad: 3 }]),
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 3),
       'GET /admin/reportes/ingresos': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'ingresos' }),
     });
     irA(<AdminDashboardPage />);
@@ -445,7 +445,7 @@ describe('PW-34 · Errores visibles (nunca ceros ni listas vacías)', () => {
     expect(screen.getAllByText('Completada: 7', { selector: 'title' }).length).toBeGreaterThan(0);
   });
 
-  it('reducción de peticiones: superadmin hace 10 consultas y las reservas por estado salen de un solo reporte', async () => {
+  it('reducción de peticiones: superadmin hace 11 consultas y las reservas por estado salen de un solo reporte', async () => {
     sesionAdmin('superadmin');
     api = instalarApiFalsa({
       'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', {}, 12),
@@ -454,12 +454,12 @@ describe('PW-34 · Errores visibles (nunca ceros ni listas vacías)', () => {
       'GET /admin/resenas': ejemploPagina('GET', '/admin/resenas', {}, 2),
       'GET /admin/reembolsos/pendientes': ejemploPagina('GET', '/admin/reembolsos/pendientes', {}, 0),
       'GET /admin/reportes/reservas': reporteDashboard('reservas', []),
-      'GET /admin/reportes/empresas': reporteDashboard('empresas', []),
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 0),
       'GET /admin/reportes/ingresos': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'ingresos' }),
     });
     irA(<AdminDashboardPage />);
     await screen.findByText('Reservas totales');
-    await waitFor(() => expect(api!.peticiones).toHaveLength(10));
+    await waitFor(() => expect(api!.peticiones).toHaveLength(11));
     // «Requieren revisión» (X7) y las últimas seis reservas; ninguna consulta por estado.
     const reservas = api.peticiones.filter((p) => p.ruta === '/admin/reservas');
     expect(reservas.map((p) => p.consulta.requiereRevision)).toHaveLength(2);
@@ -472,15 +472,16 @@ describe('PW-34 · Errores visibles (nunca ceros ni listas vacías)', () => {
       'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', {}, 12),
       'GET /admin/reembolsos/pendientes': ejemploPagina('GET', '/admin/reembolsos/pendientes', {}, 0),
       'GET /admin/reportes/reservas': reporteDashboard('reservas', []),
-      'GET /admin/reportes/empresas': reporteDashboard('empresas', []),
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', {}, 0),
       'GET /admin/reportes/ingresos': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'ingresos' }),
     });
     irA(<AdminDashboardPage />);
     await screen.findByText('Reservas totales');
-    await waitFor(() => expect(api!.peticiones).toHaveLength(6));
+    await waitFor(() => expect(api!.peticiones).toHaveLength(7));
     expect(api.peticiones.map((p) => p.ruta).sort()).toEqual([
+      '/admin/empresas',
+      '/admin/empresas',
       '/admin/reembolsos/pendientes',
-      '/admin/reportes/empresas',
       '/admin/reportes/ingresos',
       '/admin/reportes/reservas',
       '/admin/reservas',

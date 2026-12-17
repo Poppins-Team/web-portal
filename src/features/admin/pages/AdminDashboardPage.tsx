@@ -31,6 +31,7 @@ import { addDays, fechaSD, hoyEnSantoDomingo, horaSD, parseLocalDate, toISODate 
 import { dineroRD, fechaConDia, fechaCorta, hora12, primerNombre } from '@/utils/formato';
 import {
   adminBookingRepo,
+  adminCompanyRepo,
   adminFinanceRepo,
   adminReportRepo,
   adminReviewRepo,
@@ -96,7 +97,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   const verReservas = puede('view_bookings');
   const verReservasYReportes = puede('view_bookings', 'view_reports');
-  const verEmpresas = puede('view_companies', 'view_reports');
+  const verEmpresas = puede('view_companies');
   const verVerificaciones = puede('certify_companies');
   const verSoporte = puede('support_operations');
   const verIngresos = puede('view_payments', 'view_reports');
@@ -119,14 +120,8 @@ export const AdminDashboardPage: React.FC = () => {
     verReservas,
     true
   );
-  const empresas = useConsulta(
-    async () => {
-      const reporte = await adminReportRepo.get('empresas');
-      return Object.fromEntries(reporte.rows.map((f) => [f.key, f.count]));
-    },
-    verEmpresas,
-    true
-  );
+  const certificadas = useConsulta(async () => (await adminCompanyRepo.list({ ...UNO, estado: 'certificada' })).total, verEmpresas, true);
+  const empresasPendientes = useConsulta(async () => (await adminCompanyRepo.list({ ...UNO, estado: 'pendiente' })).total, verEmpresas, true);
   const verificaciones = useConsulta(
     async () => (await adminVerificationRepo.list({ ...UNO, estado: 'pendiente' })).total,
     verVerificaciones,
@@ -144,7 +139,7 @@ export const AdminDashboardPage: React.FC = () => {
   const ultimas = useConsulta(async () => (await adminBookingRepo.list({ pagina: 1, limite: 6 })).items, verReservas, true);
 
   const porEstado = (estadoReserva: AdminBookingStatus) => reservas.dato?.[estadoReserva] ?? 0;
-  const pendientes = empresas.dato?.pendiente ?? 0;
+  const pendientes = empresasPendientes.dato ?? 0;
 
   const mosaicos = [
     verReservasYReportes && {
@@ -169,12 +164,12 @@ export const AdminDashboardPage: React.FC = () => {
     verEmpresas && {
       icono: <Building2 />,
       color: 'ok' as const,
-      valor: empresas.dato && (empresas.dato.certificada ?? 0),
+      valor: certificadas.dato,
       etiqueta: 'Empresas certificadas',
-      sub: empresas.dato && `${pendientes} ${pendientes === 1 ? 'pendiente' : 'pendientes'} de certificar`,
+      sub: empresasPendientes.dato !== null && `${pendientes} ${pendientes === 1 ? 'pendiente' : 'pendientes'} de certificar`,
       tonoSub: 'warn' as const,
       ruta: '/admin/empresas',
-      ...estado(empresas),
+      ...estado(certificadas, empresasPendientes),
     },
     verVerificaciones && {
       icono: <ShieldCheck />,
@@ -237,7 +232,7 @@ export const AdminDashboardPage: React.FC = () => {
     },
     verEmpresas && {
       texto: 'Empresas pendientes de certificar',
-      cantidad: empresas.dato ? pendientes : '—',
+      cantidad: cantidad(empresasPendientes),
       tono: 'info' as const,
       ruta: '/admin/empresas?estado=pendiente',
       icono: <Building2 className="i14" />,

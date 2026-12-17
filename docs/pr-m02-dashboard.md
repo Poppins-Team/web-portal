@@ -15,7 +15,7 @@ Rama `ui/poppins-dashboard`, creada el 16-dic-2026 desde `dev` (`65ed0fd`, que y
 |---|---|---|---|---|---|
 | Reservas totales, gráfico y dona | `view_bookings` + `view_reports` | sí | sí | sí | sí |
 | Requieren revisión, últimas reservas | `view_bookings` | sí | sí | sí | sí |
-| Empresas certificadas | `view_companies` + `view_reports` | sí | sí | sí | sí |
+| Empresas certificadas y pendientes | `view_companies` | sí | sí | sí | sí |
 | Verificaciones pendientes | `certify_companies` | sí | sí | no | no |
 | Tickets abiertos, SLA vencido, reseñas reportadas | `support_operations` | sí | sí | sí | no |
 | Ingreso bruto del mes | `view_payments` + `view_reports` | sí | sí | sí | sí |
@@ -40,13 +40,13 @@ Pruebas nuevas: `dashboardEmpresa` (14), `dashboardAdmin` (15, incluye los cuatr
 
 Comparación lado a lado (fragmento a la izquierda, portal a la derecha) de V01 y V02 a 1440 y 390 px en [`docs/m02-comparacion/`](m02-comparacion/) (`Vnn-ancho.jpg`, más los `-ref.png`/`-app.png`). V01 mide lo mismo que el fragmento en ambos anchos. V02 difiere solo por la tarjeta «Primeros pasos» (función existente, se conserva), la fecha real del día y 5 reservas de ejemplo contra 6 del HTML. Consola sin errores ni advertencias. La captura se hizo con datos de prueba válidos al contrato, no con la API real.
 
-## Consultas para Randy
+## Consultas para Randy (respondidas el 16-dic-2026)
 
 1. **Tickets en el dashboard de empresa.** La orden (§6.1) los menciona, pero el fragmento no los muestra. Se siguió el fragmento.
-2. **`GET /admin/reportes/empresas` sin rango.** No se sabe si cuenta todas las empresas o solo las creadas en el rango por defecto (antes el mosaico usaba el total de `GET /admin/empresas`). Hay que confirmarlo con la API real.
-3. **«Reservas totales».** Ahora es la suma de los 12 meses del reporte (antes, el total histórico de la lista).
+2. **Empresas del mosaico (corrección de la orden).** `GET /admin/reportes/empresas` sin rango solo cuenta las empresas creadas en los últimos 30 días (y el rango máximo es de un año), así que no sirve. Respuesta de Randy: el mosaico y la alerta usan los totales de `GET /admin/empresas?estado=certificada&limite=1` y `?estado=pendiente&limite=1`. Ya no se pide el reporte de empresas; el dashboard admin pasa a 11 consultas (7 para finanzas) y como mucho 3 en vuelo. Como `GET /admin/empresas` solo exige `view_companies` (los cuatro niveles), el mosaico ya no pide además `view_reports`; para ningún nivel cambia lo que se ve.
+3. **«Reservas totales».** Aprobado: es la suma de los 12 meses del reporte.
 4. **Rutas de filtro.** Se usan las reales, no las abreviadas del prototipo: `/empresa/reservas?requiereRevision=true`, `/admin/pagos?vista=pendientes` (en vez de `?tab=reembolsos`), `/admin/resenas?estadoModeracion=reportada`, `/admin/soporte?sla=vencido`, `/admin/empresas?estado=pendiente`.
-5. **Estado «Agendada».** El HTML lo muestra en reservas de empresa, pero el contrato de `/empresa/reservas` no lo admite; manda el contrato.
+5. **Estado «Agendada».** Aprobado por ahora; se revisa cuando M03 copie el contrato nuevo. El HTML lo muestra en reservas de empresa, pero el contrato de `/empresa/reservas` no lo admite.
 6. **Funciones que se conservan** aunque el HTML no las traiga: «Primeros pasos», aviso de error con «Reintentar», tope de 3 consultas.
 7. **Botones del encabezado admin.** «Reportes» solo con `view_reports` y `view_bookings`; «Supervisar reservas» solo con `view_bookings`. «Ingreso bruto del mes» exige además `view_payments`.
 8. **Plurales.** Textos dinámicos con «1 reseña/reseñas», «1 pendiente/pendientes», «1 reserva/reservas».
