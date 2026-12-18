@@ -1,72 +1,62 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Eye, HousePlus, Pause, Play, Trash2, UserPlus } from 'lucide-react';
+import { PageHead } from '@/components/ui/PageHead';
+import { Conteos } from '@/components/ui/Mosaicos';
+import { Buscador } from '@/components/ui/Buscador';
+import { FiltrosEstado, type OpcionEstado } from '@/components/ui/FiltrosEstado';
+import { BotonLimpiar, CampoFiltro, FechaFiltro, SelectFiltro, TarjetaFiltros } from '@/components/ui/TarjetaFiltros';
+import { Tabla, type ColumnaTabla } from '@/components/ui/Tabla';
+import { Badge } from '@/components/ui/Badge';
+import { Avatar, Resaltado } from '@/components/ui/Persona';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Paginador } from '@/components/ui/Paginador';
+import { TarjetaTablaEsqueleto } from '@/components/ui/EsqueletoPagina';
+import { useConsulta } from '@/hooks/useConsulta';
+import { useContadoresEstado } from '@/hooks/useContadoresEstado';
+import { showToast } from '@/utils/toast';
+import { fechaLarga } from '@/utils/formato';
+import { fechaSD } from '@/utils/dates';
 import { adminUserRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
-import { NIVEL_ETIQUETA as ROLE_LABELS } from '../niveles';
-import type { AccountRole, AccountStatus, AdminRole, UserAccount, UserAccountDetail } from '../types';
+import { NIVEL_ETIQUETA } from '../niveles';
+import { FiltroActivo } from '../components/Filtros';
+import { mensajeError } from '../components/Lista';
 import { useListaServidor, useParamsUrl } from '../hooks';
-import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
-import { CampoBusqueda, FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
-import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
-import { ReservasEnConflicto } from '../components/ReservasEnConflicto';
-import { reservasDelConflicto, type ReservaAsignada } from '@/features/staff/conflictos';
-import { Drawer } from '@/components/ui/Drawer';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { getErrorMessage } from '@/lib/api';
-import { VERSION_POLITICA } from '@/config/politica';
-import { showToast } from '@/utils/toast';
-import { formatDateShort } from '@/utils/format';
-import { fechaSD } from '@/utils/dates';
-import { BotonNuevo } from '../gestion/BotonNuevo';
-import { NuevoHogar } from '../hogares/NuevoHogar';
-import { GestionHogar } from '../hogares/GestionHogar';
+import type { AccountRole, AccountStatus, AdminRole, UserAccount } from '../types';
+import { useAccionesCuenta } from '../usuarios/AccionesCuenta';
+import { PanelNuevoAdmin, PanelNuevoHogar } from '../usuarios/PanelesCuenta';
+import { ESTADO_CUENTA, esRol, ROL_CHIP, ROL_COLOR, ROL_ETIQUETA, ROL_TONO, ROLES } from '../usuarios/comun';
 import { AVISO_CORREO_NO_ENVIADO } from '../hogares/comun';
 
-type NivelAsignable = Exclude<AdminRole, 'superadmin'>;
-
-const ROLES: { valor: '' | AccountRole; etiqueta: string }[] = [
-  { valor: '', etiqueta: 'Todos' },
-  { valor: 'hogar', etiqueta: 'Hogar' },
-  { valor: 'responsable', etiqueta: 'Responsables' },
-  { valor: 'personal', etiqueta: 'Personal' },
-  { valor: 'administrador', etiqueta: 'Administradores' },
+const ESTADOS: Array<[string, string]> = [
+  ['', 'Cualquier estado'],
+  ['activa', 'Activas'],
+  ['suspendida', 'Suspendidas'],
+  ['invitada', 'Invitadas'],
 ];
 
-const ESTADOS: { valor: '' | AccountStatus; etiqueta: string }[] = [
-  { valor: '', etiqueta: 'Cualquier estado' },
-  { valor: 'activa', etiqueta: 'Activas' },
-  { valor: 'suspendida', etiqueta: 'Suspendidas' },
-  { valor: 'invitada', etiqueta: 'Invitadas' },
+const NIVELES: Array<[string, string]> = [['', 'Cualquier nivel'], ...(Object.keys(NIVEL_ETIQUETA) as AdminRole[]).map((n): [string, string] => [n, NIVEL_ETIQUETA[n]])];
+
+const ORDEN: Array<[string, string]> = [
+  ['', 'Más recientes primero'],
+  ['nombre', 'Nombre (A–Z)'],
 ];
-
-const ORDEN = [
-  { valor: 'fechaCreacion', etiqueta: 'Fecha de alta' },
-  { valor: 'nombre', etiqueta: 'Nombre' },
-];
-
-const NIVELES = (Object.keys(ROLE_LABELS) as AdminRole[]).map((n) => ({ valor: n, etiqueta: ROLE_LABELS[n] }));
-
-/** Entidad con la que la bitácora anota cada rol (`entityOf` del backend). */
-const ENTIDAD_BITACORA: Record<AccountRole, string> = {
-  hogar: 'usuario',
-  responsable: 'responsable_empresa',
-  personal: 'personal',
-  administrador: 'administrador',
-};
 
 /**
- * A03 · Gestión de usuarios (/admin/usuarios). Lista de los cuatro roles con filtros del servidor en
- * la URL (rol, estado, nivel, empresa, rango de alta, búsqueda `q` y orden). El detalle se abre en un
- * panel lateral (`?id=rol.id`) con el historial de la bitácora. Las acciones dependen de
- * `manage_accounts` y `manage_admins` (capacidades de `GET /yo`).
- *
- * Hogares (ORDEN-ALAN-WEB-5 Y3): alta con "Nuevo hogar" y, en el detalle, sus datos, direcciones, teléfonos y
- * métodos de pago (`manage_households` para escribir, `view_accounts` para ver).
+ * M07-V01 · Usuarios (`/admin/usuarios`): las cuentas de los cuatro roles, con los filtros del servidor en la URL (rol, estado, nivel, empresa,
+ * alta desde, búsqueda `q` y orden). El número de cada chip es el `total` real con los demás filtros. Cada fila lleva «Ver» (el perfil es una
+ * página: `/admin/usuarios/:rol/:id`), «Suspender o Reactivar» (`manage_accounts`) y «Eliminar» (`manage_admins`, como antes). «Nuevo hogar»
+ * (`manage_households`) y «Nuevo administrador» (`manage_admins`) abren sus paneles. `?id=rol.id` (el panel lateral de antes) lleva al perfil.
  */
 export const AdminUsersPage: React.FC = () => {
   const puede = usePuede();
   const url = useParamsUrl();
-  const rol = url.get('rol') as '' | AccountRole;
+  const navigate = useNavigate();
+
+  const rolUrl = url.get('rol');
+  const rol: '' | AccountRole = esRol(rolUrl) ? rolUrl : '';
   const estado = url.get('estado') as '' | AccountStatus;
   const q = url.get('q');
   const nivel = url.get('nivel') as '' | AdminRole;
@@ -75,511 +65,240 @@ export const AdminUsersPage: React.FC = () => {
   const hasta = url.get('hasta');
   const orden = url.get('orden');
   const direccion = url.get('direccion');
-  const navigate = useNavigate();
 
-  const lista = useListaServidor(
-    () =>
-      adminUserRepo.list({
-        rol: rol || undefined,
-        estado: estado || undefined,
-        q,
-        nivel: nivel || undefined,
-        idEmpresa,
-        desde,
-        hasta,
-        orden: (orden || undefined) as 'nombre' | undefined,
-        direccion: (direccion || undefined) as 'asc' | undefined,
-        pagina: url.pagina,
-        limite: TAMANO_PAGINA_ADMIN,
-      }),
-    [rol, estado, q, nivel, idEmpresa, desde, hasta, orden, direccion, url.pagina].join('|')
-  );
+  const [nuevoHogar, setNuevoHogar] = useState(false);
+  const [nuevoAdmin, setNuevoAdmin] = useState(false);
 
-  const [createOpen, setCreateOpen] = useState(false);
-  const [creandoHogar, setCreandoHogar] = useState(false);
-  /** Hogar recién creado cuyo correo para fijar la contraseña no salió (`correoEnviado: false`). */
-  const [sinCorreo, setSinCorreo] = useState<string | null>(null);
-  const [newNombres, setNewNombres] = useState('');
-  const [newApellidos, setNewApellidos] = useState('');
-  const [newEmail, setNewEmail] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [newLevel, setNewLevel] = useState<NivelAsignable>('soporte');
+  const pedir = (r: '' | AccountRole, pagina: number, limite: number) =>
+    adminUserRepo.list({
+      rol: r || undefined,
+      estado: estado || undefined,
+      q,
+      nivel: nivel || undefined,
+      idEmpresa,
+      desde,
+      hasta,
+      orden: (orden || undefined) as 'nombre' | undefined,
+      direccion: (direccion || undefined) as 'asc' | undefined,
+      pagina,
+      limite,
+    });
 
-  const [credTarget, setCredTarget] = useState<UserAccount | null>(null);
-  const [credEmail, setCredEmail] = useState('');
-  const [credPassword, setCredPassword] = useState('');
+  const filtrosClave = [estado, q, nivel, idEmpresa, desde, hasta].join('|');
+  const lista = useListaServidor(() => pedir(rol, url.pagina, TAMANO_PAGINA_ADMIN), [rol, filtrosClave, orden, direccion, url.pagina].join('|'), true);
 
-  const [deleteTarget, setDeleteTarget] = useState<UserAccount | null>(null);
-  /** DEC-05: el 409 `staff_has_assignments` abre este diálogo, que ofrece forzar la acción. */
-  const [forzar, setForzar] = useState<{ target: UserAccount; accion: 'suspender' | 'eliminar'; reservas: ReservaAsignada[] } | null>(null);
-  const [detail, setDetail] = useState<UserAccountDetail | null>(null);
-  const [detailError, setDetailError] = useState<unknown>(null);
-  const [saving, setSaving] = useState(false);
+  const { contadores } = useContadoresEstado({
+    estados: ['', ...ROLES],
+    clave: `admin-usuarios|${filtrosClave}`,
+    consultar: async (r) => (await pedir(r as '' | AccountRole, 1, 1)).total,
+  });
+  const opcionesRol: OpcionEstado[] = [
+    { valor: '', etiqueta: 'Todos', contador: contadores[''] ?? null },
+    ...ROLES.map((r) => ({ valor: r, etiqueta: ROL_CHIP[r], contador: contadores[r] ?? null })),
+  ];
 
-  const canManage = puede('manage_accounts');
-  const canManageAdmins = puede('manage_admins');
+  // Los cuatro números de arriba y el subtítulo cuentan todas las cuentas, sin los filtros de la pantalla.
+  const totales = useConsulta(async () => {
+    const [todas, ...porRol] = await Promise.all([undefined, ...ROLES].map((r) => adminUserRepo.list({ rol: r, pagina: 1, limite: 1 })));
+    return { todas: todas.total, porRol: porRol.map((p) => p.total) };
+  });
 
-  // D-1: la URL guarda la cuenta abierta como "rol.id" (la ruta del detalle necesita los dos).
-  const [rolAbierto, idAbierto] = url.abierto.split('.') as [AccountRole | '', string | undefined];
-  const loadDetail = useCallback(async (r: AccountRole | '', id: string | undefined) => {
-    setDetail(null);
-    setDetailError(null);
-    if (!r || !id) return;
-    try {
-      setDetail(await adminUserRepo.getById(r, id));
-    } catch (err) {
-      setDetailError(err);
-    }
-  }, []);
+  const acciones = useAccionesCuenta(() => void lista.recargar());
 
-  useEffect(() => {
-    void loadDetail(rolAbierto, idAbierto);
-  }, [rolAbierto, idAbierto, loadDetail]);
+  // El panel lateral de antes (`?id=rol.id`) pasó a la página del perfil.
+  if (url.abierto) {
+    const [r, id] = url.abierto.split('.');
+    if (esRol(r) && id) return <Navigate to={`/admin/usuarios/${r}/${id}`} replace />;
+  }
 
-  /** Después de editar el hogar: el detalle se actualiza sin vaciarse, para no perder las secciones abiertas. */
-  const refrescarDetalle = async () => {
-    if (rolAbierto && idAbierto) {
-      try {
-        setDetail(await adminUserRepo.getById(rolAbierto, idAbierto));
-      } catch (err) {
-        setDetailError(err);
-      }
-    }
-    await lista.recargar();
-  };
+  const hayFiltros = Boolean(rol || estado || q || nivel || idEmpresa || desde || hasta || orden);
+  const limpiar = () => url.set({ rol: undefined, estado: undefined, q: undefined, nivel: undefined, idEmpresa: undefined, desde: undefined, hasta: undefined, orden: undefined, direccion: undefined });
 
-  const openDetail = (u: UserAccount) => url.abrir(`${u.role}.${u.id}`);
+  const puedeSuspender = puede('manage_accounts');
+  const puedeEliminar = puede('manage_admins');
 
-  const handleCreateAdmin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await adminUserRepo.createAdmin({
-        nombres: newNombres,
-        apellidos: newApellidos,
-        correo: newEmail,
-        contrasena: newPassword,
-        nivel: newLevel,
-        versionPolitica: VERSION_POLITICA,
-      });
-      setCreateOpen(false);
-      setNewNombres('');
-      setNewApellidos('');
-      setNewEmail('');
-      setNewPassword('');
-      showToast('Administrador creado correctamente.', 'success');
-      await lista.recargar();
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo crear el administrador.'), 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleChangeLevel = async (target: UserAccount, nivel: NivelAsignable) => {
-    try {
-      await adminUserRepo.changeAdminLevel(target.id, nivel);
-      showToast(`Nivel de ${target.name} actualizado a ${ROLE_LABELS[nivel]}.`, 'success');
-      await lista.recargar();
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo cambiar el nivel.'), 'error');
-    }
-  };
-
-  const handleToggleStatus = async (target: UserAccount) => {
-    const suspender = target.status !== 'suspendida';
-    try {
-      if (suspender) await adminUserRepo.suspend(target.role, target.id);
-      else await adminUserRepo.reactivate(target.role, target.id);
-      showToast(`Cuenta de ${target.name} ${suspender ? 'suspendida' : 'reactivada'}.`, 'success');
-      await Promise.all([lista.recargar(), idAbierto ? loadDetail(rolAbierto, idAbierto) : undefined]);
-    } catch (err) {
-      const reservas = suspender ? reservasDelConflicto(err) : null;
-      if (reservas) setForzar({ target, accion: 'suspender', reservas });
-      else showToast(getErrorMessage(err, 'No se pudo cambiar el estado.'), 'error');
-    }
-  };
-
-  /** Repite la acción con `forzar`: el servidor marca las reservas confirmadas del personal para revisión. */
-  const handleForzar = async () => {
-    if (!forzar) return;
-    const { target, accion } = forzar;
-    setSaving(true);
-    try {
-      if (accion === 'suspender') {
-        await adminUserRepo.suspend(target.role, target.id, { forzar: true });
-        showToast(`Cuenta de ${target.name} suspendida. Sus reservas confirmadas quedaron marcadas para revisión.`, 'warning');
-      } else {
-        const resultado = await adminUserRepo.remove(target.role, target.id, { forzar: true });
-        showToast(
-          `${resultado === 'anonimizado' ? 'Se anonimizaron los datos de la cuenta' : 'Cuenta eliminada'}. Sus reservas confirmadas quedaron marcadas para revisión.`,
-          'warning'
+  const columnas: ColumnaTabla<UserAccount>[] = [
+    {
+      clave: 'cuenta',
+      titulo: 'Cuenta',
+      sinEtiqueta: true,
+      celda: (c) => (
+        <div className="person">
+          <Avatar nombre={c.name} color={ROL_COLOR[c.role]} />
+          <div style={{ minWidth: 0 }}>
+            <div className="n">
+              <Resaltado texto={c.name} buscado={q} />
+            </div>
+            <div className="e">
+              <Resaltado texto={c.email} buscado={q} />
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    { clave: 'rol', titulo: 'Rol', celda: (c) => <Badge tono={ROL_TONO[c.role]} sinPunto>{ROL_ETIQUETA[c.role]}</Badge> },
+    {
+      clave: 'nivel',
+      titulo: 'Nivel / Empresa',
+      celda: (c) =>
+        c.adminLevel ? (
+          NIVEL_ETIQUETA[c.adminLevel]
+        ) : c.companyName ? (
+          <Resaltado texto={c.companyName} buscado={q} />
+        ) : (
+          <span className="faint">—</span>
+        ),
+    },
+    {
+      clave: 'estado',
+      titulo: 'Estado',
+      celda: (c) => (c.status ? <Badge tono={ESTADO_CUENTA[c.status][1]}>{ESTADO_CUENTA[c.status][0]}</Badge> : <span className="faint">—</span>),
+    },
+    { clave: 'alta', titulo: 'Alta', celda: (c) => fechaLarga(fechaSD(c.createdAt)) },
+    {
+      clave: 'acciones',
+      titulo: 'Acciones',
+      num: true,
+      celda: (c) => {
+        const esAdmin = c.role === 'administrador';
+        const suspendida = c.status === 'suspendida';
+        const esSuper = esAdmin && c.adminLevel === 'superadmin';
+        return (
+          <div className="rowacts">
+            <Link className="btn sm" to={`/admin/usuarios/${c.role}/${c.id}`}>
+              <Eye className="i14" />
+              Ver
+            </Link>
+            {puedeSuspender && (
+              <button
+                type="button"
+                className="btn sm"
+                disabled={esAdmin}
+                title={esAdmin ? 'Las cuentas de administrador no se suspenden: cambia su nivel o elimínala.' : undefined}
+                onClick={() => acciones.pedirSuspension(c)}
+              >
+                {suspendida ? <Play className="i14" /> : <Pause className="i14" />}
+                {suspendida ? 'Reactivar' : 'Suspender'}
+              </button>
+            )}
+            {puedeEliminar && (
+              <button
+                type="button"
+                className="btn sm dg"
+                disabled={esSuper}
+                title={esSuper ? 'El superadministrador no se puede eliminar.' : undefined}
+                onClick={() => acciones.pedirEliminar(c)}
+              >
+                <Trash2 className="i14" />
+                Eliminar
+              </button>
+            )}
+          </div>
         );
-      }
-      setForzar(null);
-      await Promise.all([lista.recargar(), idAbierto ? loadDetail(rolAbierto, idAbierto) : undefined]);
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo completar la acción.'), 'error');
-      setForzar(null);
-    } finally {
-      setSaving(false);
-    }
-  };
+      },
+    },
+  ];
 
-  const handleSaveCredentials = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!credTarget) return;
-    setSaving(true);
-    try {
-      await adminUserRepo.updateCredentials(credTarget.role, credTarget.id, {
-        correo: credEmail.trim() !== credTarget.email ? credEmail : undefined,
-        contrasena: credPassword || undefined,
-      });
-      setCredTarget(null);
-      setCredPassword('');
-      showToast('Credenciales actualizadas.', 'success');
-      await lista.recargar();
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudieron actualizar las credenciales.'), 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    setSaving(true);
-    try {
-      const resultado = await adminUserRepo.remove(deleteTarget.role, deleteTarget.id);
-      setDeleteTarget(null);
-      showToast(
-        resultado === 'anonimizado'
-          ? 'La cuenta tenía historial: se anonimizaron sus datos personales.'
-          : 'Cuenta eliminada correctamente.',
-        'success'
-      );
-      await lista.recargar();
-    } catch (err) {
-      const reservas = reservasDelConflicto(err);
-      if (reservas) {
-        setForzar({ target: deleteTarget, accion: 'eliminar', reservas });
-        setDeleteTarget(null);
-      } else {
-        showToast(getErrorMessage(err, 'No se pudo eliminar la cuenta.'), 'error');
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
+  const totalGeneral = totales.dato?.todas;
+  const subtitulo = totalGeneral === undefined ? undefined : `${totalGeneral} cuentas de hogares, responsables, personal y administradores`;
+  const items = lista.data?.items ?? [];
 
   return (
-    <div className="proto-pane">
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        <Chips opciones={ROLES} valor={rol} onCambiar={(v) => url.set({ rol: v || undefined })} />
-        <select
-          className="fselect"
-          value={estado}
-          onChange={(e) => url.set({ estado: e.target.value || undefined })}
-          aria-label="Filtrar por estado"
-        >
-          {ESTADOS.map((o) => (
-            <option key={o.valor} value={o.valor}>
-              {o.etiqueta}
-            </option>
-          ))}
-        </select>
-        <CampoBusqueda valor={q} onCambiar={(v) => url.set({ q: v })} placeholder="Buscar por nombre o correo…" etiqueta="Buscar cuentas" />
-        <BotonNuevo capacidad="manage_households" etiqueta="Nuevo hogar" onClick={() => setCreandoHogar(true)} />
-        <BotonNuevo capacidad="manage_admins" etiqueta="Nuevo administrador" onClick={() => setCreateOpen(true)} />
-      </div>
-
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        <FiltroSelect etiqueta="Nivel" valor={nivel} opciones={NIVELES} onCambiar={(v) => url.set({ nivel: v })} />
-        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
-        <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
-        {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
-      </div>
-
-      <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-        <EstadoLista
-          data={lista.data}
-          loading={lista.loading}
-          error={lista.error}
-          onRetry={lista.recargar}
-          fallback="No se pudieron cargar las cuentas."
-          vacio="No hay cuentas con estos filtros."
-          onPagina={url.setPagina}
-        >
-          {(items) => (
-            <table className="proto-table">
-              <thead>
-                <tr>
-                  <th>Cuenta</th>
-                  <th>Rol</th>
-                  <th>Nivel / Empresa</th>
-                  <th>Estado</th>
-                  <th>Alta</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((u) => (
-                  <tr key={`${u.role}-${u.id}`}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{u.name}</div>
-                      <div className="proto-muted" style={{ fontSize: 11 }}>
-                        {u.email}
-                      </div>
-                    </td>
-                    <td>
-                      <span className="proto-badge b-tang">{u.role}</span>
-                    </td>
-                    <td>
-                      {u.role === 'administrador' && canManageAdmins && u.adminLevel !== 'superadmin' ? (
-                        <select
-                          className="fselect"
-                          value={u.adminLevel ?? 'soporte'}
-                          onChange={(e) => handleChangeLevel(u, e.target.value as NivelAsignable)}
-                          aria-label={`Nivel de ${u.name}`}
-                        >
-                          <option value="soporte">Soporte</option>
-                          <option value="operaciones">Operaciones</option>
-                          <option value="finanzas">Finanzas</option>
-                        </select>
-                      ) : (
-                        <span>{u.adminLevel ? ROLE_LABELS[u.adminLevel] : (u.companyName ?? '—')}</span>
-                      )}
-                    </td>
-                    <td>
-                      {u.status ? (
-                        <span className={`proto-badge ${u.status === 'activa' ? 'b-ok' : 'b-wine'}`}>{u.status}</span>
-                      ) : (
-                        <span className="proto-muted">—</span>
-                      )}
-                    </td>
-                    <td>{formatDateShort(fechaSD(u.createdAt))}</td>
-                    <td>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <button className="tbtn" onClick={() => openDetail(u)}>
-                          Ver
-                        </button>
-                        {canManage && (u.role !== 'administrador' || canManageAdmins) && (
-                          <button
-                            className="tbtn"
-                            onClick={() => {
-                              setCredTarget(u);
-                              setCredEmail(u.email);
-                              setCredPassword('');
-                            }}
-                          >
-                            Credenciales
-                          </button>
-                        )}
-                        {canManage && u.role !== 'administrador' && (
-                          <button className="tbtn" onClick={() => handleToggleStatus(u)}>
-                            {u.status === 'suspendida' ? 'Reactivar' : 'Suspender'}
-                          </button>
-                        )}
-                        {canManageAdmins && (
-                          <button className="tbtn dg" onClick={() => setDeleteTarget(u)}>
-                            Eliminar
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </EstadoLista>
-      </div>
-
-      <PanelDetalle
-        abierto={creandoHogar}
-        onCerrar={() => setCreandoHogar(false)}
-        titulo="Nuevo hogar"
-        descripcion="La cuenta se crea sin contraseña: le llega un correo para fijarla."
-      >
-        {creandoHogar && (
-          <NuevoHogar
-            onCreado={(cuenta, correoEnviado) => {
-              setCreandoHogar(false);
-              setSinCorreo(correoEnviado ? null : cuenta.id);
-              showToast(`Creamos la cuenta de ${cuenta.name}.`, 'success');
-              void lista.recargar();
-              url.abrir(`hogar.${cuenta.id}`);
-            }}
-            onCancelar={() => setCreandoHogar(false)}
-          />
+    <>
+      <PageHead titulo="Usuarios" subtitulo={subtitulo}>
+        {puede('manage_households') && (
+          <button type="button" className="btn" onClick={() => setNuevoHogar(true)}>
+            <HousePlus className="i14" />
+            Nuevo hogar
+          </button>
         )}
-      </PanelDetalle>
+        {puede('manage_admins') && (
+          <button type="button" className="btn pri" onClick={() => setNuevoAdmin(true)}>
+            <UserPlus className="i14" />
+            Nuevo administrador
+          </button>
+        )}
+      </PageHead>
 
-      <Drawer
-        isOpen={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="Crear nuevo administrador"
-        description="Solo superadmin puede crear cuentas administrativas y asignar su nivel."
-        footer={
+      {totales.dato && (
+        <Conteos
+          items={[
+            { valor: totales.dato.porRol[0], etiqueta: 'Hogares', tono: 'tang' },
+            { valor: totales.dato.porRol[1], etiqueta: 'Responsables', tono: 'wine' },
+            { valor: totales.dato.porRol[2], etiqueta: 'Personal', tono: 'bad' },
+            { valor: totales.dato.porRol[3], etiqueta: 'Administradores', tono: 'neu' },
+          ]}
+        />
+      )}
+
+      <TarjetaFiltros
+        campos={
           <>
-            <button className="tbtn" onClick={() => setCreateOpen(false)}>
-              Cancelar
-            </button>
-            <button className="tbtn pri" onClick={handleCreateAdmin} disabled={saving}>
-              {saving ? 'Creando…' : 'Crear administrador'}
-            </button>
+            <CampoFiltro etiqueta="Buscar" ancho2>
+              <Buscador valor={q} onBuscar={(texto) => url.set({ q: texto })} etiqueta="Buscar cuentas" placeholder="Nombre, correo o empresa…" ocupado={lista.loading && Boolean(q)} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Estado">
+              <SelectFiltro valor={estado} etiquetaAria="Estado" opciones={ESTADOS} onCambiar={(v) => url.set({ estado: v })} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Nivel">
+              <SelectFiltro valor={nivel} etiquetaAria="Nivel" opciones={NIVELES} onCambiar={(v) => url.set({ nivel: v })} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Alta desde">
+              <FechaFiltro valor={desde} etiquetaAria="Alta desde" onCambiar={(v) => url.set({ desde: v })} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Orden">
+              <SelectFiltro valor={orden} etiquetaAria="Orden" opciones={ORDEN} onCambiar={(v) => url.set({ orden: v, direccion: v ? 'asc' : undefined })} />
+            </CampoFiltro>
           </>
         }
-      >
-        <form onSubmit={handleCreateAdmin} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <input type="text" placeholder="Nombres" value={newNombres} onChange={(e) => setNewNombres(e.target.value)} required style={estiloCampo} />
-          <input type="text" placeholder="Apellidos" value={newApellidos} onChange={(e) => setNewApellidos(e.target.value)} required style={estiloCampo} />
-          <input type="email" placeholder="Correo electrónico" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required style={estiloCampo} />
-          <input
-            type="password"
-            placeholder="Contraseña inicial (mínimo 8 caracteres)"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            required
-            minLength={8}
-            autoComplete="new-password"
-            style={estiloCampo}
-          />
-          <select value={newLevel} onChange={(e) => setNewLevel(e.target.value as NivelAsignable)} className="fselect" aria-label="Nivel">
-            <option value="soporte">Soporte</option>
-            <option value="operaciones">Operaciones</option>
-            <option value="finanzas">Finanzas</option>
-          </select>
-        </form>
-      </Drawer>
-
-      <Drawer
-        isOpen={Boolean(credTarget)}
-        onClose={() => setCredTarget(null)}
-        title={`Credenciales · ${credTarget?.name ?? ''}`}
-        footer={
+        fila2={
           <>
-            <button className="tbtn" onClick={() => setCredTarget(null)}>
-              Cancelar
-            </button>
-            <button className="tbtn pri" onClick={handleSaveCredentials} disabled={saving}>
-              {saving ? 'Guardando…' : 'Guardar'}
-            </button>
+            <FiltrosEstado opciones={opcionesRol} valor={rol} onCambiar={(v) => url.set({ rol: v })} />
+            {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
+            <span className="sp" />
+            <BotonLimpiar onClick={limpiar} />
           </>
         }
-      >
-        <form onSubmit={handleSaveCredentials} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <input type="email" value={credEmail} onChange={(e) => setCredEmail(e.target.value)} placeholder="Nuevo correo" style={estiloCampo} />
-          <input
-            type="password"
-            value={credPassword}
-            onChange={(e) => setCredPassword(e.target.value)}
-            placeholder="Nueva contraseña (vacío para no cambiar)"
-            autoComplete="new-password"
-            style={estiloCampo}
-          />
-        </form>
-      </Drawer>
-
-      <PanelDetalle
-        abierto={Boolean(idAbierto)}
-        onCerrar={url.cerrar}
-        titulo={detail?.name ?? 'Cuenta'}
-        descripcion={detail ? `${detail.role} · ${detail.email}` : undefined}
-      >
-        {detailError ? (
-          <p className="proto-muted">{mensajeError(detailError, 'No se pudo cargar la cuenta.')}</p>
-        ) : !detail ? (
-          <p className="proto-muted">Cargando…</p>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
-            {sinCorreo === detail.id && (
-              <p role="alert" style={{ margin: 0, padding: '8px 10px', borderRadius: 8, background: '#fff4e5', color: '#8a4b00', fontSize: 12.5 }}>
-                {AVISO_CORREO_NO_ENVIADO}
-              </p>
-            )}
-            <div>
-              Estado: {detail.status ?? '—'} · Alta: {formatDateShort(fechaSD(detail.createdAt))}
-              {detail.adminLevel ? ` · Nivel: ${ROLE_LABELS[detail.adminLevel]}` : ''}
-              {detail.companyName ? ` · Empresa: ${detail.companyName}` : ''}
-            </div>
-            <div>Teléfono: {detail.phone ?? '—'}</div>
-            <div>Reservas: {detail.totalBookings}</div>
-            <div>
-              <b>Tickets ({detail.tickets.length})</b>
-              {detail.tickets.map((t) => (
-                <div key={t.id} className="proto-muted">
-                  {t.code} · {t.type} · {t.status}
-                </div>
-              ))}
-            </div>
-            <div>
-              <b>Incidencias ({detail.incidents.length})</b>
-              {detail.incidents.map((i) => (
-                <div key={i.id} className="proto-muted">
-                  {i.type} · {i.status}
-                </div>
-              ))}
-            </div>
-            {(detail.role === 'hogar' || detail.role === 'personal') && puede('view_bookings') && (
-              <button
-                className="tbtn"
-                style={{ alignSelf: 'flex-start' }}
-                onClick={() => navigate(`/admin/reservas?${detail.role === 'hogar' ? 'idUsuario' : 'idPersonal'}=${detail.id}`)}
-              >
-                Ver sus reservas →
-              </button>
-            )}
-            <EspacioAcciones>
-              {canManage && detail.role !== 'administrador' && (
-                <button className="tbtn" style={{ alignSelf: 'flex-start' }} onClick={() => handleToggleStatus(detail)}>
-                  {detail.status === 'suspendida' ? 'Reactivar cuenta' : 'Suspender cuenta'}
-                </button>
-              )}
-            </EspacioAcciones>
-            {detail.role === 'hogar' && <GestionHogar cuenta={detail} onCambio={() => void refrescarDetalle()} />}
-            <HistorialBitacora entidad={ENTIDAD_BITACORA[detail.role]} idEntidad={detail.id} />
-          </div>
-        )}
-      </PanelDetalle>
-
-      <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDelete}
-        title={`¿Eliminar la cuenta de ${deleteTarget?.name ?? ''}?`}
-        description="Esta acción es irreversible. Si la cuenta tiene historial, se anonimizan sus datos personales."
-        confirmLabel="Sí, eliminar cuenta"
-        variant="danger"
-        isLoading={saving}
       />
 
-      <ConfirmDialog
-        isOpen={forzar !== null}
-        onCancel={() => setForzar(null)}
-        onConfirm={() => void handleForzar()}
-        title={`${forzar?.target.name ?? ''} tiene reservas asignadas`}
-        description={`No se ${forzar?.accion === 'eliminar' ? 'eliminó' : 'suspendió'} la cuenta. Puedes pedir a la empresa que reasigne estas reservas o forzar la acción: sus reservas confirmadas quedan marcadas para revisión y la empresa debe reasignarlas.`}
-        confirmLabel={forzar?.accion === 'eliminar' ? 'Forzar y eliminar' : 'Forzar y suspender'}
-        cancelLabel="Volver"
-        variant="danger"
-        isLoading={saving}
-      >
-        {forzar && (
+      <section className="card">
+        {lista.loading && !lista.data ? (
+          <TarjetaTablaEsqueleto filas={8} />
+        ) : lista.error || !lista.data ? (
+          <ErrorState message={mensajeError(lista.error, 'No se pudieron cargar las cuentas.')} onRetry={() => void lista.recargar()} />
+        ) : items.length === 0 ? (
+          <EmptyState title="No hay cuentas con estos filtros" description={hayFiltros ? 'Cambia el rol o el estado, o borra la búsqueda.' : 'Cuando se registre una cuenta, aparecerá aquí.'} />
+        ) : (
           <>
-            <ReservasEnConflicto
-              reservas={forzar.reservas}
-              titulo={forzar.reservas.length === 1 ? '1 reserva asignada:' : `${forzar.reservas.length} reservas asignadas:`}
-            />
-            {puede('view_bookings') && (
-              <button type="button" className="tbtn" onClick={() => navigate(`/admin/reservas?idPersonal=${forzar.target.id}`)}>
-                Ver sus reservas →
-              </button>
-            )}
+            <Tabla columnas={columnas} filas={items} idFila={(c) => `${c.role}-${c.id}`} />
+            <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="cuentas" onCambiar={url.setPagina} />
           </>
         )}
-      </ConfirmDialog>
-    </div>
+      </section>
+
+      {nuevoHogar && (
+        <PanelNuevoHogar
+          alCerrar={() => setNuevoHogar(false)}
+          alCrear={(cuenta, correoEnviado) => {
+            setNuevoHogar(false);
+            if (correoEnviado) showToast(`Creamos la cuenta de ${cuenta.name}. Le llegó el correo para crear su contraseña.`, 'success');
+            else showToast(`Creamos la cuenta de ${cuenta.name}. ${AVISO_CORREO_NO_ENVIADO}.`, 'warning');
+            navigate(`/admin/usuarios/hogar/${cuenta.id}`);
+          }}
+        />
+      )}
+      {nuevoAdmin && (
+        <PanelNuevoAdmin
+          alCerrar={() => setNuevoAdmin(false)}
+          alCrear={(cuenta) => {
+            setNuevoAdmin(false);
+            showToast(`Creamos a ${cuenta.name} con nivel ${cuenta.adminLevel ? NIVEL_ETIQUETA[cuenta.adminLevel] : ''}.`, 'success');
+            void lista.recargar();
+          }}
+        />
+      )}
+      {acciones.dialogos}
+    </>
   );
 };
 
