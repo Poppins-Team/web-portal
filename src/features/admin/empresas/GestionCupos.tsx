@@ -33,7 +33,7 @@ const CAPACIDAD_MAX = 50;
 const DIAS_MAXIMOS = 31;
 let contador = 0;
 
-const nombreDia = (fecha: string) => DIAS[(parseLocalDate(fecha).getDay() + 6) % 7].slice(0, 3);
+const nombreDia = (fecha: string) => DIAS[(parseLocalDate(fecha).getDay() + 6) % 7];
 const capacidadValida = (texto: string, minimo: number) => /^\d+$/.test(texto.trim()) && Number(texto) >= Math.max(CAPACIDAD_MIN, minimo) && Number(texto) <= CAPACIDAD_MAX;
 
 /** M08-V12 · «Cupos»: lista de cupos del rango con sus ocupados, edición de fecha, horario y capacidad, cupos nuevos y borrado de los que no tienen reservas. */

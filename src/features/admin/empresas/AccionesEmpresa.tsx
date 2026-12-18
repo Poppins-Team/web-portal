@@ -118,7 +118,7 @@ export function useAccionesEmpresa(alTerminar: (hecho: Accion) => void) {
       onConfirm={() => void confirmar()}
       onCancel={cerrar}
     >
-      <FormError message={error ?? undefined} />
+      {error && <FormError message={error} />}
     </ConfirmDialog>
   ) : accion === 'rechazar' ? (
     <ConfirmDialog
@@ -237,7 +237,7 @@ export function useAccionesEmpresa(alTerminar: (hecho: Accion) => void) {
       onConfirm={() => void confirmar()}
       onCancel={cerrar}
     >
-      <FormError message={error ?? undefined} />
+      {error && <FormError message={error} />}
     </ConfirmDialog>
   );
 
