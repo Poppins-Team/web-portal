@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CalendarDays, Play, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ESTADO_RESERVA } from '@/components/ui/estadosInsignia';
 import { staffRepository } from '@/repositories';
 import { getErrorMessage } from '@/lib/api';
-import { formatDateTime } from '@/utils/format';
-import { STATUS_LABELS } from '@/utils/metrics';
+import { fechaHoraDeReserva } from '@/features/reservas/formato';
 import type { BookingStatus } from '@/types';
 import { reservasDelConflicto, type ReservaAsignada } from './conflictos';
 
@@ -29,36 +30,52 @@ const TEXTOS: Record<AccionCuenta, { titulo: string; efecto: string; boton: stri
   },
 };
 
+const nombreEstado = (estado: string): string => ESTADO_RESERVA[estado as BookingStatus]?.[0] ?? estado;
+
 interface Props {
   accion: AccionCuenta | null;
   persona: { id: string; name: string } | null;
+  /**
+   * Reservas vivas que la ficha ya conoce. Si las hay, «Suspender» las muestra desde el principio (M06-P03) y manda a
+   * sus reservas sin llamar a la API; si no, la API decide y, con 409, el diálogo muestra la lista que ella entrega.
+   */
+  vivas?: ReservaAsignada[];
   /** Se llama tras el cambio, con el texto para el aviso. */
   alTerminar: (mensaje: string) => void;
   alCancelar: () => void;
+  /** «Ir a sus reservas»; por defecto, la bandeja de Reservas. */
+  alIrAReservas?: () => void;
 }
 
 /**
- * Suspender, reactivar o eliminar al personal con confirmación (regla 2 de la orden). DEC-05: si tiene
- * reservas vivas, la API responde 409 `staff_has_assignments` con la lista; el diálogo la muestra y pide
- * reasignarlas o cancelarlas primero (la empresa no puede forzar).
+ * M06-P03 y M06-P04 · Suspender, reactivar o eliminar al personal con confirmación. DEC-05: con reservas vivas la
+ * empresa no puede forzar; el diálogo pide reasignarlas o cancelarlas primero y lleva a las reservas de la persona.
  */
-export const DialogoCuentaPersonal: React.FC<Props> = ({ accion, persona, alTerminar, alCancelar }) => {
+export const DialogoCuentaPersonal: React.FC<Props> = ({ accion, persona, vivas, alTerminar, alCancelar, alIrAReservas }) => {
   const navigate = useNavigate();
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [reservas, setReservas] = useState<ReservaAsignada[] | null>(null);
+  const [delServidor, setDelServidor] = useState<ReservaAsignada[] | null>(null);
 
   const cerrar = () => {
     setError(null);
-    setReservas(null);
+    setDelServidor(null);
     alCancelar();
   };
 
+  if (!accion || !persona) return null;
+  const textos = TEXTOS[accion];
+  const conocidas = accion === 'suspender' && vivas && vivas.length > 0 ? vivas : null;
+  const reservas = delServidor ?? conocidas;
+
   const confirmar = async () => {
-    if (!accion || !persona) return;
+    if (reservas) {
+      cerrar();
+      (alIrAReservas ?? (() => navigate('/empresa/reservas')))();
+      return;
+    }
     setOcupado(true);
     setError(null);
-    setReservas(null);
     try {
       if (accion === 'suspender') {
         await staffRepository.suspend(persona.id);
@@ -76,48 +93,53 @@ export const DialogoCuentaPersonal: React.FC<Props> = ({ accion, persona, alTerm
       }
     } catch (err) {
       const lista = reservasDelConflicto(err);
-      if (lista) setReservas(lista);
+      if (lista) setDelServidor(lista);
       else setError(getErrorMessage(err, 'No se pudo completar la acción.'));
     } finally {
       setOcupado(false);
     }
   };
 
-  if (!accion || !persona) return null;
-  const textos = TEXTOS[accion];
-
   return (
     <ConfirmDialog
       isOpen
       title={`${textos.titulo} ${persona.name}`}
-      description={textos.efecto}
-      confirmLabel={reservas ? 'Intentar de nuevo' : textos.boton}
+      description={
+        reservas ? (
+          <>
+            <b style={{ color: 'var(--ink)' }}>Tiene {reservas.length === 1 ? '1 reserva asignada' : `${reservas.length} reservas asignadas`}.</b>{' '}
+            Reasígnalas a otra persona o cancélalas antes de {accion === 'eliminar' ? 'eliminarla' : 'suspenderla'}.
+          </>
+        ) : (
+          textos.efecto
+        )
+      }
+      confirmLabel={reservas ? 'Ir a sus reservas' : textos.boton}
       variant={accion === 'reactivar' ? 'primary' : 'danger'}
+      icon={accion === 'reactivar' ? <Play /> : accion === 'eliminar' ? <Trash2 /> : undefined}
       isLoading={ocupado}
-      onConfirm={confirmar}
+      onConfirm={() => void confirmar()}
       onCancel={cerrar}
     >
-      {reservas && (
-        <div role="alert" style={{ marginTop: 10, fontSize: 12.5 }} data-testid="reservas-asignadas">
-          <strong>Tiene {reservas.length === 1 ? '1 reserva asignada' : `${reservas.length} reservas asignadas`}.</strong>{' '}
-          Reasígnalas a otra persona o cancélalas antes de {accion === 'eliminar' ? 'eliminarla' : 'suspenderla'}.
-          <ul style={{ margin: '6px 0', paddingLeft: 18 }}>
-            {reservas.map((r) => (
-              <li key={r.codigo}>
-                {r.codigo} · {STATUS_LABELS[r.estado as BookingStatus] ?? r.estado} · {formatDateTime(r.fecha)}
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="tbtn" onClick={() => navigate('/empresa/reservas')}>
-            Ir a Reservas
-          </button>
-        </div>
-      )}
-      {error && (
-        <div role="alert" style={{ marginTop: 10, color: '#a8071a', fontSize: 12.5 }}>
-          {error}
-        </div>
-      )}
+      {reservas || error ? (
+        <>
+          {reservas && (
+            <ul className="rules" style={{ color: 'var(--ink)' }} data-testid="reservas-asignadas">
+              {reservas.map((r) => (
+                <li key={r.codigo}>
+                  <CalendarDays className="i14" />
+                  <b className="mono">{r.codigo}</b> · {nombreEstado(r.estado)} · {fechaHoraDeReserva(r.fecha)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && (
+            <div className="ferr" role="alert">
+              {error}
+            </div>
+          )}
+        </>
+      ) : null}
     </ConfirmDialog>
   );
 };

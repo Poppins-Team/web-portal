@@ -6,7 +6,8 @@ import { cn } from '@/utils/cn';
 interface ConfirmDialogProps {
   isOpen: boolean;
   title: string;
-  description: string;
+  /** Texto del diálogo; puede llevar una parte en negrita (como «Tiene 3 reservas asignadas.»). */
+  description: React.ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: 'danger' | 'primary';

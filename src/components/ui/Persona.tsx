@@ -52,7 +52,8 @@ export const Resaltado: React.FC<ResaltadoProps> = ({ texto, buscado }) => {
   const buscadoNormalizado = normalizar(buscado);
   const indice = textoNormalizado.indexOf(buscadoNormalizado);
 
-  if (indice === -1) {
+  // Sin búsqueda no hay nada que resaltar (un `<mark>` vacío dejaba una raya fina al inicio del texto).
+  if (!buscadoNormalizado || indice === -1) {
     return <>{texto}</>;
   }
 

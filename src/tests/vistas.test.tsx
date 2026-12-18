@@ -305,7 +305,7 @@ describe('PW-30 · Personal', () => {
     });
     irA(<StaffListView />);
     expect(await screen.findByText(/Rosa/)).toBeInTheDocument();
-    expect(screen.getByText('+ Agregar personal')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Agregar personal' })).toHaveAttribute('href', '/empresa/personal/nuevo');
     expect(api.peticiones[0].consulta.pagina).toBeUndefined();
   });
 
