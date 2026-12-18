@@ -1,4 +1,5 @@
 import React, { useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CalendarDays, CalendarRange, CircleAlert, Clock, Trash2, Users } from 'lucide-react';
 import { Drawer } from '@/components/ui/Drawer';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -203,7 +204,7 @@ export const PanelEditarCupo: React.FC<PanelEditarCupoProps> = ({ cupo, soloLect
               {cupo.bookings.map((r) => (
                 <li key={r.id}>
                   <CalendarDays className="i14" />
-                  <span className="mono">{r.code}</span> · {hora12(r.time)} · {r.staffName ?? 'Sin personal'}
+                  <Link className="mono" to={`/empresa/reservas/${r.id}`} title="Ver la reserva" style={{ color: 'var(--tang)', fontWeight: 600 }}>{r.code}</Link> · {hora12(r.time)} · {r.staffName ?? 'Sin personal'}
                 </li>
               ))}
             </ul>

@@ -645,6 +645,8 @@ describe('PW-82 · M04-P03 · Editar cupo', () => {
     expect(screen.getByText('Ya hay 1 reserva en este cupo: la capacidad no puede bajar de ahí.')).toBeInTheDocument();
     const reservas = screen.getByText('Reservas en este cupo').closest('.sumbox') as HTMLElement;
     expect(reservas).toHaveTextContent('POP-2122 · 09:00 a. m. · Carmen Duvalier');
+    // Cada reserva lleva a su detalle, desde donde se asigna o reasigna.
+    expect(within(reservas).getByRole('link', { name: 'POP-2122' })).toHaveAttribute('href', expect.stringMatching(/^\/empresa\/reservas\/.+/));
     expect(screen.queryByRole('button', { name: /Eliminar cupo/ })).not.toBeInTheDocument();
   });
 
