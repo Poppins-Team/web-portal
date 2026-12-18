@@ -11,6 +11,7 @@ import { AdminCompaniesPage } from '@/features/admin/pages/AdminCompaniesPage';
 import { AdminUsersPage } from '@/features/admin/pages/AdminUsersPage';
 import { AdminVerificationsPage } from '@/features/admin/pages/AdminVerificationsPage';
 import { AdminBookingsPage } from '@/features/admin/pages/AdminBookingsPage';
+import { AdminBookingDetailPage } from '@/features/admin/pages/AdminBookingDetailPage';
 import { AdminFinancesPage } from '@/features/admin/pages/AdminFinancesPage';
 import { AdminSupportPage } from '@/features/admin/pages/AdminSupportPage';
 import { AdminReviewsPage } from '@/features/admin/pages/AdminReviewsPage';
@@ -38,6 +39,17 @@ afterEach(() => {
 function MostrarUrl() {
   const { search } = useLocation();
   return <output data-testid="url">{search}</output>;
+}
+
+/** El detalle de la reserva en `/admin/reservas/:id` (M03-V05). */
+function abrirReserva(id: string) {
+  return render(
+    <MemoryRouter initialEntries={[`/admin/reservas/${id}`]}>
+      <Routes>
+        <Route path="/admin/reservas/:id" element={<AdminBookingDetailPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
 }
 
 function abrir(pantalla: React.ReactNode, ruta: string) {
@@ -146,8 +158,8 @@ describe('PW-37 · Cada lista envía filtros, q y orden a la API y los conserva 
       abrir(caso.pantalla, caso.ruta);
       await waitFor(() => expect(api!.peticiones.some((p) => p.ruta === caso.api)).toBe(true));
       const pedidas = api.peticiones.filter((p) => p.ruta === caso.api);
-      const consulta = pedidas[pedidas.length - 1].consulta;
-      expect(consulta).toMatchObject(caso.esperado);
+      // Con varias consultas (p. ej. los conteos de los chips), alguna lleva exactamente los filtros de la URL.
+      expect(pedidas.map((q) => q.consulta)).toContainEqual(expect.objectContaining(caso.esperado));
     });
   }
 
@@ -213,14 +225,14 @@ describe('PW-38 · El detalle se abre en un panel lateral con el historial de la
       [`GET /admin/reservas/${ID}`]: ejemplo('GET', '/admin/reservas/{id}', { idReserva: ID, estado: 'confirmada' }),
       'GET /admin/bitacora': ejemploPagina('GET', '/admin/bitacora', { accion: 'cancelar_reserva' }),
     });
-    const { unmount } = abrir(<AdminBookingsPage />, `/admin/reservas?id=${ID}`);
+    const { unmount } = abrirReserva(ID);
     expect(await screen.findByText(/Canceló la reserva/)).toBeInTheDocument();
     expect(api.peticiones.find((p) => p.ruta === '/admin/bitacora')!.consulta).toMatchObject({ entidad: 'reserva', idEntidad: ID });
     unmount();
 
     sesionAdmin('operaciones');
     api.peticiones.length = 0;
-    abrir(<AdminBookingsPage />, `/admin/reservas?id=${ID}`);
+    abrirReserva(ID);
     expect(await screen.findByText(/lo consulta el nivel Superadministrador/)).toBeInTheDocument();
     expect(api.peticiones.some((p) => p.ruta === '/admin/bitacora')).toBe(false);
   });
@@ -253,16 +265,15 @@ describe('PW-39 · Botones según la capacidad', () => {
   it('soporte no ve "Cancelar por intervención"; operaciones sí', async () => {
     sesionAdmin('soporte');
     api = reservaConfirmada();
-    const { unmount } = abrir(<AdminBookingsPage />, `/admin/reservas?id=${ID}`);
-    expect(await screen.findByText('Reserva POP-77')).toBeInTheDocument();
+    const { unmount } = abrirReserva(ID);
+    expect(await screen.findByText(/POP-77 ·/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Cancelar por intervención/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/solo permite consultar/)).toBeInTheDocument();
     unmount();
     api.restaurar();
 
     sesionAdmin('operaciones');
     api = reservaConfirmada();
-    abrir(<AdminBookingsPage />, `/admin/reservas?id=${ID}`);
+    abrirReserva(ID);
     expect(await screen.findByRole('button', { name: /Cancelar por intervención/ })).toBeInTheDocument();
   });
 

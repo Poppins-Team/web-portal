@@ -125,7 +125,9 @@ export const AdminLayout: React.FC = () => {
   const migas = migasPagina ?? migasDe(MENU_ADMIN, 'admin', location.pathname);
 
   // Calcular metadatos de página
-  const activeMeta = META_CUENTA[location.pathname] ?? META_ADMIN[location.pathname] ?? META_ADMIN['/admin/dashboard'];
+  // El detalle de una reserva (`/admin/reservas/:id`) usa el título de la sección.
+  const rutaMeta = location.pathname.startsWith('/admin/reservas/') ? '/admin/reservas' : location.pathname;
+  const activeMeta = META_CUENTA[rutaMeta] ?? META_ADMIN[rutaMeta] ?? META_ADMIN['/admin/dashboard'];
 
   // X1 (DEC-09): menú y rutas según las capacidades de GET /yo; una ruta sin capacidad no monta la
   // pantalla, así que no llega a llamar a la API.

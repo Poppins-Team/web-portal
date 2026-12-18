@@ -268,11 +268,11 @@ describe('PW-52 · Requieren revisión (DEC-06)', () => {
       'GET /catalogo/categorias': { elementos: [] },
     });
     abrir(<AdminBookingsPage />, '/admin/reservas');
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Requieren revisión' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Requieren revisión' }));
     await waitFor(() => expect(api!.peticiones.some((p) => p.ruta === '/admin/reservas' && p.consulta.requiereRevision === 'true')).toBe(true));
     expect(screen.getByTestId('url')).toHaveTextContent('requiereRevision=true');
-    fireEvent.click((await screen.findByText('Revisar')).closest('tr')!);
-    expect(await screen.findByText(/El personal asignado fue suspendido/, { selector: 'div' })).toBeInTheDocument();
+    // La fila lleva la marca «Revisar» con el motivo que dio el servidor.
+    expect((await screen.findAllByText('Revisar', { selector: '.badge, .badge *' }))[0].closest('[title]')).toHaveAttribute('title', 'El personal asignado fue suspendido');
   });
 
   it('empresa: tarjeta en el dashboard y filtro en Reservas', async () => {
