@@ -70,4 +70,4 @@ Comparación lado a lado (fragmento a la izquierda, portal a la derecha) en [`do
 
 ## Prueba de humo
 
-Pendiente: la hace Randy con la API real y sesión de cada nivel (superadmin, operaciones, soporte, finanzas); pasos en la sección 2.3, puntos 8 y 9, de `docs/prueba-de-humo.md`. Las filas `M07-*` de la matriz quedan en «Implementado; pendiente prueba de humo con API real».
+**Aprobada** el 18-dic-2026, con la API real (pasos en la sección 2.3, puntos 8 y 9, de `docs/prueba-de-humo.md`); el PR #37 ya está fusionado en `dev`. Las 44 filas `M07-*` de la matriz pasan a «Implementado y verificado».
