@@ -15,13 +15,19 @@ interface DialogoAsignarTodoProps {
   onCambio: () => void | Promise<void>;
 }
 
-/** `mensaje` vacío: no había nadie sugerido (no es un error, la reserva queda como estaba). */
-type Resultado = { ok: true } | { ok: false; mensaje: string };
+/** Cómo terminó cada reserva: asignada, o sin asignar con el motivo. */
+type Resultado = { ok: true } | { ok: false; motivo: string };
+
+const SIN_NADIE = 'no hay nadie disponible';
 
 /**
  * M04-P02 · «Asignar todo»: a cada reserva sin personal le pone la primera persona sugerida de su detalle
- * (`GET /empresa/reservas/{id}` y `POST /empresa/reservas/{id}/asignar`), una por una. Las que no tienen a nadie
- * disponible quedan como están.
+ * (`GET /empresa/reservas/{id}` y `POST /empresa/reservas/{id}/asignar`).
+ *
+ * Va estrictamente de una en una y la sugerencia se pide justo antes de asignar esa reserva (no todas al inicio):
+ * así, si dos reservas coinciden en horario, la segunda ya no sugiere a quien acaba de quedar ocupado.
+ * Si una falla (por ejemplo un 409), se sigue con las demás y el aviso final dice cuántas se asignaron y cuáles
+ * quedaron sin asignar, con su motivo.
  */
 export const DialogoAsignarTodo: React.FC<DialogoAsignarTodoProps> = ({ reservas, onClose, onCambio }) => {
   const [asignando, setAsignando] = useState(false);
@@ -35,34 +41,38 @@ export const DialogoAsignarTodo: React.FC<DialogoAsignarTodoProps> = ({ reservas
         try {
           idPersonal = (await bookingRepository.getById(r.id)).suggestedStaff[0]?.id;
         } catch (err) {
-          return { ok: false, mensaje: getErrorMessage(err, 'No se pudo consultar la reserva.') };
+          return { ok: false, motivo: getErrorMessage(err, 'No se pudo consultar la reserva.') };
         }
-        if (!idPersonal) return { ok: false, mensaje: '' };
+        if (!idPersonal) return { ok: false, motivo: SIN_NADIE };
         try {
           await bookingRepository.assignStaff(r.id, idPersonal);
           return { ok: true };
         } catch (err) {
-          return { ok: false, mensaje: getErrorMessage(err, 'No se pudo asignar la reserva.') };
+          return { ok: false, motivo: getErrorMessage(err, 'No se pudo asignar la reserva.') };
         }
       }),
       1
     );
     const asignadas = resultados.filter((r) => r.ok).length;
-    const conError = resultados.flatMap((r) => (!r.ok && r.mensaje ? [r.mensaje] : []));
+    const pendientes = reservas.flatMap((r, i) => {
+      const res = resultados[i];
+      return res.ok ? [] : [{ codigo: r.code, motivo: res.motivo }];
+    });
 
     await onCambio();
     setAsignando(false);
     onClose();
 
-    if (asignadas) showToast(`Asignamos ${asignadas} ${asignadas === 1 ? 'reserva' : 'reservas'}.`, 'success');
-    else if (!conError.length) showToast('No hay nadie disponible para esas reservas.', 'warning');
-    if (conError.length) {
-      showToast(
-        `No se pudo asignar ${conError.length === 1 ? 'una reserva' : `${conError.length} reservas`}.`,
-        'error',
-        [...new Set(conError)].join(' ')
-      );
+    if (!pendientes.length) {
+      showToast(`Asignamos ${asignadas === 1 ? 'la reserva' : `las ${asignadas} reservas`}.`, 'success');
+      return;
     }
+    const huboFallos = pendientes.some((p) => p.motivo !== SIN_NADIE);
+    showToast(
+      `Asignamos ${asignadas} de ${n} ${n === 1 ? 'reserva' : 'reservas'}.`,
+      asignadas === 0 && huboFallos ? 'error' : 'warning',
+      `Sin asignar: ${pendientes.map((p) => `${p.codigo} (${p.motivo.replace(/[.\s]+$/, '')})`).join(', ')}.`
+    );
   };
 
   return (

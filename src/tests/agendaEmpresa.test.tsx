@@ -770,7 +770,11 @@ describe('PW-83 · M04-P02 · Asignar todo', () => {
     ).toBeInTheDocument();
     expect(asignaciones()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Asignar' }));
-    await waitFor(() => expect(avisos()).toContain('Asignamos 2 reservas.'));
+    await waitFor(() => expect(avisos()).toContain('Asignamos 2 de 3 reservas.'));
+    // El aviso final dice cuál quedó sin asignar y por qué.
+    expect(useUIStore.getState().toasts.find((t) => t.title === 'Asignamos 2 de 3 reservas.')?.description).toBe(
+      'Sin asignar: POP-3003 (no hay nadie disponible).'
+    );
     // Solo las dos que tienen a alguien sugerido; la tercera queda como estaba.
     expect(asignaciones().map((p) => p.ruta)).toEqual([
       `/empresa/reservas/${r1.idReserva}/asignar`,
@@ -793,9 +797,67 @@ describe('PW-83 · M04-P02 · Asignar todo', () => {
     fireEvent.click(screen.getByRole('button', { name: /Asignar todo/ }));
     await screen.findByText('Asignar todo', { selector: 'h4' });
     fireEvent.click(screen.getByRole('button', { name: 'Asignar' }));
-    await waitFor(() => expect(avisos()).toContain('Asignamos 1 reserva.'));
-    expect(avisos()).toContain('No se pudo asignar una reserva.');
-    expect(useUIStore.getState().toasts.find((t) => t.title === 'No se pudo asignar una reserva.')?.description).toContain('La persona ya no está disponible');
+    await waitFor(() => expect(avisos()).toContain('Asignamos 1 de 3 reservas.'));
+    // Un solo aviso con el recuento y cuáles quedaron sin asignar (la que falló y la que no tenía a nadie), no un éxito genérico.
+    const aviso = useUIStore.getState().toasts.find((t) => t.title === 'Asignamos 1 de 3 reservas.');
+    expect(aviso?.type).toBe('warning');
+    expect(aviso?.description).toBe('Sin asignar: POP-3002 (La persona ya no está disponible), POP-3003 (no hay nadie disponible).');
+    expect(avisos().filter((t) => /Asignamos/.test(t))).toHaveLength(1);
+    // Las demás se intentaron igual: el fallo de una no corta el resto.
+    expect(asignaciones()).toHaveLength(2);
+  });
+
+  it('si no se logra asignar ninguna por errores, el aviso es de error y nombra las reservas', async () => {
+    abrirConSinAsignar({
+      [`POST /empresa/reservas/${r1.idReserva}/asignar`]: new ErrorFalso(409, 'conflicto', 'La persona ya no está disponible'),
+      [`POST /empresa/reservas/${r2.idReserva}/asignar`]: new ErrorFalso(409, 'conflicto', 'La persona ya no está disponible'),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Asignar todo/ }));
+    await screen.findByText('Asignar todo', { selector: 'h4' });
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar' }));
+    await waitFor(() => expect(avisos()).toContain('Asignamos 0 de 3 reservas.'));
+    const aviso = useUIStore.getState().toasts.find((t) => t.title === 'Asignamos 0 de 3 reservas.');
+    expect(aviso?.type).toBe('error');
+    expect(aviso?.description).toContain('POP-3001 (La persona ya no está disponible)');
+    expect(aviso?.description).toContain('POP-3002 (La persona ya no está disponible)');
+    expect(aviso?.description).toContain('POP-3003 (no hay nadie disponible)');
+  });
+
+  it('la sugerencia se pide justo antes de asignar cada reserva y en secuencia, para no repetir personal', async () => {
+    const LUIS = { idPersonal: uuid(52), nombres: 'Luis', apellidos: 'Peña' };
+    // Las tres coinciden en horario: Rosa es la primera sugerida mientras esté libre; al asignarla a la primera,
+    // el servidor deja de sugerirla (como haría con el personal ocupado a esa hora).
+    let rosaOcupada = false;
+    const sugeridos = () => (rosaOcupada ? [LUIS] : [ROSA, LUIS]);
+    api = instalarApiFalsa({
+      'GET /empresa/agenda': agendaFalsa([], [r1, r2]),
+      [`GET /empresa/reservas/${r1.idReserva}`]: () => detalle(r1, sugeridos()),
+      [`GET /empresa/reservas/${r2.idReserva}`]: () => detalle(r2, sugeridos()),
+      [`POST /empresa/reservas/${r1.idReserva}/asignar`]: () => {
+        rosaOcupada = true;
+        return asignada(r1);
+      },
+      [`POST /empresa/reservas/${r2.idReserva}/asignar`]: asignada(r2),
+    } as never);
+    abrir();
+    fireEvent.click(await screen.findByRole('button', { name: /Asignar todo/ }));
+    await screen.findByText('Asignar todo', { selector: 'h4' });
+    fireEvent.click(screen.getByRole('button', { name: 'Asignar' }));
+    await waitFor(() => expect(avisos()).toContain('Asignamos las 2 reservas.'));
+    const detalles = (r: ReservaApi) => `/empresa/reservas/${r.idReserva}`;
+    // GET, POST, GET, POST: ninguna consulta se adelanta a la asignación anterior.
+    expect(
+      api!.peticiones
+        .filter((p) => p.ruta.startsWith('/empresa/reservas/'))
+        .map((p) => `${p.metodo} ${p.ruta}`)
+    ).toEqual([
+      `GET ${detalles(r1)}`,
+      `POST ${detalles(r1)}/asignar`,
+      `GET ${detalles(r2)}`,
+      `POST ${detalles(r2)}/asignar`,
+    ]);
+    expect(asignaciones()[0].cuerpo).toEqual({ idPersonal: ROSA.idPersonal });
+    expect(asignaciones()[1].cuerpo).toEqual({ idPersonal: LUIS.idPersonal });
   });
 
   it('el botón solo aparece si hay reservas sin personal en el periodo', async () => {

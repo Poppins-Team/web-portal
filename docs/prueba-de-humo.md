@@ -53,7 +53,7 @@ Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo q
      - vistas Día, Semana y Mes, con «Anterior», «Hoy» y «Siguiente»; la vista y la fecha quedan en la URL; los mosaicos (cupos abiertos, servicios programados, servicios sin personal) coinciden con lo que se ve;
      - «Abrir cupo» abre el panel «Abrir cupos»: marcar días con clic y arrastre, atajos del mes, horario, capacidad y resumen; crear varios días de una vez y comprobar que un día repetido se omite y que un 409 de un día deja los demás creados;
      - clic en un cupo abre «Editar cupo»: cambiar capacidad (no baja de los ocupados), cambiar horario, y «Eliminar cupo» solo se ofrece si no tiene reservas (si alguien reserva justo antes, el 409 se ve dentro del panel);
-     - «Asignar todo» con reservas sin personal: se asignan las que tienen a alguien sugerido y el resto queda igual;
+     - «Asignar todo» con reservas sin personal: se asignan las que tienen a alguien sugerido; el aviso final dice «Asignamos N de M» y nombra las que quedaron sin asignar con su motivo;
      - con la empresa suspendida: sin «Abrir cupo», panel de edición en solo lectura;
    - métricas (cambio de periodo y CSV);
    - reseñas, ingresos y tickets;

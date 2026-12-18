@@ -11,7 +11,7 @@ Rama `ui/poppins-agenda`, creada desde `dev` (`b6cc542`, que ya trae M00 a M03).
   - Vista y fecha en la URL (`?vista=`, `?fecha=`); carga con esqueleto, error con «Reintentar» (los mosaicos no muestran ceros si falla) y refresco silencioso cada 60 s, en pausa mientras hay un panel abierto.
 - **M04-P01 · «Abrir cupos»** (`PanelAbrirCupos`): calendario mensual (hasta 12 meses adelante, días pasados bloqueados, punto en los días que ya tienen cupos), marcado por clic o arrastre, encabezado de la semana para marcar todos los de ese día, atajos «Lun a vie del mes», «Todo el mes» y «Limpiar», chips de días, horario con «Mañana», «Tarde» y «Día completo», capacidad de 1 a 50 con resumen en vivo. Crea un cupo por día (3 en paralelo); si falla alguno, los creados se conservan y los fallidos quedan marcados en el panel con su mensaje. El aviso `advertencia` de la API se muestra sin bloquear.
 - **M04-P03 · «Editar cupo»** (`PanelEditarCupo`): fecha, horario y capacidad (mínimo = ocupados), lista de reservas del cupo y «Eliminar cupo» (diálogo) solo si no tiene reservas. Si solo cambia la capacidad, el PATCH manda solo ese campo.
-- **M04-P02 · «Asignar todo»** (`DialogoAsignarTodo`): diálogo con el texto del HTML; asigna una por una la primera persona sugerida de cada reserva sin personal; las que no tienen a nadie disponible quedan como están.
+- **M04-P02 · «Asignar todo»** (`DialogoAsignarTodo`): diálogo con el texto del HTML. Va estrictamente de una en una y la sugerencia (`GET /empresa/reservas/{id}`) se pide justo antes de asignar esa reserva, no todas al inicio, para no repetir personal en reservas que coinciden en horario (la prueba lo comprueba con la secuencia GET, POST, GET, POST y falla si se paraleliza). Si una asignación falla (por ejemplo un 409) se sigue con las demás y el aviso final es uno solo: «Asignamos N de M reservas.» con «Sin asignar: POP-… (motivo), …». Si se asignan todas: «Asignamos las N reservas.»; si ninguna y hubo errores, el aviso es de error.
 
 ### Cambios en piezas compartidas (M00)
 - `Drawer`: nueva prop opcional `conCambios` (formularios controlados cuentan como «con cambios» al cerrar) y **corrección de un defecto**: el efecto de apertura dependía de la identidad de `onConfirm`, así que en formularios controlados cada render reiniciaba el estado de cambios y devolvía el foco al primer campo. Ahora depende solo de si hay `onConfirm`. Hay una prueba de regresión que falla sin la corrección. También beneficia a los paneles de M03.
@@ -46,7 +46,7 @@ Comparación lado a lado (fragmento a la izquierda, portal a la derecha) en [`do
 
 - «Repetir cada semana» ya no está en la empresa (el HTML no lo trae). `FormularioCupo` sigue con esa opción para el administrador (`CuposEmpresa`, alcance de M08).
 - El rótulo del encabezado de día del prototipo («sábado/domingo» en singular) se corrigió a plural en los títulos de «Abrir cupos».
-- Textos propios, porque el HTML no los trae: «No hay cambios que guardar.», «No hay nadie disponible para esas reservas.», «No se pudo asignar una reserva.» y el aviso «No pudimos consultar los cupos de este mes…» del panel de abrir cupos.
+- Textos propios, porque el HTML no los trae: «No hay cambios que guardar.», los avisos de resultado de «Asignar todo» y el aviso «No pudimos consultar los cupos de este mes…» del panel de abrir cupos.
 - Un cupo cuenta como agotado cuando `ocupados >= capacidad`.
 - El traslape de horarios lo resuelve la API (409 con su mensaje); el contrato solo nombra `duplicate_slot`, `slot_in_past` y `slot_has_bookings`.
 
