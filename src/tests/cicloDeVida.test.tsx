@@ -201,6 +201,8 @@ describe('PW-51 · Suspender con reservas activas (DEC-04 y DEC-05)', () => {
     );
     abrir(<AdminUsersPage />, '/admin/usuarios');
     fireEvent.click(await screen.findByRole('button', { name: 'Suspender' }));
+    // M07-P05: antes de pedir nada se confirma; el 409 abre después el diálogo de las reservas.
+    fireEvent.click(within(await screen.findByRole('dialog', { name: /Suspender la cuenta de/ })).getByRole('button', { name: 'Suspender' }));
     const dialogo = await screen.findByRole('dialog', { name: /tiene reservas asignadas/ });
     expect(within(dialogo).getByText(/POP-0101/)).toBeInTheDocument();
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Forzar y suspender' }));
