@@ -19,7 +19,8 @@ import { usePuede } from '../capacidades';
 import type { AdminCompanyDetail } from '../types';
 import { useAccionesEmpresa } from './AccionesEmpresa';
 import { MenuGestion } from './MenuGestion';
-import { PanelComision, PanelSubirDocumentos, useVisorDocumento } from './PanelesEmpresa';
+import { PanelComision, PanelSubirDocumentos } from './PanelesEmpresa';
+import { useVisorDocumento } from './useVisorDocumento';
 import {
   PestanaGeneral, PestanaHistorial, PestanaPagos, PestanaPersonal, PestanaReservas, PestanaResenas, PestanaResponsables, PestanaServicios, PestanaVerificacion,
 } from './PerfilEmpresaPaneles';

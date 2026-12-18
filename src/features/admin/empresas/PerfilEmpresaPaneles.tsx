@@ -31,15 +31,13 @@ import { showToast } from '@/utils/toast';
 import { fechaDeReserva, fechaHoraDeReserva, horaDeReserva } from '@/features/reservas/formato';
 import { adminAuditRepo, adminBookingRepo, adminFinanceRepo, adminReviewRepo, adminVerificationRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
-import { etiquetaAccion } from '../components/acciones';
+import { etiquetaAccion, iconoAccion } from '../components/acciones';
 import { mensajeError } from '../components/Lista';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { MOTIVO_MIN } from '../gestion/motivo';
 import type { AdminBookingRow, AdminCompanyDetail, AdminPayment, AuditEvent, VerificationRow } from '../types';
 import { DISPONIBILIDAD_ETIQUETA } from '../usuarios/comun';
-import { iconoAccion } from '../usuarios/PerfilPaneles';
-import { TONO_RESPONSABLE } from './comun';
-import { etiquetaDocumento } from './PanelesEmpresa';
+import { TONO_RESPONSABLE, etiquetaDocumento } from './comun';
 
 const COLOR_PERSONAL = '#CE4257';
 const COLOR_RESPONSABLE = '#720026';

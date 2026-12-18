@@ -32,6 +32,7 @@ import { AdminDashboardPage } from '@/features/admin/pages/AdminDashboardPage';
 import { AdminUsersPage } from '@/features/admin/pages/AdminUsersPage';
 import { UsuarioPerfilPage } from '@/features/admin/usuarios/UsuarioPerfilPage';
 import { EmpresaPerfilPage } from '@/features/admin/empresas/EmpresaPerfilPage';
+import { GestionEmpresaPage } from '@/features/admin/empresas/GestionEmpresaPage';
 import { AdminCompaniesPage } from '@/features/admin/pages/AdminCompaniesPage';
 import { AdminVerificationsPage } from '@/features/admin/pages/AdminVerificationsPage';
 import { AdminBookingsPage } from '@/features/admin/pages/AdminBookingsPage';
@@ -107,6 +108,7 @@ export const router = createBrowserRouter([
       { path: 'cuentas', element: <Navigate to="/admin/usuarios" replace /> },
       { path: 'empresas', element: <AdminCompaniesPage /> }, // A04 · M08-V01
       { path: 'empresas/:id', element: <EmpresaPerfilPage /> }, // M08-V02 a V11
+      { path: 'empresas/:id/gestion/:seccion', element: <GestionEmpresaPage /> }, // M08-V12 a V16
       { path: 'verificaciones', element: <AdminVerificationsPage /> }, // A05
       { path: 'reservas', element: <AdminBookingsPage /> }, // A06
       { path: 'reservas/:id', element: <AdminBookingDetailPage /> }, // M03-V05

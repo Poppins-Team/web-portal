@@ -1,5 +1,7 @@
 import { Building2, CalendarRange, Sparkles, UserCog, Users } from 'lucide-react';
 import type { TonoInsignia } from '@/components/ui/estadosInsignia';
+import type { DestinoEmpresa } from '@/repositories';
+import type { AdminCompanyDetail } from '../types';
 
 /** M08 · Textos y reglas que comparten la lista, el perfil y la gestión de empresas. */
 
@@ -38,5 +40,50 @@ export const TONO_RESPONSABLE: Record<string, readonly [string, TonoInsignia]> =
   suspendido: ['Suspendido', 'bad'],
 };
 
+/** Texto de cada documento de la verificación de la empresa (`tipo` de la API → etiqueta del prototipo). */
+export const DOCUMENTO_EMPRESA: Record<string, string> = {
+  poliza: 'Póliza de seguro',
+  representante_legal: 'Representante legal',
+  rnc: 'RNC',
+};
+
+export const etiquetaDocumento = (tipo: string): string => DOCUMENTO_EMPRESA[tipo] ?? tipo;
+
 /** Texto del diálogo de la suspensión y de sus avisos. */
 export const AVISO_CORREO_RESPONSABLE = 'La empresa se creó, pero el correo al responsable no salió. Pídele que use «Olvidé mi contraseña»';
+
+/* ------------------------- «Gestionar empresa»: contrato entre la página y sus secciones ------------------------- */
+
+/** Un paso que se aplica al guardar (una llamada a la API). `clave` identifica el paso y su contenido: si el guardado falla a medias, no se repite. */
+export interface Operacion {
+  clave: string;
+  /** Lo que se estaba haciendo, para decir en qué falló («Agregar la zona Los Frailes»). */
+  texto: string;
+  ejecutar: () => Promise<void>;
+}
+
+/** Lo que cada sección entrega a la página: si lo escrito sirve y qué llamadas hacer con el motivo que se pida. */
+export interface ControlSeccion {
+  /** Texto del primer problema que impide guardar, o `null`. */
+  validar: () => string | null;
+  operaciones: (motivo: string) => Operacion[];
+}
+
+export interface PropsSeccion {
+  empresa: AdminCompanyDetail;
+  /** Vuelve a pedir la empresa (logo, cuenta o zonas que se guardaron al momento). */
+  recargarEmpresa: () => void;
+  /** La sección dice cómo leer su estado actual cada vez que la página va a guardar. */
+  registrar: (obtener: () => ControlSeccion) => void;
+  /** Hay cambios escritos que todavía no se guardan. */
+  alSucio: (sucio: boolean) => void;
+}
+
+/** Destino del backoffice para leer (sin motivo) o para escribir con el motivo que ya se pidió. */
+export function destinoAdmin(idEmpresa: string, motivo?: string): DestinoEmpresa {
+  return {
+    tipo: 'admin',
+    idEmpresa,
+    pedirMotivo: motivo === undefined ? () => Promise.reject(new Error('Falta el motivo.')) : async () => motivo,
+  };
+}

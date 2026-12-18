@@ -621,7 +621,7 @@ describe('M07-V13 · Perfil del personal', () => {
     abrir(`/admin/usuarios/personal/${PERSONAL}`);
     expect(await screen.findByRole('heading', { name: 'Rosa Díaz' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Editar ficha' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver empresa' })).toHaveAttribute('href', `/admin/empresas?id=${EMPRESA}`);
+    expect(screen.getByRole('link', { name: 'Ver empresa' })).toHaveAttribute('href', `/admin/empresas/${EMPRESA}`);
     for (const t of [/Información general/, /Reservas/, /Tickets/, /Incidencias/, /Credenciales/]) expect(await screen.findByRole('tab', { name: t })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Direcciones/ })).not.toBeInTheDocument();
     await waitFor(() => expect(api!.peticiones.some((p) => p.ruta === '/admin/reservas' && p.consulta.idPersonal === PERSONAL)).toBe(true));

@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  BadgeCheck, Briefcase, Building2, CalendarDays, Check, CircleX, ExternalLink, Eye, History, Info, KeyRound, LifeBuoy, Mail, Pencil, Percent,
-  CirclePlus, MessageSquare, Save, Shield, TriangleAlert, User,
+  Briefcase, Building2, CalendarDays, Check, ExternalLink, Eye, History, Info, KeyRound, LifeBuoy, Mail, Save, Shield, TriangleAlert, User,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -23,7 +22,7 @@ import { fechaDeReserva, fechaHoraDeReserva, horaDeReserva } from '@/features/re
 import { adminAuditRepo, adminBookingRepo, adminUserRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
 import { NIVEL_ETIQUETA } from '../niveles';
-import { etiquetaAccion } from '../components/acciones';
+import { etiquetaAccion, iconoAccion } from '../components/acciones';
 import { mensajeError } from '../components/Lista';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import type { AdminBookingRow, AdminCompanyDetail, AuditEvent, UserAccountDetail } from '../types';
@@ -46,7 +45,7 @@ export const PestanaGeneral: React.FC<{
   const verEmpresa = puede('view_companies');
   const enlaceEmpresa = cuenta.companyId && cuenta.companyName ? (
     verEmpresa ? (
-      <Link to={`/admin/empresas?id=${cuenta.companyId}`} style={enlace}>
+      <Link to={`/admin/empresas/${cuenta.companyId}`} style={enlace}>
         {cuenta.companyName}
       </Link>
     ) : (
@@ -107,7 +106,7 @@ export const PestanaGeneral: React.FC<{
               [
                 'Ficha en la empresa',
                 cuenta.companyId && verEmpresa ? (
-                  <Link to={`/admin/empresas?id=${cuenta.companyId}`} style={enlace}>
+                  <Link to={`/admin/empresas/${cuenta.companyId}`} style={enlace}>
                     Abrir
                   </Link>
                 ) : null,
@@ -438,9 +437,6 @@ export const PestanaCredenciales: React.FC<{ cuenta: UserAccountDetail; alCambia
     </div>
   );
 };
-
-export const iconoAccion = (accion: string) =>
-  /certificar|aprobar/.test(accion) ? BadgeCheck : /suspender|rechazar/.test(accion) ? CircleX : /comision/.test(accion) ? Percent : /crear/.test(accion) ? CirclePlus : /responder/.test(accion) ? MessageSquare : Pencil;
 
 /** M07-V04 · Historial (bitácora): `GET /admin/bitacora?entidad&idEntidad`, solo para quien tiene `view_audit_log`. */
 export const PestanaHistorial: React.FC<{ cuenta: UserAccountDetail }> = ({ cuenta }) => {

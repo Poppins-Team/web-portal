@@ -239,7 +239,7 @@ const PerfilCargado: React.FC<{ cuenta: UserAccountDetail; recargar: () => void 
           </Link>
         )}
         {cuenta.companyId && puede('view_companies') && (
-          <Link className="abtn neu" to={`/admin/empresas?id=${cuenta.companyId}`}>
+          <Link className="abtn neu" to={`/admin/empresas/${cuenta.companyId}`}>
             <Building2 className="i14" />
             Ver empresa
           </Link>
