@@ -4,6 +4,7 @@ import {
   Building2, CalendarDays, CircleCheck, CreditCard, FileText, History, KeyRound, LifeBuoy, Mail, MapPin, Pause, Pencil, Phone, Play, Trash2, TriangleAlert,
 } from 'lucide-react';
 import { useMigas } from '@/hooks/useMigas';
+import { useEncabezadoPropio } from '@/hooks/useEncabezadoPropio';
 import { useConsulta } from '@/hooks/useConsulta';
 import { usePestana } from '@/hooks/usePestana';
 import { BotonVolver } from '@/components/ui/BotonVolver';
@@ -63,6 +64,7 @@ const Perfil: React.FC<{ rol: string; id: string }> = ({ rol, id }) => {
 
   const migas = useMemo(() => (cuenta ? [{ etiqueta: 'Inicio', ruta: '/admin/dashboard' }, { etiqueta: 'Usuarios', ruta: '/admin/usuarios' }, { etiqueta: cuenta.name }] : null), [cuenta]);
   useMigas(migas);
+  useEncabezadoPropio();
 
   if (cargando && !cuenta) return <EsqueletoPagina tipo="perfil" />;
   if (errorCarga || !cuenta) {

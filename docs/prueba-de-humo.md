@@ -138,6 +138,15 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
    - si el personal no puede en el horario nuevo, al reprogramar se avisa que perdió la asignación;
    - tarjetas «Servicio y ubicación», «Pago» (con liquidación), «Hitos» (los del servidor) e «Incidencias y tickets»; la bitácora de la reserva solo con `view_audit_log`; «Nueva incidencia» (panel lateral) con `support_operations`, solo en camino o en ejecución y con personal asignado;
    - los cupos de «Nueva reserva» y de «Reprogramar» muestran solo los que tienen lugar; desde un ticket de Soporte, «Reprogramar» abre el mismo panel con el ticket ya escogido.
+8. **Usuarios del administrador** (`/admin/usuarios`, M07-V01):
+   - cuatro números por rol y subtítulo con el total; filtros en la URL (búsqueda, estado, nivel, alta desde, orden y el chip de rol con su cuenta); «Ver» abre `/admin/usuarios/:rol/:id` (los enlaces viejos `?id=rol.id` llevan al perfil);
+   - botones según el nivel: «Nuevo hogar» (`manage_households`), «Nuevo administrador» (`manage_admins`, solo superadmin), «Suspender» o «Reactivar» (`manage_accounts`; no a administradores) y «Eliminar» (`manage_admins`; no al superadministrador). Soporte y finanzas no ven ninguno;
+   - **Nuevo hogar:** motivo (5 a 500); si la respuesta trae `correoEnviado: false`, el aviso dice que el correo no salió. **Nuevo administrador:** contraseña de al menos 8 con letras y números; nunca ofrece superadministrador.
+9. **Perfil de la cuenta** (`/admin/usuarios/:rol/:id`, M07-V02 a V14; las pestañas dependen del rol):
+   - **Hogar:** Información general, Direcciones, Teléfonos, Métodos de pago, Reservas, Tickets, Incidencias, Credenciales e Historial. Editar datos del hogar (solo viajan los campos que cambiaron; vaciar el teléfono lo borra), direcciones con sector del catálogo, teléfonos (máximo 5, el principal no se borra; un sexto responde `phone_limit`), métodos de pago (solo se borran) y todo borrado con motivo;
+   - **Personal:** «Editar ficha» (zona de su empresa, disponibilidad y servicios; al menos uno), «Ver empresa» y reservas por `idPersonal`; suspender con reservas asignadas abre el diálogo de «Forzar y suspender» (DEC-05). **Responsable:** «Editar datos» con motivo. **Administrador:** sin pestañas de reservas, tickets ni incidencias; «Suspender cuenta» deshabilitada;
+   - **Credenciales:** solo correo, solo contraseña o los dos; antes de guardar sale «¿Cambiar las credenciales de …?» con Cancelar y Confirmar (sin campo de motivo: el contrato no lo acepta; el servidor lo deja en la bitácora como `editar_credenciales`). Cambiar la contraseña cierra todas sus sesiones. El nivel de un administrador lo cambia solo el superadmin («Ese ya es su nivel.» si no cambia);
+   - **Historial** solo con `view_audit_log` (superadmin): pide `GET /admin/bitacora?entidad&idEntidad`; las cuentas de administrador muestran además «Acciones registradas».
 
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".
