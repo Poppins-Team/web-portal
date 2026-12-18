@@ -115,8 +115,8 @@ describe('PW-55 · Backoffice → Catálogo → Sectores', () => {
     sesionAdmin('operaciones');
     api = apiSectores();
     abrir('/admin/servicios');
-    fireEvent.click(await screen.findByRole('button', { name: 'Sectores' }));
-    expect(screen.getByTestId('url')).toHaveTextContent('vista=sectores');
+    fireEvent.click(await screen.findByRole('tab', { name: /Sectores/ }));
+    expect(screen.getByTestId('url')).toHaveTextContent('tab=sectores');
     await waitFor(() => expect(filas()).toEqual(['Naco', 'Piantini', 'Los Jardines']));
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar sectores' }), { target: { value: 'pian' } });
@@ -207,7 +207,7 @@ describe('PW-55 · Backoffice → Catálogo → Sectores', () => {
       api = apiSectores();
       abrir('/admin/servicios?vista=sectores');
       await waitFor(() => expect(api!.peticiones.some((p) => p.ruta === '/admin/categorias')).toBe(true));
-      expect(screen.queryByRole('button', { name: 'Sectores' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: /Sectores/ })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: '+ Nuevo sector' })).not.toBeInTheDocument();
       expect(api.peticiones.some((p) => p.ruta.startsWith('/admin/sectores'))).toBe(false);
       cleanup();

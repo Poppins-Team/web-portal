@@ -322,7 +322,8 @@ function catalogoFalso(ofrecido: boolean) {
   const categoria = categorias.elementos[0] as { idCategoria: string };
   const [servicio] = ejemplo<Record<string, unknown>[]>('GET', '/empresa/servicios');
   return {
-    'GET /catalogo/categorias': { ...categorias, elementos: [categoria] },
+    // El ejemplo del contrato trae una referencia de 1 centavo y 1 minuto: aquí la categoría no la define.
+    'GET /catalogo/categorias': { ...categorias, elementos: [{ ...categoria, precioReferencialCentavos: null, duracionReferencialMinutos: null }] },
     'GET /empresa/servicios': ofrecido ? [{ ...servicio, idCategoria: categoria.idCategoria }] : [],
   };
 }
@@ -332,8 +333,10 @@ describe('PW-31 · Servicios', () => {
     sesionEmpresa('certificada');
     api = instalarApiFalsa(catalogoFalso(false));
     irA(<ServicesCatalogView />);
-    expect(await screen.findByText('Ofrecer')).toBeInTheDocument();
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByRole('button', { name: /Ofrecer este servicio/ })).toBeInTheDocument();
+    // Sin ofrecer no hay precio ni duración de la empresa; la referencia de Poppins sin definir también es «—», nunca cero.
+    expect(screen.queryByText('Precio base (sin ITBIS)')).not.toBeInTheDocument();
+    expect(screen.getByText(/Referencia de Poppins:/)).toHaveTextContent('Referencia de Poppins: — · —');
   });
 });
 
@@ -351,10 +354,11 @@ describe('PW-32 · Estados de la empresa', () => {
     api = instalarApiFalsa(catalogoFalso(true));
     irA(<ServicesCatalogView />);
     await waitFor(() => expect(api!.peticiones.length).toBeGreaterThan(1));
-    await screen.findAllByRole('row');
-    expect(screen.queryByText('Editar')).not.toBeInTheDocument();
-    expect(screen.queryByText('Ofrecer')).not.toBeInTheDocument();
-    expect(screen.queryByText('Dejar de ofrecer')).not.toBeInTheDocument();
+    await screen.findAllByRole('heading', { level: 3 });
+    expect(screen.queryByRole('button', { name: /Editar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ofrecer/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Dejar de ofrecer/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Solicitar una categoría/ })).not.toBeInTheDocument();
   });
 
   it('pendiente: cualquier ruta redirige a Perfil', async () => {
