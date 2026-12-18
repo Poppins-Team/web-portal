@@ -50,17 +50,25 @@ Comparación lado a lado (fragmento a la izquierda, portal a la derecha) en [`do
 - Un cupo cuenta como agotado cuando `ocupados >= capacidad`.
 - El traslape de horarios lo resuelve la API (409 con su mensaje); el contrato solo nombra `duplicate_slot`, `slot_in_past` y `slot_has_bookings`.
 
-## Consultas para Randy
+## Decisiones de Randy (consultas respondidas el 18-dic-2026)
 
-1. **Funciones anteriores que el HTML no muestra** (se quitaron de la agenda; ninguna usa un endpoint que deje de existir):
-   - clic en una reserva dentro de la agenda → `/empresa/reservas/:id` (ahora el clic abre «Editar cupo», que lista las reservas sin enlace);
-   - tarjeta «Sin asignar · N» con enlaces a cada reserva (lo reemplaza el mosaico «Servicios sin personal» y «Asignar todo»);
-   - tarjeta «Resumen del periodo» (lo reemplazan los mosaicos);
-   - vista previa en dos fases de «Asignar todo» (ahora es un diálogo de confirmación, como el HTML).
-   ¿Se restablece alguna? Si sí, se agrega con el estilo nuevo.
-2. **Brecha de cobertura:** la API no ofrece asignar en lote ni filtrar la agenda por personal; «Asignar todo» hace una llamada por reserva (consulta, sugerencia y asignación), de una en una.
-3. **Piezas compartidas tocadas** (`Drawer` con `conCambios` y corrección del efecto, `Mosaicos` con `neu`): ¿se aprueban en este PR o prefiere uno aparte para M00?
-4. **Código sin usar:** el CSS antiguo de la agenda (`.week`, `.month`/`.mday`, `.dayslot`, `.evt*`, `.legend-inline` en `globals.css`) ya no lo usa ninguna pantalla. No se borró en este PR para no mezclar; se puede quitar en una limpieza.
+1. **Funciones anteriores que el HTML no muestra.** Regla: vuelven, con el estilo nuevo, las que usan un endpoint existente y que la empresa necesita para operar; quedan fuera las que ya no se alcanzaban o que el diseño nuevo cubre.
+
+   | Función anterior | Decisión | Cómo queda |
+   |---|---|---|
+   | Clic en una reserva de la agenda → `/empresa/reservas/:id` | **Vuelve** | en «Editar cupo», el código de cada reserva es un enlace al detalle, desde donde se asigna o reasigna (ruta y endpoints existentes) |
+   | Tarjeta «Sin asignar · N» con enlace a cada reserva | Fuera | la cubren el mosaico «Servicios sin personal», «Asignar todo» y, para las que nadie puede cubrir, el enlace de cada reserva en «Editar cupo» y el filtro «Sin asignar» de Reservas (M03) |
+   | Tarjeta «Resumen del periodo» | Fuera | la cubren los tres mosaicos del diseño |
+   | Vista previa en dos fases de «Asignar todo» | Fuera | el diseño trae un diálogo de confirmación (P02) |
+   | «Repetir cada semana» al abrir un cupo | Fuera | el diseño trae el calendario multi-día de P01 (hasta 12 meses adelante); el administrador conserva el formulario antiguo hasta M08 |
+
+2. **Piezas compartidas** (`Drawer` con `conCambios` y corrección del efecto, `Mosaicos` con `neu`): van en este PR.
+3. **CSS antiguo de la agenda en `globals.css`:** borrado (167 líneas: `.week`, `.evt*`, `.month`/`.mday`, `.dayslot`, `.legend-inline` y los selectores `.week .cell…`/`.month .hh`). Antes se buscó en `src/` e `index.html` cada clase (`week`, `month`, `mday`, `dayslot`, `evt`, `legend-inline`) y solo aparecían como claves de datos (`p.week`, `t.month`), nunca como clase; `.hh`, `.tm`, `.cell`, `.tag`, `.stack` solo existían dentro de esos selectores. Tras borrar: tsc, lint, pruebas y build en verde.
+4. **P02 a 390 px** (358 px contra 338 px por el margen de `ConfirmDialog`): aceptado; no se toca el componente.
+
+## Brecha de cobertura
+
+La API no ofrece asignar en lote ni filtrar la agenda por personal; «Asignar todo» hace una llamada por reserva (consulta, sugerencia y asignación), de una en una.
 
 ## Pendiente
 
