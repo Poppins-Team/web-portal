@@ -18,6 +18,7 @@ import type {
   AdminConfigParams,
   AdminPayment,
   AdminPaymentDetail,
+  AdminPaymentsSummary,
   AdminReport,
   AdminReview,
   AdminRole,
@@ -248,6 +249,8 @@ function mapEmpresa(c: ApiEmpresaFila): AdminCompany {
     pendingVerification: c.verificacionPendiente,
     rating: c.calificacionPromedio,
     totalReviews: c.totalResenas,
+    staffCount: c.totalPersonal,
+    commissionRate: c.tasaComision,
   };
 }
 
@@ -258,7 +261,6 @@ function mapEmpresaDetalle(c: ApiEmpresaDetalle): AdminCompanyDetail {
     phone: c.telefono,
     address: c.direccionFiscal,
     description: c.descripcion,
-    commissionRate: c.tasaComision,
     zones: c.zonas.map((z) => ({ id: z.idZona, zone: z.zona, province: z.provincia })),
     responsibles: c.responsables.map((r) => ({
       id: r.idResponsable,
@@ -266,7 +268,9 @@ function mapEmpresaDetalle(c: ApiEmpresaDetalle): AdminCompanyDetail {
       email: r.correo,
       status: r.estado,
     })),
-    staffCount: c.totalPersonal,
+    bank: c.banco ?? null,
+    maskedAccountNumber: c.numeroCuentaEnmascarado ?? null,
+    logoUrl: c.logoUrl ?? null,
     verifications: c.verificaciones.map((v) => ({
       id: v.idVerificacion,
       status: v.estado,
@@ -1229,10 +1233,19 @@ async function enviarLiquidacion(body: Peticion<'/admin/liquidaciones', 'post'>)
 export const adminFinanceRepo = {
   async listPayments(
     filters: Filtros<Consulta<'/admin/pagos', 'get'>> & { estado?: AdminPayment['status'] } = {}
-  ): Promise<Page<AdminPayment>> {
+  ): Promise<Page<AdminPayment> & { summary: AdminPaymentsSummary }> {
     const query = armarConsulta<Consulta<'/admin/pagos', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/pagos', 'get'>>(construirRuta(RUTAS.adminPagos), { query });
-    return pagina(res, res.elementos.map(mapPago));
+    return {
+      ...pagina(res, res.elementos.map(mapPago)),
+      summary: {
+        grossRD: rd(res.resumen.brutoCentavos),
+        commissionRD: rd(res.resumen.comisionCentavos),
+        netRD: rd(res.resumen.netoCentavos),
+        refundedRD: rd(res.resumen.reembolsadoCentavos),
+        count: res.resumen.cantidad,
+      },
+    };
   },
 
   async getPayment(id: string): Promise<AdminPaymentDetail> {

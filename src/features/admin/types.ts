@@ -94,6 +94,10 @@ export interface AdminCompany {
   pendingVerification: boolean;
   rating: number;
   totalReviews: number;
+  /** BE-002: personal de la empresa (`totalPersonal`). */
+  staffCount: number;
+  /** BE-018: tasa propia (%); `null` = la comisión general de la configuración. */
+  commissionRate: number | null;
 }
 
 export type VerificationStatus = 'pendiente' | 'aprobada' | 'rechazada';
@@ -112,12 +116,22 @@ export interface AdminCompanyDetail extends AdminCompany {
   phone: string;
   address: string;
   description: string | null;
-  /** Tasa propia (%); `null` = la comisión general de la configuración. */
-  commissionRate: number | null;
   zones: { id: string; zone: string; province: string }[];
   responsibles: { id: string; name: string; email: string; status: string }[];
-  staffCount: number;
   verifications: CompanyVerification[];
+  /** Banco de la cuenta para liquidaciones; el número solo llega enmascarado (`•••• 4821`). */
+  bank: string | null;
+  maskedAccountNumber: string | null;
+  logoUrl: string | null;
+}
+
+/** BE-015: totales del filtro de `GET /admin/pagos` (todas las páginas), en RD$. */
+export interface AdminPaymentsSummary {
+  grossRD: number;
+  commissionRD: number;
+  netRD: number;
+  refundedRD: number;
+  count: number;
 }
 
 /* ------------------------------- Verificaciones ------------------------------- */

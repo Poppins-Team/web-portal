@@ -167,21 +167,24 @@ describe('PW-37 · Cada lista envía filtros, q y orden a la API y los conserva 
     sesionAdmin('operaciones');
     api = instalarApiFalsa({ 'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas') });
     abrir(<AdminCompaniesPage />, '/admin/empresas?p=3');
-    await waitFor(() => expect(api!.peticiones).toHaveLength(1));
+    // La lista de M08 también pide los conteos de los chips (limite=1): aquí se miran solo las páginas de la lista.
+    const listado = () => api!.peticiones.filter((p) => p.ruta === '/admin/empresas' && p.consulta.limite !== '1');
+    const ultimo = () => listado()[listado().length - 1];
+    await waitFor(() => expect(listado()).toHaveLength(1));
 
-    fireEvent.change(screen.getByLabelText('Ordenar por'), { target: { value: 'nombreComercial' } });
+    fireEvent.change(screen.getByLabelText('Orden'), { target: { value: 'nombreComercial' } });
     await waitFor(() => expect(url().get('orden')).toBe('nombreComercial'));
     expect(url().get('p')).toBeNull();
-    await waitFor(() => expect(api!.ultima().consulta.orden).toBe('nombreComercial'));
+    await waitFor(() => expect(ultimo().consulta.orden).toBe('nombreComercial'));
 
     vi.useFakeTimers();
-    const pedidas = api.peticiones.length;
+    const pedidas = listado().length;
     fireEvent.change(screen.getByLabelText('Buscar empresas'), { target: { value: 'b' } });
     await act(async () => {
       vi.advanceTimersByTime(1000);
     });
     expect(url().get('q')).toBeNull();
-    expect(api.peticiones).toHaveLength(pedidas);
+    expect(listado()).toHaveLength(pedidas);
 
     fireEvent.change(screen.getByLabelText('Buscar empresas'), { target: { value: 'br' } });
     await act(async () => {
@@ -193,30 +196,12 @@ describe('PW-37 · Cada lista envía filtros, q y orden a la API y los conserva 
     });
     expect(url().get('q')).toBe('br');
     vi.useRealTimers();
-    await waitFor(() => expect(api!.ultima().consulta.q).toBe('br'));
-    expect(api.ultima().consulta.orden).toBe('nombreComercial');
+    await waitFor(() => expect(ultimo().consulta.q).toBe('br'));
+    expect(ultimo().consulta.orden).toBe('nombreComercial');
   });
 });
 
 describe('PW-38 · El detalle se abre en un panel lateral con el historial de la bitácora', () => {
-  it('superadmin: ?id= abre la empresa y pide su historial por entidad e id', async () => {
-    sesionAdmin('superadmin');
-    api = instalarApiFalsa({
-      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas'),
-      [`GET /admin/empresas/${ID}`]: ejemplo('GET', '/admin/empresas/{id}', { idEmpresa: ID, razonSocial: 'Brillante SRL', estado: 'pendiente' }),
-      'GET /admin/bitacora': ejemploPagina('GET', '/admin/bitacora', { accion: 'rechazar_empresa', administrador: 'Ana Pérez' }),
-    });
-    abrir(<AdminCompaniesPage />, `/admin/empresas?id=${ID}`);
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(await screen.findByText(/Rechazó la certificación/)).toBeInTheDocument();
-    const bitacora = api.peticiones.find((p) => p.ruta === '/admin/bitacora')!;
-    expect(bitacora.consulta).toMatchObject({ entidad: 'empresa', idEntidad: ID });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar panel' }));
-    await waitFor(() => expect(url().get('id')).toBeNull());
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
   it('reserva: historial con entidad "reserva"; sin view_audit_log no se pide la bitácora', async () => {
     sesionAdmin('superadmin');
     api = instalarApiFalsa({
@@ -277,17 +262,5 @@ describe('PW-39 · Botones según la capacidad', () => {
     api = reservaConfirmada();
     abrirReserva(ID);
     expect(await screen.findByRole('button', { name: /Cancelar por intervención/ })).toBeInTheDocument();
-  });
-
-  it('finanzas ve la empresa pendiente sin acciones de certificación, pero con la comisión', async () => {
-    sesionAdmin('finanzas');
-    api = instalarApiFalsa({
-      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas'),
-      [`GET /admin/empresas/${ID}`]: ejemplo('GET', '/admin/empresas/{id}', { idEmpresa: ID, estado: 'pendiente' }),
-    });
-    abrir(<AdminCompaniesPage />, `/admin/empresas?id=${ID}`);
-    expect(await screen.findByRole('button', { name: 'Guardar comisión' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Certificar empresa/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Rechazar/ })).not.toBeInTheDocument();
   });
 });

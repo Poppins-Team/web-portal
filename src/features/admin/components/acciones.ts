@@ -1,3 +1,5 @@
+import { BadgeCheck, CircleX, CirclePlus, MessageSquare, Pencil, Percent } from 'lucide-react';
+
 /** Etiquetas de las acciones de la bitácora (`accion` del backend), para el historial y la auditoría. */
 const ACCION: Record<string, string> = {
   // Empresas y responsables desde el backoffice (BACKEND-3 G4)
@@ -72,6 +74,10 @@ const ACCION: Record<string, string> = {
 
 /** Etiqueta en palabras de una acción de la bitácora; una acción que no conoce se muestra tal cual. */
 export const etiquetaAccion = (accion: string): string => ACCION[accion] ?? accion;
+
+/** Ícono de una acción de la bitácora, para las líneas del historial. */
+export const iconoAccion = (accion: string) =>
+  /certificar|aprobar/.test(accion) ? BadgeCheck : /suspender|rechazar/.test(accion) ? CircleX : /comision/.test(accion) ? Percent : /crear/.test(accion) ? CirclePlus : /responder/.test(accion) ? MessageSquare : Pencil;
 
 /** Acciones que la bitácora resalta en su propia fila (G4: razón social y RNC). */
 export const ACCIONES_RESALTADAS: ReadonlySet<string> = new Set(['editar_datos_legales_empresa']);

@@ -25924,12 +25924,12 @@ export interface components {
             calificacionPromedio: number;
             totalResenas: number;
             totalPersonal: number;
+            /** @description Porcentaje propio; null = comisión general */
+            tasaComision: number | null;
             correoEmpresarial: string;
             telefono: string;
             direccionFiscal: string;
             descripcion: string | null;
-            /** @description Porcentaje propio; null = comisión general */
-            tasaComision: number | null;
             zonas: {
                 /** Format: uuid */
                 idZona: string;
@@ -26747,6 +26747,8 @@ export interface components {
                 calificacionPromedio: number;
                 totalResenas: number;
                 totalPersonal: number;
+                /** @description Porcentaje propio; null = comisión general */
+                tasaComision: number | null;
             }[];
             pagina: number;
             limite: number;

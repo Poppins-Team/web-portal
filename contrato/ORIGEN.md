@@ -1,12 +1,13 @@
 # Origen del contrato de la API
 
 - **Repositorio:** `Poppins-Team/backend`
-- **Rama:** `main`, publicada (PR #46, `a628e6c`). Trae BE00 (BE-001 a BE-017, PR #45 sobre `feature/poppins-backend-update`, última confirmación `c21f7e0`).
-- **Commit de referencia:** `a628e6c` (BE00). Lo copió M03, el primer módulo del portal que depende de BE00.
+- **Rama:** `main`, publicada (PR #48, `0e25bcb`). Trae BE00 (BE-001 a BE-017, PR #46, `a628e6c`) y BE-018.
+- **Commit de referencia:** `0e25bcb` (BE-018, `93acb53`). Lo copió M08 el 18-dic-2026; antes, `a628e6c` (BE00), que copió M03, el primer módulo del portal que depende de BE00.
 - **Archivos fijados:**
-  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `a628e6c`)
-  - `contrato/client-guide.md` (desde `docs/client-guide.md`, commit `a628e6c`; trae la sección «Cambios de BE00»)
-- **Anterior:** `207c706` (G9, PR #42, `ebe8642`), `7101aa8` (G8, PR #39), `1c02c0c` (G7), `ad840e5` (G5 y G6, PR #37) y antes `caf1bdf` (G0 a G4).
+  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `0e25bcb`)
+  - `contrato/client-guide.md` (desde `docs/client-guide.md`, commit `0e25bcb`; trae la sección «Cambios de BE00» con la fila de BE-018)
+- **Lo nuevo en `0e25bcb` (BE-018):** aditivo: `GET /admin/empresas` devuelve `tasaComision` (`number` o `null`; `null` = comisión general) en cada elemento, con el mismo valor que el detalle. Es lo que permite la columna «Comisión» de M08-V01.
+- **Anterior:** `a628e6c` (BE00), `207c706` (G9, PR #42, `ebe8642`), `7101aa8` (G8, PR #39), `1c02c0c` (G7), `ad840e5` (G5 y G6, PR #37) y antes `caf1bdf` (G0 a G4).
 - **Lo nuevo en `a628e6c` (BE00):** todo es aditivo (campos nuevos en respuestas, parámetros opcionales y una operación):
   - BE-001 `fechaCreacion` en `GET /yo`; BE-002 `totalPersonal` en `GET /admin/empresas`; BE-003 `documentos[]` en `GET /admin/verificaciones`; BE-004 `empresa` en `GET /admin/tickets`; BE-005 precio y duración referenciales en `GET /empresa/servicios`;
   - **BE-006** `fechaCreacion`, `fechaEnCamino` y `horaFin` en `GET /empresa/reservas/{id}`; **BE-007** `sinPersonal` en `GET /empresa/reservas` (combinado con `idPersonal` es 400); **BE-008** `estado=agendada` y reservas agendadas en la lista y el detalle de la empresa, solo de consulta (asignar, reasignar y cancelar responden 409);

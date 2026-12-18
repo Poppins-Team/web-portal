@@ -90,7 +90,7 @@ interface Pantalla {
 const PANTALLAS: Pantalla[] = [
   { area: 'Sectores y catálogo', ruta: '/admin/servicios?vista=sectores', pagina: <AdminCatalogPage />, escritura: [/\+ Nuevo sector/] },
   { area: 'Hogares', ruta: '/admin/usuarios', pagina: <AdminUsersPage />, escritura: [/Nuevo hogar/] },
-  { area: 'Empresas, responsables, personal', ruta: '/admin/empresas', pagina: <AdminCompaniesPage />, escritura: [/\+ Nueva empresa/] },
+  { area: 'Empresas, responsables, personal', ruta: '/admin/empresas', pagina: <AdminCompaniesPage />, escritura: [/Nueva empresa/] },
   { area: 'Verificaciones y certificación', ruta: '/admin/verificaciones', pagina: <AdminVerificationsPage />, escritura: [] },
   { area: 'Reservas', ruta: '/admin/reservas', pagina: <AdminBookingsPage />, escritura: [] },
   { area: 'Tickets, incidencias, reseñas, avisos', ruta: '/admin/soporte', pagina: <AdminSupportPage />, escritura: [/Enviar aviso/, /\+ Nuevo ticket/] },

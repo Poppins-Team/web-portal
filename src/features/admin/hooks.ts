@@ -32,8 +32,8 @@ export function useParamsUrl() {
   };
 }
 
-interface ListaServidor<T> {
-  data: Page<T> | null;
+interface ListaServidor<T, P extends Page<T> = Page<T>> {
+  data: P | null;
   loading: boolean;
   error: unknown;
   recargar: () => Promise<void>;
@@ -44,13 +44,13 @@ interface ListaServidor<T> {
  * pedir. Con `refrescar` (D-5) se actualiza al volver a la pestaña y cada 60 s sin parpadeo.
  * Con `habilitado = false` no pide nada (pestaña oculta o sin la capacidad que exige la ruta).
  */
-export function useListaServidor<T>(
-  cargar: () => Promise<Page<T>>,
+export function useListaServidor<T, P extends Page<T> = Page<T>>(
+  cargar: () => Promise<P>,
   clave: string,
   refrescar = false,
   habilitado = true
-): ListaServidor<T> {
-  const [data, setData] = useState<Page<T> | null>(null);
+): ListaServidor<T, P> {
+  const [data, setData] = useState<P | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const cargarRef = useRef(cargar);
