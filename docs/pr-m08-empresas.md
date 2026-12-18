@@ -70,4 +70,4 @@ Quedaron sin uso desde M08 `src/features/staff/PersonalEmbebido.tsx` y `Usuarios
 
 ## Prueba de humo
 
-Pendiente con la API real: pasos en la sección 2.3, punto 10, de `docs/prueba-de-humo.md`. Las filas `M08-*` de la matriz quedan en «Implementado; pendiente prueba de humo con la API real».
+**Aprobada** el 18-dic-2026, con la API real y sin observaciones (pasos en la sección 2.3, punto 10, de `docs/prueba-de-humo.md`). Las 53 filas `M08-*` de la matriz y las cuatro de la foto y los documentos del personal (`M07-P14`, `M07-P15`, `M07-A18` y `M07-A19`, devueltas por decisión de Randy) pasan a «Implementado y verificado».
