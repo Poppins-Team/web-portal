@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { FileText, FolderUp, Info, Percent } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Drawer } from '@/components/ui/Drawer';
 import { FormError } from '@/components/ui/ErrorState';
 import { SelectorArchivo } from '@/components/ui/SelectorArchivo';
@@ -9,8 +10,9 @@ import { adminCompanyRepo } from '../services';
 
 /**
  * M08-P03 · «Comisión de {empresa}» (A04 y A05, `PATCH /admin/empresas/{id}/comision`, `finance_operations`). Tasa propia (0 a 100) o la comisión
- * general (`tasaComision: null`). El contrato de esta operación no acepta `motivo`, así que el panel no lleva el campo del prototipo; la acción
- * queda en la bitácora a nombre de quien la hace.
+ * general (`tasaComision: null`). El contrato de esta operación no acepta `motivo`, así que el panel no lleva el campo del prototipo; en su lugar,
+ * «Guardar comisión» abre «¿Cambiar la comisión de …?» con la nota «Este cambio queda registrado en la bitácora.» (el backend la registra como
+ * `cambiar_comision`) y solo al confirmar se envía.
  */
 export const PanelComision: React.FC<{
   empresa: { id: string; name: string };
@@ -25,8 +27,10 @@ export const PanelComision: React.FC<{
   const [invalido, setInvalido] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  // Tasa ya validada que espera la confirmación (`undefined`: el diálogo está cerrado; `null`: la comisión general).
+  const [pendiente, setPendiente] = useState<number | null | undefined>(undefined);
 
-  const guardar = async (): Promise<boolean> => {
+  const pedirConfirmacion = (): boolean => {
     setError(null);
     let nueva: number | null = null;
     if (modo === 'propia') {
@@ -37,20 +41,27 @@ export const PanelComision: React.FC<{
         return false;
       }
     }
+    setPendiente(nueva);
+    // El cajón se queda abierto detrás del diálogo; se cierra al confirmar.
+    return false;
+  };
+
+  const confirmar = async () => {
+    if (pendiente === undefined) return;
     setEnviando(true);
     try {
-      await adminCompanyRepo.updateCommission(empresa.id, nueva);
-      alGuardar(nueva);
-      return true;
+      await adminCompanyRepo.updateCommission(empresa.id, pendiente);
+      alGuardar(pendiente);
     } catch (err) {
+      setPendiente(undefined);
       setError(getErrorMessage(err, 'No se pudo actualizar la comisión.'));
-      return false;
     } finally {
       setEnviando(false);
     }
   };
 
   return (
+    <>
     <Drawer
       isOpen
       onClose={alCerrar}
@@ -59,7 +70,7 @@ export const PanelComision: React.FC<{
       icon={<Percent />}
       confirmLabel="Guardar comisión"
       isLoading={enviando}
-      onConfirm={guardar}
+      onConfirm={pedirConfirmacion}
     >
       <div className="pickl">
         <label className={`ck${modo === 'gen' ? ' on' : ''}`}>
@@ -101,6 +112,17 @@ export const PanelComision: React.FC<{
       </div>
       <FormError message={error ?? undefined} />
     </Drawer>
+      <ConfirmDialog
+        isOpen={pendiente !== undefined}
+        icon={<Percent />}
+        title={`¿Cambiar la comisión de ${empresa.name}?`}
+        description={`${pendiente === null || pendiente === undefined ? 'Pasará a usar la comisión general' : `La tasa propia pasará a ${pendiente}%`}. Este cambio queda registrado en la bitácora.`}
+        confirmLabel="Confirmar"
+        isLoading={enviando}
+        onConfirm={() => void confirmar()}
+        onCancel={() => setPendiente(undefined)}
+      />
+    </>
   );
 };
 

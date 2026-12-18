@@ -24,15 +24,15 @@ Sin cambios de contrato. Línea base antes de empezar (`dev`, `cdd96a5`): tsc 0 
 |---|---|---|
 | `npx tsc -b` | 0 errores | 0 errores |
 | `npx eslint src` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos |
-| `npx vitest run` | 46 archivos, 759 pruebas | 45 archivos, 790 pruebas |
+| `npx vitest run` | 46 archivos, 759 pruebas | 45 archivos, 791 pruebas (3 corridas seguidas, todas en verde) |
 | `npm run build` | correcto | correcto |
 
-`empresasAdmin.test.tsx` (nuevo, 51 pruebas `M08-Vnn`, `M08-Pnn` y `PW-68`) reemplaza a `empresas.test.tsx` y `personalAdmin.test.tsx` (PW-61 a PW-72, del panel lateral): lista y redirección de `?id=`, alta (orden motivo → sector, `duplicate_company`, correo no enviado), botones y pestañas por nivel, certificar, rechazar, suspender en dos pasos (409), reactivar, comisión, verificación y documentos, pagos y reembolso, reservas, reseñas, historial, gestión común (un solo motivo, RNC, bloqueo al salir, reintento parcial), zonas, logo, cuenta, servicios y adicionales, cupos, personal (incluido `staff_company_change`), responsables y bitácora. Todas las peticiones pasan por `validarContrato`.
+`empresasAdmin.test.tsx` (nuevo, 52 pruebas `M08-Vnn`, `M08-Pnn` y `PW-68`) reemplaza a `empresas.test.tsx` y `personalAdmin.test.tsx` (PW-61 a PW-72, del panel lateral): lista y redirección de `?id=`, alta (orden motivo → sector, `duplicate_company`, correo no enviado), botones y pestañas por nivel, certificar, rechazar, suspender en dos pasos (409), reactivar, comisión, verificación y documentos, pagos y reembolso, reservas, reseñas, historial, gestión común (un solo motivo, RNC, bloqueo al salir, reintento parcial), zonas, logo, cuenta, servicios y adicionales, cupos, personal (incluido `staff_company_change`), responsables y bitácora. Todas las peticiones pasan por `validarContrato`.
 
 Se ajustaron `backoffice.test.tsx` (PW-37 usa la etiqueta «Orden» y descuenta las peticiones de conteo `limite=1`; se quitaron los casos de empresa de PW-38 y PW-39), `cicloDeVida.test.tsx` (se quitó el caso de empresa de PW-51), `perfilesAdmin.test.tsx` y `vistas.test.tsx` (PW-33 y PW-34).
 
-- **Cobertura que sale de este módulo:** PW-70 (foto y documentos del personal desde el panel de empresas) vivía en `personalAdmin.test.tsx`; la ficha del personal ahora la cubre M06 / M07 y no encontré una prueba equivalente de foto y cédula en `usuariosAdmin.test.tsx`.
-- **Prueba inestable (no es de M08):** en una de las corridas completas `ajustesAdmin.test.tsx` falló al cargar el módulo bajo carga paralela; sola pasa (9 pruebas) y la corrida completa siguiente quedó en verde. No se pudo reproducir.
+- **PW-70 (foto y cédula del personal desde el backoffice):** la prueba vivía en `personalAdmin.test.tsx` y desapareció en el commit `19e5f20` (M08), al reemplazar las pruebas viejas de empresas; no se perdió en M06 ni en M07. Desde M07 y M08 el backoffice ya no tiene pantalla para subir la foto ni la cédula y antecedentes de una trabajadora (`PersonalEmbebido`, que la traía, quedó sin ruta, y ni M07 ni M08 la incluyen en su HTML). Lo que sigue cubierto es la capa de repositorio (`operaciones.test.ts`, caso Y5: `PUT /admin/personal/{id}/foto` y `POST /admin/personal/{id}/documentos` con `motivo` en el multipart). Una prueba de pantalla equivalente necesita antes decidir si esa pantalla vuelve (consulta 6).
+- **Prueba inestable (`ajustesAdmin.test.tsx`), no reproducida:** en una corrida completa durante el desarrollo falló al cargar el módulo bajo carga paralela (1 archivo, el resto en verde); sola pasó (9 pruebas) y las corridas siguientes también. Con el cambio final se corrió la suite completa 3 veces seguidas (45 archivos y 791 pruebas cada vez) y no volvió a fallar, así que no hay causa que corregir.
 
 ## Verificación visual
 
@@ -48,7 +48,7 @@ Diferencia de píxeles (informativa) a 1440 / 390 px: V01 7,2 / 8,7 · V02 1,9 /
 ## Diferencias conocidas respecto al HTML
 
 - **Columna «Comisión» de V01 omitida:** la lista del contrato (`GET /admin/empresas`) no trae `tasaComision`; mostrarla pediría una petición por fila. La comisión se ve y se edita en el perfil.
-- **Comisión sin «Motivo del cambio»:** `PATCH /admin/empresas/{id}/comision` no acepta `motivo` (`additionalProperties: false`) y el HTML tampoco lo pide. Es la única escritura de M08 sin motivo.
+- **Comisión sin «Motivo del cambio», pero con confirmación (decisión de Randy, 18-dic-2026):** `PATCH /admin/empresas/{id}/comision` no acepta `motivo` (`additionalProperties: false`) y el HTML tampoco lo pide. Es la única escritura de M08 sin motivo. «Guardar comisión» abre «¿Cambiar la comisión de …?» con «Este cambio queda registrado en la bitácora.» (el backend la registra como `cambiar_comision`) y solo al confirmar envía; Cancelar deja el cajón abierto. Pruebas: `M08-P03` (dos casos más el de la comisión general).
 - **Suspender en dos pasos:** el HTML muestra la política de reservas desde el principio; el contrato responde 409 si hay reservas futuras, así que el diálogo primero confirma y, si el servidor lo pide, muestra «mantener o cancelar» y vuelve a confirmar.
 - **Rechazar documentos:** la UI exige observaciones de al menos 10 caracteres; el contrato acepta de 3 a 1000. Se mantuvo el 10 de la orden.
 - **Pagos:** los mosaicos salen del `resumen` de todo el filtro (no de la página) y el subtítulo dice «N pagos», no «N pagos aprobados».
@@ -66,6 +66,8 @@ Diferencia de píxeles (informativa) a 1440 / 390 px: V01 7,2 / 8,7 · V02 1,9 /
 3. ¿El código de reserva debe viajar en las reseñas (`codigoReserva`) para mostrarlo en lugar de «Ver reserva»?
 4. ¿Hace falta reemplazar un documento por separado (hoy solo se suben los tres juntos) y que la API entregue el nombre del archivo?
 5. ¿Suspender: se acepta el flujo en dos pasos (la política aparece solo si el servidor responde 409) o se prefiere ofrecerla desde el inicio como en el HTML?
+
+6. **Foto y documentos del personal en el backoffice:** ¿se vuelve a ofrecer (por ejemplo en `/admin/usuarios/personal/:id`) o queda solo para la empresa? Hoy el repositorio y el backend lo soportan, pero no hay pantalla.
 
 ## Limpieza posible (no incluida)
 

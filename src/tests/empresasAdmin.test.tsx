@@ -411,7 +411,7 @@ describe('M08-P10/P11/P02 · Certificar, rechazar, suspender y reactivar', () =>
 describe('M08-P03 · Comisión (el contrato no acepta motivo)', () => {
   it('tasa propia entre 0 y 100, o vuelve a la general con null; sin campo de motivo', async () => {
     sesionAdmin('finanzas');
-    api = apiEmpresa({ [`PATCH ${base}/comision`]: { tasaComision: 12.5 } });
+    api = apiEmpresa({ [`PATCH ${base}/comision`]: ejemplo('PATCH', '/admin/empresas/{id}/comision', { idEmpresa: EMPRESA, tasaComision: 12.5 }) });
     abrirPerfil();
     fireEvent.click(await screen.findByRole('button', { name: 'Ajustar comisión' }));
     const cajon = await screen.findByRole('dialog', { name: /Comisión de Limpieza Brillante/ });
@@ -424,18 +424,51 @@ describe('M08-P03 · Comisión (el contrato no acepta motivo)', () => {
 
     fireEvent.change(within(cajon).getByLabelText('Comisión propia (%)'), { target: { value: '12.5' } });
     fireEvent.click(within(cajon).getByRole('button', { name: 'Guardar comisión' }));
+    // Antes de enviar pide confirmar y avisa de la bitácora (el backend la registra como cambiar_comision).
+    const confirmacion = await screen.findByRole('dialog', { name: '¿Cambiar la comisión de Limpieza Brillante?' });
+    expect(within(confirmacion).getByText(/Este cambio queda registrado en la bitácora\./)).toBeInTheDocument();
+    expect(peticiones('PATCH')).toHaveLength(0);
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => expect(peticiones('PATCH', '/comision')).toHaveLength(1));
     expect(peticiones('PATCH', '/comision')[0].cuerpo).toEqual({ tasaComision: 12.5 });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /comisión/i })).not.toBeInTheDocument());
+  });
+
+  it('cancelar la confirmación no envía nada y deja el cajón abierto; un error del servidor se muestra en el cajón', async () => {
+    sesionAdmin('finanzas');
+    api = apiEmpresa({ [`PATCH ${base}/comision`]: new ErrorFalso(500, 'error_interno', 'Falla temporal') });
+    abrirPerfil();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ajustar comisión' }));
+    const cajon = await screen.findByRole('dialog', { name: /Comisión de Limpieza Brillante/ });
+    fireEvent.click(within(cajon).getByRole('radio', { name: /Tasa propia/ }));
+    fireEvent.change(within(cajon).getByLabelText('Comisión propia (%)'), { target: { value: '8' } });
+    fireEvent.click(within(cajon).getByRole('button', { name: 'Guardar comisión' }));
+    let confirmacion = await screen.findByRole('dialog', { name: '¿Cambiar la comisión de Limpieza Brillante?' });
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '¿Cambiar la comisión de Limpieza Brillante?' })).not.toBeInTheDocument());
+    expect(peticiones('PATCH')).toHaveLength(0);
+    expect(screen.getByRole('dialog', { name: /Comisión de Limpieza Brillante/ })).toBeInTheDocument();
+
+    fireEvent.click(within(cajon).getByRole('button', { name: 'Guardar comisión' }));
+    confirmacion = await screen.findByRole('dialog', { name: '¿Cambiar la comisión de Limpieza Brillante?' });
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(peticiones('PATCH', '/comision')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '¿Cambiar la comisión de Limpieza Brillante?' })).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: /Comisión de Limpieza Brillante/ })).toBeInTheDocument();
+    expect(await within(cajon).findByRole('alert')).toBeInTheDocument();
   });
 
   it('«Usar la comisión general» envía tasaComision null', async () => {
     sesionAdmin('superadmin');
-    api = apiEmpresa({ [`PATCH ${base}/comision`]: { tasaComision: null } }, { tasaComision: 10 });
+    api = apiEmpresa({ [`PATCH ${base}/comision`]: ejemplo('PATCH', '/admin/empresas/{id}/comision', { idEmpresa: EMPRESA, tasaComision: null }) }, { tasaComision: 10 });
     abrirPerfil();
     fireEvent.click(await screen.findByRole('button', { name: 'Ajustar comisión' }));
     const cajon = await screen.findByRole('dialog', { name: /Comisión de Limpieza Brillante/ });
     fireEvent.click(within(cajon).getByRole('radio', { name: /Usar la comisión general/ }));
     fireEvent.click(within(cajon).getByRole('button', { name: 'Guardar comisión' }));
+    const confirmacion = await screen.findByRole('dialog', { name: '¿Cambiar la comisión de Limpieza Brillante?' });
+    expect(within(confirmacion).getByText(/Pasará a usar la comisión general/)).toBeInTheDocument();
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => expect(peticiones('PATCH', '/comision')).toHaveLength(1));
     expect(peticiones('PATCH', '/comision')[0].cuerpo).toEqual({ tasaComision: null });
   });
