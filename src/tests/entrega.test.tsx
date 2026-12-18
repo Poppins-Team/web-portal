@@ -74,7 +74,16 @@ describe('PW-53 · Reservas de la empresa: búsqueda y filtros del servidor', ()
       'GET /empresa/reservas': (p: PeticionRegistrada) => ejemploPagina('GET', '/empresa/reservas', {}, p.consulta.q ? 1 : 12),
       'GET /catalogo/categorias': { elementos: [{ idCategoria: GENERAL, nombre: 'Limpieza general', descripcion: null }] },
       'GET /empresa/servicios': [
-        { idCategoria: GENERAL, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, descripcion: null, activo: true },
+        {
+          idCategoria: GENERAL,
+          nombre: 'Limpieza general',
+          precioCentavos: 180000,
+          duracionMinutos: 180,
+          precioReferencialCentavos: null,
+          duracionReferencialMinutos: null,
+          descripcion: null,
+          activo: true,
+        },
       ],
       'GET /empresa/personal': [{ ...personalBase, idPersonal: ROSA, nombres: 'Rosa', apellidos: 'Díaz' }],
     });
@@ -140,7 +149,7 @@ describe('PW-53 · Primeros pasos de una empresa recién certificada', () => {
   it('marca lo hecho, explica lo que falta y lleva a cada sección', async () => {
     sesionEmpresa();
     api = apiConfiguracion({
-      servicios: [{ idCategoria: GENERAL, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, activo: true }],
+      servicios: [{ idCategoria: GENERAL, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, precioReferencialCentavos: null, duracionReferencialMinutos: null, descripcion: null, activo: true }],
       personal: [{ ...personalBase, idPersonal: ROSA, estadoVerificacion: 'pendiente' }],
     });
     abrir(<PrimerosPasos />, '/empresa/dashboard');
@@ -163,7 +172,7 @@ describe('PW-53 · Primeros pasos de una empresa recién certificada', () => {
     sesionEmpresa();
     api = apiConfiguracion({
       zonas: ejemplo('GET', '/empresa/zonas'),
-      servicios: [{ idCategoria: GENERAL, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, activo: true }],
+      servicios: [{ idCategoria: GENERAL, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, precioReferencialCentavos: null, duracionReferencialMinutos: null, descripcion: null, activo: true }],
       personal: [{ ...personalBase, estadoVerificacion: 'aprobada' }],
       cupos: 5,
     });

@@ -75,7 +75,7 @@ function apiPersonal(extra: Record<string, Respuesta> = {}) {
       { idZona: OTRA_ZONA, zona: 'Piantini', provincia: 'Distrito Nacional', personal: 0, idSector: uuid(177) },
     ],
     'GET /catalogo/categorias': { elementos: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', descripcion: null, codigo: 'limpieza_general' }] },
-    [`GET ${base}/servicios`]: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, descripcion: null, activo: true }],
+    [`GET ${base}/servicios`]: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, precioReferencialCentavos: null, duracionReferencialMinutos: null, descripcion: null, activo: true }],
     [`GET /admin/personal/${ANA}`]: detalle(),
     ...extra,
   });

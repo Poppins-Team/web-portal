@@ -62,6 +62,10 @@ const ajuste = (sobre: Record<string, unknown> = {}) =>
   });
 
 const pagina = (elementos: unknown[]) => ({ elementos, pagina: 1, limite: 25, total: elementos.length });
+const paginaPagos = (elementos: unknown[]) => ({
+  ...pagina(elementos),
+  resumen: { brutoCentavos: 0, comisionCentavos: 0, netoCentavos: 0, reembolsadoCentavos: 0, cantidad: elementos.length },
+});
 
 function dialogo(titulo: string | RegExp) {
   return screen.getByRole('dialog', { name: titulo });
@@ -176,7 +180,7 @@ describe('PW-85 · Liquidación con ajustes: total por empresa y aviso de saldo 
 
   function apiLiquidacion(extra: Record<string, Respuesta> = {}) {
     return instalarApiFalsa({
-      'GET /admin/pagos': pagina([
+      'GET /admin/pagos': paginaPagos([
         pago(PAGO_1, { codigoReserva: 'POP-1', idEmpresa: EMPRESA, empresa: 'Limpieza Brillante', netoCentavos: 20000 }),
         pago(PAGO_2, { codigoReserva: 'POP-2', idEmpresa: EMPRESA, empresa: 'Limpieza Brillante', netoCentavos: 10000 }),
         pago(PAGO_3, { codigoReserva: 'POP-3', idEmpresa: OTRA, empresa: 'Hogar Feliz', netoCentavos: 40000 }),

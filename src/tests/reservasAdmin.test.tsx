@@ -124,7 +124,7 @@ const datosNuevaReserva: Record<string, Respuesta> = {
   'GET /catalogo/categorias': { elementos: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', descripcion: null, codigo: 'limpieza_general' }] },
   'GET /admin/configuracion': ejemplo('GET', '/admin/configuracion', { itbis: 18 }),
   'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', { idEmpresa: EMPRESA, nombreComercial: 'Limpieza Brillante', estado: 'certificada' }),
-  [`GET ${base}/servicios`]: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, descripcion: null, activo: true }],
+  [`GET ${base}/servicios`]: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, precioReferencialCentavos: null, duracionReferencialMinutos: null, descripcion: null, activo: true }],
   'GET /catalogo/servicios-adicionales': lista('GET', '/catalogo/servicios-adicionales', { idServicioAdicional: ADICIONAL, nombre: 'Limpieza de nevera' }),
   [`GET ${base}/servicios-adicionales`]: [{ idServicioAdicional: ADICIONAL, nombre: 'Limpieza de nevera', precioCentavos: 50000, activo: true }],
   [`GET ${base}/cupos`]: cupos,
