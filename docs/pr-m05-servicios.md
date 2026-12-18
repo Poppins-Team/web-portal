@@ -62,4 +62,4 @@ El contrato **no acepta `motivo`** en `POST/PATCH/DELETE /admin/categorias` ni e
 
 ## Prueba de humo
 
-Pendiente: la prueba con la API real (sección 1.1, punto 5, y 2.3, punto 1 de `docs/prueba-de-humo.md`) es de Randy. Las 29 filas `M05-*` de la matriz quedan «Implementado; pendiente prueba de humo con API real».
+**Aprobada** (18-dic-2026): la prueba de humo de M05 con la API real (sección 1.1, punto 5, y 2.3, punto 1 de `docs/prueba-de-humo.md`) la hizo Randy sin observaciones. Las 29 filas `M05-*` de la matriz de cobertura pasan a «Implementado y verificado». La brecha del motivo en categorías y adicionales sigue abierta del lado del backend.
