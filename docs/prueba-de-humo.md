@@ -149,6 +149,13 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
    - **Historial** solo con `view_audit_log` (superadmin): pide `GET /admin/bitacora?entidad&idEntidad`; las cuentas de administrador muestran además «Acciones registradas».
    - **Permisos del nivel** (perfil de un administrador): cada nivel lista lo que le da el backend (operaciones: Empresas, Verificaciones, Reservas, Usuarios, Personal de empresas, Catálogo y sectores, Soporte, Avisos, Pagos y Configuración en lectura, Reportes); el estado del administrador sale «—».
 
+10. **Empresas del administrador** (`/admin/empresas`, M08-V01 a V16):
+   - **Lista:** números por estado, búsqueda (2 o más caracteres), estado y orden en la URL; «Ver perfil» abre `/admin/empresas/:id` (los enlaces viejos `?id=` llevan al perfil). Soporte y finanzas no ven «Nueva empresa»;
+   - **Nueva empresa:** motivo (5 a 500), sectores y responsable; un RNC repetido responde `duplicate_company`; si `correoEnviado` es falso el aviso lo dice;
+   - **Perfil:** pestañas según la capacidad (Verificación solo si está pendiente; Historial solo superadmin). Certificar, rechazar (observaciones de al menos 10), suspender (si hay reservas futuras pide elegir «mantener o cancelar» y confirma otra vez), reactivar, comisión (sin motivo; vacía = tasa general) y subir documentos (los tres juntos). Reembolsar un pago pide monto (hasta lo no reembolsado) y motivo;
+   - **Gestionar** (`manage_companies`): Datos, logo y zonas; Servicios y adicionales; Cupos; Personal; Responsables. Cada sección junta sus cambios y pide **un solo motivo** al guardar; si algo falla el reintento no repite lo ya guardado; salir con cambios pide confirmación. Cambiar la cuenta bancaria solo viaja si se escribe una nueva. Logo JPG o PNG de hasta 2 MB. Un cupo se borra al guardar. Mover a una trabajadora a una zona de otra empresa responde «Esa zona es de otra empresa y una trabajadora no cambia de empresa…»;
+   - el cuadro «Comisión» no aparece en la lista (el contrato no entrega la tasa); las reseñas llevan «Ver reserva» y no el código.
+
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".
 - iOS dice "Próximamente" y no es un enlace.
