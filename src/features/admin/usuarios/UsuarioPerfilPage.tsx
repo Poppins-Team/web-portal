@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  Building2, CalendarDays, CircleCheck, CreditCard, FileText, History, KeyRound, LifeBuoy, Mail, MapPin, Pause, Pencil, Phone, Play, Trash2, TriangleAlert,
+  Building2, CalendarDays, CircleCheck, CreditCard, FileText, FolderUp, History, Image, KeyRound, LifeBuoy, Mail, MapPin, Pause, Pencil, Phone, Play, Trash2, TriangleAlert,
 } from 'lucide-react';
 import { useMigas } from '@/hooks/useMigas';
 import { useEncabezadoPropio } from '@/hooks/useEncabezadoPropio';
@@ -22,6 +22,7 @@ import { NIVEL_ETIQUETA } from '../niveles';
 import type { UserAccountDetail } from '../types';
 import { useAccionesCuenta } from './AccionesCuenta';
 import { PanelEditarCuenta, PanelEditarPersonal } from './PanelesCuenta';
+import { PanelDocumentosPersonal, PanelFotoPersonal } from './PanelesPersonal';
 import { PestanaDirecciones, PestanaPagos, PestanaTelefonos } from './PerfilHogar';
 import { PestanaCredenciales, PestanaGeneral, PestanaHistorial, PestanaIncidencias, PestanaReservas, PestanaTickets } from './PerfilPaneles';
 import { esRol, ESTADO_CUENTA, ROL_COLOR, ROL_ETIQUETA } from './comun';
@@ -80,7 +81,7 @@ const PerfilCargado: React.FC<{ cuenta: UserAccountDetail; recargar: () => void 
   const esHogar = rol === 'hogar';
   const esPersonal = rol === 'personal';
   const esAdmin = rol === 'administrador';
-  const [panel, setPanel] = useState<'cuenta' | 'personal' | null>(null);
+  const [panel, setPanel] = useState<'cuenta' | 'personal' | 'foto' | 'documentos' | null>(null);
 
   const verReservas = puede('view_bookings') && (esHogar || esPersonal);
   const verHistorial = puede('view_audit_log');
@@ -220,6 +221,18 @@ const PerfilCargado: React.FC<{ cuenta: UserAccountDetail; recargar: () => void 
             Editar ficha
           </button>
         )}
+        {puedeEditar && esPersonal && (
+          <button type="button" className="abtn info" onClick={() => setPanel('foto')}>
+            <Image className="i14" />
+            Cambiar foto
+          </button>
+        )}
+        {puedeEditar && esPersonal && ficha.dato && ficha.dato.status !== 'aprobada' && (
+          <button type="button" className="abtn info" onClick={() => setPanel('documentos')}>
+            <FolderUp className="i14" />
+            Subir documentos
+          </button>
+        )}
         {puedeEditar && (esHogar || rol === 'responsable') && (
           <button type="button" className="abtn info" onClick={() => setPanel('cuenta')}>
             <Pencil className="i14" />
@@ -300,9 +313,29 @@ const PerfilCargado: React.FC<{ cuenta: UserAccountDetail; recargar: () => void 
           }}
         />
       )}
+      {(panel === 'foto' || panel === 'documentos') && cuenta.companyId && (
+        <PanelDePersonal
+          panel={panel}
+          persona={{ id: cuenta.id, name: cuenta.name, idEmpresa: cuenta.companyId, photoUrl: ficha.dato?.photoUrl ?? null }}
+          alCerrar={() => setPanel(null)}
+          alGuardar={() => {
+            setPanel(null);
+            recargar();
+            ficha.recargar();
+          }}
+        />
+      )}
       {acciones.dialogos}
     </>
   );
 };
+
+/** Foto o documentos del personal (M07, `PUT /admin/personal/{id}/foto` y `POST /admin/personal/{id}/documentos`), con motivo. */
+const PanelDePersonal: React.FC<{
+  panel: 'foto' | 'documentos';
+  persona: { id: string; name: string; idEmpresa: string; photoUrl: string | null };
+  alCerrar: () => void;
+  alGuardar: () => void;
+}> = ({ panel, ...resto }) => (panel === 'foto' ? <PanelFotoPersonal {...resto} /> : <PanelDocumentosPersonal {...resto} />);
 
 export default UsuarioPerfilPage;

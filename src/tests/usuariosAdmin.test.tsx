@@ -687,6 +687,154 @@ describe('M07-P07 · Editar ficha del personal', () => {
   });
 });
 
+/* ------------------------------ P14 · foto y documentos del personal (antes PW-70) ------------------------------ */
+
+/**
+ * Antes PW-70 (`personalAdmin.test.tsx`, Y5): la foto y los documentos (cédula y antecedentes) del personal desde el backoffice, siempre con
+ * «Motivo del cambio». Desaparecieron del backoffice en M07/M08 y se devolvieron por decisión de Randy (18-dic-2026), ahora como paneles del perfil.
+ */
+describe('M07-P14 · Foto y documentos del personal desde el backoffice (antes PW-70)', () => {
+  const MOTIVO = 'La empresa lo envió por correo';
+  const respuestas = (sobreFicha: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => {
+    const ficha = ejemplo('GET', '/admin/personal/{id}', { idPersonal: PERSONAL, nombres: 'Rosa', apellidos: 'Díaz', estadoVerificacion: 'pendiente', ...sobreFicha });
+    return {
+      [`GET /admin/cuentas/personal/${PERSONAL}`]: cuenta('personal', PERSONAL, { nombres: 'Rosa', apellidos: 'Díaz', idEmpresa: EMPRESA, empresa: 'Limpieza Brillante' }),
+      [`GET /admin/personal/${PERSONAL}`]: ficha,
+      [`GET /admin/empresas/${EMPRESA}`]: ejemplo('GET', '/admin/empresas/{id}', { idEmpresa: EMPRESA, nombreComercial: 'Limpieza Brillante' }),
+      'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias', { elementos: [{ idCategoria: CATEGORIA, nombre: 'Limpieza profunda', descripcion: null }] }),
+      'GET /admin/reservas': () => ejemploPagina('GET', '/admin/reservas', {}, 1),
+      'GET /admin/bitacora': () => ejemploPagina('GET', '/admin/bitacora', {}, 0),
+      [`PUT /admin/personal/${PERSONAL}/foto`]: ejemplo('PUT', '/admin/personal/{id}/foto', { idPersonal: PERSONAL, nombres: 'Rosa', apellidos: 'Díaz' }),
+      [`POST /admin/personal/${PERSONAL}/documentos`]: ejemplo('POST', '/admin/personal/{id}/documentos', { idPersonal: PERSONAL, nombres: 'Rosa', apellidos: 'Díaz' }),
+      ...extra,
+    };
+  };
+  const archivo = (nombre: string, tipo: string) => new File(['contenido'], nombre, { type: tipo });
+  const elegir = (panel: HTMLElement, nombre: string, f: File) => {
+    const input = panel.querySelector<HTMLInputElement>(`input[type="file"][name="${nombre}"]`);
+    expect(input).not.toBeNull();
+    fireEvent.change(input!, { target: { files: [f] } });
+  };
+
+  it('«Cambiar foto»: sin imagen o sin motivo no envía; con los dos sube el multipart con el motivo y avisa', async () => {
+    sesionAdmin('operaciones');
+    api = instalarApiFalsa(respuestas());
+    abrir(`/admin/usuarios/personal/${PERSONAL}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar foto' }));
+    const panel = await dialogo('Cambiar foto');
+
+    // Sin imagen (con motivo): pide la imagen.
+    escribir(panel, /Motivo/, MOTIVO);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Subir foto' }));
+    expect(await within(panel).findByText('Elige la imagen.')).toBeInTheDocument();
+    expect(peticiones('PUT')).toHaveLength(0);
+
+    // Con imagen y sin motivo: pide el motivo.
+    elegir(panel, 'foto', archivo('rosa.jpg', 'image/jpeg'));
+    escribir(panel, /Motivo/, 'No');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Subir foto' }));
+    expect(await within(panel).findByText(/Escribe el motivo/)).toBeInTheDocument();
+    expect(peticiones('PUT')).toHaveLength(0);
+
+    escribir(panel, /Motivo/, MOTIVO);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Subir foto' }));
+    await waitFor(() => expect(peticiones('PUT', '/foto')).toHaveLength(1));
+    const envio = peticiones('PUT', '/foto')[0];
+    expect(envio.ruta).toBe(`/admin/personal/${PERSONAL}/foto`);
+    expect(envio.formData?.get('motivo')).toBe(MOTIVO);
+    expect(envio.formData?.get('foto')).toBeInstanceOf(File);
+    await waitFor(() => expect(avisos()).toContain('Subimos la foto. Quedó en la bitácora.'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cambiar foto' })).not.toBeInTheDocument());
+  });
+
+  it('«Cambiar foto»: una imagen que no es JPG ni PNG se rechaza sin enviar, y un error del servidor se muestra en el panel', async () => {
+    sesionAdmin('superadmin');
+    api = instalarApiFalsa(respuestas({}, { [`PUT /admin/personal/${PERSONAL}/foto`]: new ErrorFalso(403, 'forbidden', 'Nivel no permitido') }));
+    abrir(`/admin/usuarios/personal/${PERSONAL}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cambiar foto' }));
+    const panel = await dialogo('Cambiar foto');
+    escribir(panel, /Motivo/, MOTIVO);
+
+    elegir(panel, 'foto', archivo('rosa.gif', 'image/gif'));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Subir foto' }));
+    expect(await within(panel).findByText('La foto debe ser una imagen JPG o PNG.')).toBeInTheDocument();
+    expect(peticiones('PUT')).toHaveLength(0);
+
+    elegir(panel, 'foto', archivo('rosa.png', 'image/png'));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Subir foto' }));
+    await waitFor(() => expect(peticiones('PUT', '/foto')).toHaveLength(1));
+    expect(await within(panel).findByText('Tu nivel de acceso no permite esta acción.')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Cambiar foto' })).toBeInTheDocument();
+  });
+
+  it('«Subir documentos»: pide los dos, valida el motivo y envía cédula, antecedentes y motivo a /admin/personal/{id}/documentos', async () => {
+    sesionAdmin('operaciones');
+    api = instalarApiFalsa(respuestas());
+    abrir(`/admin/usuarios/personal/${PERSONAL}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Subir documentos' }));
+    const panel = await dialogo('Subir documentos');
+
+    // Solo uno de los dos.
+    elegir(panel, 'doc-cedula', archivo('cedula.pdf', 'application/pdf'));
+    escribir(panel, /Motivo/, MOTIVO);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Subir documentos' }));
+    expect(await within(panel).findByText('Elige los dos documentos: cédula y antecedentes penales.')).toBeInTheDocument();
+    expect(peticiones('POST', '/documentos')).toHaveLength(0);
+
+    // Los dos, sin motivo.
+    elegir(panel, 'doc-antecedentes', archivo('antecedentes.pdf', 'application/pdf'));
+    escribir(panel, /Motivo/, '');
+    fireEvent.click(within(panel).getByRole('button', { name: 'Subir documentos' }));
+    expect(await within(panel).findByText(/Escribe el motivo/)).toBeInTheDocument();
+    expect(peticiones('POST', '/documentos')).toHaveLength(0);
+
+    escribir(panel, /Motivo/, MOTIVO);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Subir documentos' }));
+    await waitFor(() => expect(peticiones('POST', '/documentos')).toHaveLength(1));
+    const envio = peticiones('POST', '/documentos')[0];
+    expect(envio.ruta).toBe(`/admin/personal/${PERSONAL}/documentos`);
+    expect(envio.formData?.get('motivo')).toBe(MOTIVO);
+    expect(envio.formData?.get('cedula')).toBeInstanceOf(File);
+    expect(envio.formData?.get('antecedentes_penales')).toBeInstanceOf(File);
+    await waitFor(() => expect(avisos()).toContain('Subimos los documentos. Poppins los revisará.'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Subir documentos' })).not.toBeInTheDocument());
+  });
+
+  it('«Subir documentos»: si el servidor responde 409 staff_verified lo explica y el panel sigue abierto', async () => {
+    sesionAdmin('operaciones');
+    api = instalarApiFalsa(respuestas({}, { [`POST /admin/personal/${PERSONAL}/documentos`]: new ErrorFalso(409, 'staff_verified', 'El personal ya está verificado') }));
+    abrir(`/admin/usuarios/personal/${PERSONAL}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Subir documentos' }));
+    const panel = await dialogo('Subir documentos');
+    elegir(panel, 'doc-cedula', archivo('cedula.pdf', 'application/pdf'));
+    elegir(panel, 'doc-antecedentes', archivo('antecedentes.jpg', 'image/jpeg'));
+    escribir(panel, /Motivo/, MOTIVO);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Subir documentos' }));
+    expect(await within(panel).findByText('Esa trabajadora ya está verificada; ya no se suben documentos.')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Subir documentos' })).toBeInTheDocument();
+  });
+
+  it('con la trabajadora ya verificada no se ofrece «Subir documentos» (pero sí la foto); soporte no ve ninguno de los dos', async () => {
+    sesionAdmin('operaciones');
+    api = instalarApiFalsa(respuestas({ estadoVerificacion: 'aprobada' }));
+    abrir(`/admin/usuarios/personal/${PERSONAL}`);
+    expect(await screen.findByRole('button', { name: 'Cambiar foto' })).toBeInTheDocument();
+    await waitFor(() => expect(api!.peticiones.some((p) => p.ruta === `/admin/personal/${PERSONAL}`)).toBe(true));
+    expect(screen.queryByRole('button', { name: 'Subir documentos' })).not.toBeInTheDocument();
+    cleanup();
+    api.restaurar();
+
+    sesionAdmin('soporte');
+    api = instalarApiFalsa(respuestas());
+    abrir(`/admin/usuarios/personal/${PERSONAL}`);
+    expect(await screen.findByRole('heading', { name: 'Rosa Díaz' })).toBeInTheDocument();
+    await waitFor(() => expect(api!.peticiones.some((p) => p.ruta === `/admin/personal/${PERSONAL}`)).toBe(true));
+    expect(screen.queryByRole('button', { name: 'Cambiar foto' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Subir documentos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar ficha' })).not.toBeInTheDocument();
+  });
+});
+
 /* ------------------------------ V05 · permisos del nivel ------------------------------ */
 
 /**
