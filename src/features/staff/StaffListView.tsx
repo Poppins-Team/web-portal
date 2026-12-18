@@ -1,457 +1,248 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { esCancelado } from '@/repositories';
-import type { CatalogService, CompanyZone, Staff, StaffSchedule, StaffVerificationStatus } from '@/types';
-import { useUIStore } from '@/store/uiStore';
-import { useEnBackoffice, useRepositoriosEmpresa, useSoloLecturaPersonal } from '@/features/company-profile/repositoriosEmpresa';
-import { CampoMotivo } from '@/features/admin/gestion/CampoMotivo';
-import { errorMotivo } from '@/features/admin/gestion/motivo';
-import { AVISO_CORREO_NO_ENVIADO } from '@/features/admin/hogares/comun';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
-import { ErrorState } from '@/components/ui/ErrorState';
-import { Drawer } from '@/components/ui/Drawer';
-import { STAFF_STATUS_BADGE, STAFF_STATUS_LABELS } from '@/utils/metrics';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Eye, Info, UserPlus } from 'lucide-react';
+import type { CompanyZone, Staff, StaffAvailability, StaffVerificationStatus } from '@/types';
 import { getErrorMessage } from '@/lib/api';
-import { VERSION_POLITICA } from '@/config/politica';
-import { formatDateDO } from '@/utils/format';
-import { FichaPersonal } from './FichaPersonal';
-import { DialogoCuentaPersonal, type AccionCuenta } from './DialogoCuentaPersonal';
-import { mensajePersonal } from './conflictos';
+import { useRefresco } from '@/hooks/useRefresco';
+import { normalizar } from '@/utils/formato';
+import { fechaDeReserva } from '@/features/reservas/formato';
+import { useEnBackoffice, useRepositoriosEmpresa, useSoloLecturaPersonal } from '@/features/company-profile/repositoriosEmpresa';
+import { PageHead } from '@/components/ui/PageHead';
+import { Conteos } from '@/components/ui/Mosaicos';
+import { Buscador } from '@/components/ui/Buscador';
+import { FiltrosEstado, type OpcionEstado } from '@/components/ui/FiltrosEstado';
+import { SelectFiltro } from '@/components/ui/TarjetaFiltros';
+import { Tabla, type ColumnaTabla } from '@/components/ui/Tabla';
+import { Badge } from '@/components/ui/Badge';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { EsqueletoPagina } from '@/components/ui/EsqueletoPagina';
+import { Resaltado } from '@/components/ui/Persona';
+import { DISPONIBILIDAD, VERIFICACION, zonaTexto } from './comun';
+import { PersonaConFoto } from './PiezasPersonal';
+import { PersonalEmbebido } from './PersonalEmbebido';
 
-const AVATAR_GRADIENTS = [
-  'linear-gradient(135deg,var(--coral),var(--tang))',
-  'linear-gradient(135deg,var(--wine),var(--red))',
-  'linear-gradient(135deg,var(--red),var(--coral))',
-  'linear-gradient(135deg,var(--tang),var(--tang2))',
-  'linear-gradient(135deg,#7c1220,var(--wine))',
+const ESTADOS: Array<[StaffVerificationStatus | '', string]> = [
+  ['', 'Todos'],
+  ['aprobada', 'Aprobadas'],
+  ['pendiente', 'Pendientes'],
+  ['rechazada', 'Rechazadas'],
 ];
 
-const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-const AVAILABILITY_LABELS = {
-  disponible: 'Disponible',
-  no_disponible: 'No disponible',
-  vacaciones: 'De vacaciones',
-} as const;
+const OPCIONES_DISPONIBILIDAD: Array<[string, string]> = [
+  ['', 'Cualquier disponibilidad'],
+  ...(Object.entries(DISPONIBILIDAD) as Array<[StaffAvailability, string]>),
+];
 
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '9px 12px',
-  borderRadius: '10px',
-  border: '1px solid var(--line)',
-  font: 'inherit',
-  fontSize: '12.5px',
-};
-const labelStyle: React.CSSProperties = { fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' };
+const esEstado = (v: string | null): v is StaffVerificationStatus => ESTADOS.some(([valor]) => valor !== '' && valor === v);
+const esDisponibilidad = (v: string | null): v is StaffAvailability => v !== null && v in DISPONIBILIDAD;
 
 /**
- * Personal de la empresa: lista, alta y ficha. Es la misma pantalla en el portal y en el backoffice (ORDEN-ALAN-WEB-5
- * Y5): dentro de `ProveedorEmpresaAdmin` el alta va sin contraseña ni documentos (le llega un correo y los documentos se
- * suben desde la ficha), con motivo, y las acciones de la cuenta (suspender, eliminar, acceso) quedan en Cuentas.
+ * M06-V01 · Personal de la empresa. `GET /empresa/personal` trae toda la lista (no se pagina), así que la búsqueda
+ * («Nombre, correo o zona…», con espera de 300 ms), el estado de verificación y la disponibilidad se filtran en el
+ * navegador y viven en la URL (`q`, `estado`, `disp`). Cada fila lleva a `/empresa/personal/:id`.
+ *
+ * Dentro del backoffice (`GestionEmpresa`) se sigue usando la pantalla de paneles de Y5 (`PersonalEmbebido`).
  */
-export const StaffListView: React.FC = () => {
-  const { addToast } = useUIStore();
-  const { personal: staffRepository, empresa: companyRepository, catalogo: catalogRepository } = useRepositoriosEmpresa();
-  const enBackoffice = useEnBackoffice();
+export const StaffListView: React.FC = () => (useEnBackoffice() ? <PersonalEmbebido /> : <ListaPersonal />);
+
+const ListaPersonal: React.FC = () => {
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const { personal, empresa } = useRepositoriosEmpresa();
   const soloLectura = useSoloLecturaPersonal();
-  const [loading, setLoading] = useState(true);
+
+  const [lista, setLista] = useState<Staff[] | null>(null);
+  const [zonas, setZonas] = useState<CompanyZone[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [staffList, setStaffList] = useState<Staff[]>([]);
-  const [filterMode, setFilterMode] = useState<'todos' | StaffVerificationStatus>('todos');
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  // X5: ficha completa en el panel lateral y diálogo de suspender, reactivar o eliminar (DEC-05).
-  const [fichaId, setFichaId] = useState<string | null>(null);
-  const [versionFicha, setVersionFicha] = useState(0);
-  const [accion, setAccion] = useState<{ tipo: AccionCuenta; persona: { id: string; name: string } } | null>(null);
 
-  // Datos de apoyo del formulario (zonas de la empresa y categorías del catálogo)
-  const [zones, setZones] = useState<CompanyZone[]>([]);
-  const [categories, setCategories] = useState<CatalogService[]>([]);
+  const q = params.get('q') ?? '';
+  const estado = esEstado(params.get('estado')) ? (params.get('estado') as StaffVerificationStatus) : '';
+  const disp = esDisponibilidad(params.get('disp')) ? (params.get('disp') as StaffAvailability) : '';
 
-  // Formulario de alta de personal
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [zoneId, setZoneId] = useState('');
-  const [categoryIds, setCategoryIds] = useState<string[]>([]);
-  const [schedule, setSchedule] = useState<StaffSchedule[]>([]);
-  const [acceptedPolicy, setAcceptedPolicy] = useState(false);
-  const [cedulaFile, setCedulaFile] = useState<File | null>(null);
-  const [antecedentesFile, setAntecedentesFile] = useState<File | null>(null);
-  const [motivo, setMotivo] = useState('');
-  const [errorDelMotivo, setErrorDelMotivo] = useState<string | null>(null);
-  const [sinCorreo, setSinCorreo] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  const fetchStaff = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      setStaffList(await staffRepository.list());
-    } catch (err) {
-      setError(getErrorMessage(err, 'No fue posible cargar el personal.'));
-    } finally {
-      setLoading(false);
+  const fijar = (cambios: Record<string, string | null>) => {
+    const siguiente = new URLSearchParams(params);
+    for (const [clave, valor] of Object.entries(cambios)) {
+      if (valor) siguiente.set(clave, valor);
+      else siguiente.delete(clave);
     }
-  }, [staffRepository]);
+    setParams(siguiente, { replace: true });
+  };
 
+  const cargar = useCallback(
+    async (silencioso = false) => {
+      try {
+        setError(null);
+        setLista(await personal.list());
+      } catch (err) {
+        if (!silencioso) setError(getErrorMessage(err, 'No fue posible cargar el personal.'));
+      }
+      // La provincia solo adorna el nombre de la zona: si no llega, la lista sigue con el nombre solo.
+      try {
+        setZonas(await empresa.listZones());
+      } catch {
+        setZonas([]);
+      }
+    },
+    [personal, empresa]
+  );
   useEffect(() => {
-    void fetchStaff();
-  }, [fetchStaff]);
+    void cargar();
+  }, [cargar]);
+  useRefresco(() => void cargar(true));
 
-  const handleOpenAdd = async () => {
-    setFirstName('');
-    setLastName('');
-    setEmail('');
-    setPassword('');
-    setZoneId('');
-    setCategoryIds([]);
-    setSchedule([]);
-    setAcceptedPolicy(false);
-    setCedulaFile(null);
-    setAntecedentesFile(null);
-    setMotivo('');
-    setErrorDelMotivo(null);
-    setFormError(null);
-    setDrawerOpen(true);
-    try {
-      const [z, c] = await Promise.all([companyRepository.listZones(), catalogRepository.list()]);
-      setZones(z);
-      setCategories(c);
-    } catch (err) {
-      setFormError(getErrorMessage(err, 'No se pudieron cargar las zonas y categorías.'));
-    }
-  };
-
-  const toggleCategory = (id: string) =>
-    setCategoryIds((current) => (current.includes(id) ? current.filter((c) => c !== id) : [...current, id]));
-
-  const updateSchedule = (index: number, patch: Partial<StaffSchedule>) =>
-    setSchedule((current) => current.map((s, i) => (i === index ? { ...s, ...patch } : s)));
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!enBackoffice && password.length < 8) return setFormError('La contraseña debe tener al menos 8 caracteres.');
-    if (!zoneId) return setFormError('Elige la zona de la trabajadora.');
-    if (categoryIds.length === 0) return setFormError('Elige al menos un servicio que atiende.');
-    if (schedule.some((s) => s.end <= s.start)) return setFormError('En cada horario, la hora de fin debe ser posterior a la de inicio.');
-    if (!acceptedPolicy) return setFormError('Confirma que la trabajadora aceptó la política de privacidad.');
-    if (!enBackoffice && (!cedulaFile || !antecedentesFile)) return setFormError('Adjunta la cédula y los antecedentes penales.');
-    const problemaMotivo = enBackoffice ? errorMotivo(motivo) : null;
-    setErrorDelMotivo(problemaMotivo);
-    if (problemaMotivo) return;
-
-    setSaving(true);
-    setFormError(null);
-    try {
-      const { correoEnviado } = await staffRepository.create(
-        {
-          firstName,
-          lastName,
-          email,
-          password: enBackoffice ? undefined : password,
-          zoneId,
-          categoryIds,
-          schedule,
-          policyVersion: VERSION_POLITICA,
-          idCard: enBackoffice ? null : cedulaFile,
-          criminalRecord: enBackoffice ? null : antecedentesFile,
-        },
-        enBackoffice ? motivo.trim() : undefined
-      );
-      addToast({
-        title: 'Personal registrado',
-        description: enBackoffice
-          ? `${firstName} ${lastName} queda pendiente de verificación. Sube su cédula y sus antecedentes desde la ficha.`
-          : `${firstName} ${lastName} fue registrada y queda pendiente de verificación por Poppins.`,
-        type: 'success',
-      });
-      setSinCorreo(correoEnviado === false);
-      setDrawerOpen(false);
-      await fetchStaff();
-    } catch (err) {
-      if (!esCancelado(err)) setFormError(mensajePersonal(err, 'No se pudo registrar el personal.'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const openDetail = (member: Staff) => setFichaId(member.id);
-
-  const terminarAccion = (mensaje: string) => {
-    const eliminada = accion?.tipo === 'eliminar';
-    setAccion(null);
-    addToast({ title: eliminada ? 'Cuenta eliminada' : 'Cuenta actualizada', description: mensaje, type: 'success' });
-    if (eliminada) setFichaId(null);
-    else setVersionFicha((v) => v + 1);
-    void fetchStaff();
-  };
-
-  const filteredStaff = staffList.filter((s) => (filterMode === 'todos' ? true : s.status === filterMode));
-
-  if (loading && staffList.length === 0) return <LoadingSkeleton rows={6} />;
-  if (error) return <ErrorState message={error} onRetry={fetchStaff} />;
-
-  const chip = (value: 'todos' | StaffVerificationStatus, label: string) => (
-    <div className={`fchip ${filterMode === value ? 'on' : ''}`} onClick={() => setFilterMode(value)} role="button" tabIndex={0}>
-      {label}
-    </div>
+  const zonaDe = useCallback(
+    (p: Staff): string => {
+      const z = zonas.find((x) => x.id === p.zoneId);
+      return z ? zonaTexto(z) : p.zone;
+    },
+    [zonas]
   );
 
-  return (
-    <div className="proto-pane">
-      <div className="filterbar">
-        {chip('todos', 'Todo el equipo')}
-        {chip('aprobada', 'Aprobadas')}
-        {chip('pendiente', 'Pendientes')}
-        {chip('rechazada', 'Rechazadas')}
-        {!soloLectura && (
-          <div style={{ marginLeft: 'auto' }}>
-            <button className="tbtn pri" onClick={handleOpenAdd}>
-              {enBackoffice ? '+ Nueva trabajadora' : '+ Agregar personal'}
-            </button>
-          </div>
-        )}
-      </div>
+  const visibles = useMemo(() => {
+    const buscado = normalizar(q);
+    return (lista ?? []).filter(
+      (p) =>
+        (!estado || p.status === estado) &&
+        (!disp || p.availability === disp) &&
+        (!buscado || normalizar(`${p.firstName} ${p.lastName} ${p.email} ${zonaDe(p)}`).includes(buscado))
+    );
+  }, [lista, q, estado, disp, zonaDe]);
 
-      {sinCorreo && (
-        <div role="alert" style={{ padding: '10px 12px', background: '#fdf3e0', borderRadius: 10, border: '1px solid #f9e2b8', fontSize: 12, marginBottom: 10 }}>
-          {AVISO_CORREO_NO_ENVIADO}
-        </div>
-      )}
+  if (error && !lista) {
+    return (
+      <>
+        <PageHead titulo="Personal" />
+        <section className="card">
+          <ErrorState message={error} onRetry={() => void cargar()} />
+        </section>
+      </>
+    );
+  }
+  if (!lista) return <EsqueletoPagina tipo="tabla" />;
 
-      <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-        <table className="proto-table">
-          <thead>
-            <tr>
-              <th>Trabajadora / Especialista</th>
-              <th>Zona</th>
-              <th>Verificación</th>
-              <th>Disponibilidad</th>
-              <th>Alta</th>
-              <th>Acción</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredStaff.length === 0 ? (
-              <tr>
-                <td colSpan={6} style={{ textAlign: 'center', padding: '32px' }} className="proto-muted">
-                  No se encontró personal con el filtro seleccionado.
-                </td>
-              </tr>
-            ) : (
-              filteredStaff.map((member, index) => {
-                const initials = member.name
-                  .split(' ')
-                  .map((n) => n[0])
-                  .join('')
-                  .toUpperCase()
-                  .slice(0, 2);
-                return (
-                  <tr key={member.id}>
-                    <td>
-                      <div className="proto-co" style={{ cursor: 'pointer' }} onClick={() => openDetail(member)}>
-                        {member.photoUrl ? (
-                          <img src={member.photoUrl} alt="" className="lg" style={{ objectFit: 'cover' }} />
-                        ) : (
-                          <div className="lg" style={{ background: AVATAR_GRADIENTS[index % AVATAR_GRADIENTS.length] }}>
-                            {initials}
-                          </div>
-                        )}
-                        <div>
-                          <div className="nm">
-                            {member.name}
-                            {member.accountStatus === 'suspendida' && (
-                              <span className="proto-badge b-gray" style={{ marginLeft: 6 }}>
-                                Suspendida
-                              </span>
-                            )}
-                          </div>
-                          <div className="sub">{member.email}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td>{member.zone}</td>
-                    <td>
-                      <span className={`proto-badge ${STAFF_STATUS_BADGE[member.status]}`}>
-                        {STAFF_STATUS_LABELS[member.status]}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`proto-badge ${member.assignable ? 'b-ok' : 'b-gray'}`}>
-                        {member.assignable ? 'Asignable' : AVAILABILITY_LABELS[member.availability]}
-                      </span>
-                    </td>
-                    <td>{formatDateDO(member.createdAt)}</td>
-                    <td style={{ display: 'flex', gap: 6 }}>
-                      <button className="tbtn" onClick={() => openDetail(member)}>
-                        Ver ficha
-                      </button>
-                      {!soloLectura && !enBackoffice && (
-                        <button
-                          className="tbtn"
-                          onClick={() =>
-                            setAccion({ tipo: member.accountStatus === 'suspendida' ? 'reactivar' : 'suspender', persona: member })
-                          }
-                        >
-                          {member.accountStatus === 'suspendida' ? 'Reactivar' : 'Suspender'}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+  const opcionesEstado: OpcionEstado[] = ESTADOS.map(([valor, etiqueta]) => ({
+    valor,
+    etiqueta,
+    contador: valor === '' ? lista.length : lista.filter((p) => p.status === valor).length,
+  }));
 
-      <Drawer
-        isOpen={fichaId !== null}
-        onClose={() => setFichaId(null)}
-        title={staffList.find((s) => s.id === fichaId)?.name ?? 'Ficha del personal'}
-        description="Ficha del personal"
-        footer={
-          <button className="tbtn" onClick={() => setFichaId(null)}>
-            Cerrar
-          </button>
-        }
-      >
-        {fichaId && (
-          <FichaPersonal
-            key={`${fichaId}-${versionFicha}`}
-            id={fichaId}
-            soloLectura={soloLectura}
-            alCambiar={() => void fetchStaff()}
-            alPedirAccion={(tipo, persona) => setAccion({ tipo, persona })}
-          />
-        )}
-      </Drawer>
-
-      <DialogoCuentaPersonal
-        accion={accion?.tipo ?? null}
-        persona={accion?.persona ?? null}
-        alTerminar={terminarAccion}
-        alCancelar={() => setAccion(null)}
-      />
-
-      <Drawer
-        isOpen={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title={enBackoffice ? 'Nueva trabajadora' : 'Registrar personal de limpieza'}
-        description={
-          enBackoffice
-            ? 'Le llega un correo para fijar su contraseña. Queda Pendiente hasta que Poppins apruebe la cédula y los antecedentes, que se suben desde la ficha.'
-            : 'El personal nuevo inicia en estado Pendiente hasta que Poppins apruebe su cédula y antecedentes penales.'
-        }
-        footer={
-          <>
-            <button className="tbtn" onClick={() => setDrawerOpen(false)}>
-              Cancelar
-            </button>
-            <button className="tbtn pri" onClick={handleSave} disabled={saving}>
-              {saving ? 'Guardando…' : 'Registrar personal'}
-            </button>
-          </>
-        }
-      >
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {formError && (
-            <div role="alert" style={{ padding: '10px 12px', background: '#fbe7e7', color: 'var(--red)', borderRadius: 10, border: '1px solid #f2c9c9', fontSize: 12 }}>
-              {formError}
-            </div>
-          )}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <div>
-              <label htmlFor="st-nombres" style={labelStyle}>Nombres</label>
-              <input id="st-nombres" type="text" value={firstName} onChange={(e) => setFirstName(e.target.value)} required style={inputStyle} />
-            </div>
-            <div>
-              <label htmlFor="st-apellidos" style={labelStyle}>Apellidos</label>
-              <input id="st-apellidos" type="text" value={lastName} onChange={(e) => setLastName(e.target.value)} required style={inputStyle} />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="st-correo" style={labelStyle}>Correo electrónico</label>
-            <input id="st-correo" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required style={inputStyle} />
-          </div>
-
-          {!enBackoffice && (
-            <div>
-              <label htmlFor="st-clave" style={labelStyle}>Contraseña inicial (app móvil)</label>
-              <input id="st-clave" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mínimo 8 caracteres" required style={inputStyle} />
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="st-zona" style={labelStyle}>Zona habitual</label>
-            <select id="st-zona" value={zoneId} onChange={(e) => setZoneId(e.target.value)} required style={inputStyle}>
-              <option value="">Elige una zona…</option>
-              {zones.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.zone} · {z.province}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <span style={labelStyle}>Servicios que atiende</span>
-            {categories.filter((c) => !c.retired).map((c) => (
-              <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, marginBottom: 4 }}>
-                <input type="checkbox" checked={categoryIds.includes(c.id)} onChange={() => toggleCategory(c.id)} />
-                {c.name}
-              </label>
-            ))}
-          </div>
-
-          <div>
-            <span style={labelStyle}>Horario semanal</span>
-            {schedule.map((h, i) => (
-              <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' }}>
-                <select value={h.day} onChange={(e) => updateSchedule(i, { day: Number(e.target.value) })} style={{ ...inputStyle, width: 'auto' }} aria-label="Día">
-                  {DAY_NAMES.map((d, idx) => (
-                    <option key={d} value={idx + 1}>{d}</option>
-                  ))}
-                </select>
-                <input type="time" value={h.start} onChange={(e) => updateSchedule(i, { start: e.target.value })} style={{ ...inputStyle, width: 'auto' }} aria-label="Inicio" />
-                <input type="time" value={h.end} onChange={(e) => updateSchedule(i, { end: e.target.value })} style={{ ...inputStyle, width: 'auto' }} aria-label="Fin" />
-                <button type="button" className="tbtn" onClick={() => setSchedule((c) => c.filter((_, idx) => idx !== i))} aria-label="Quitar horario">✕</button>
-              </div>
-            ))}
-            <button type="button" className="tbtn" onClick={() => setSchedule((c) => [...c, { day: 1, start: '08:00', end: '17:00' }])}>
-              + Agregar horario
-            </button>
-          </div>
-
-          {!enBackoffice && (
+  const columnas: ColumnaTabla<Staff>[] = [
+    {
+      clave: 'persona',
+      titulo: 'Trabajadora / Especialista',
+      sinEtiqueta: true,
+      celda: (p) => <PersonaConFoto nombre={p.name} correo={p.email} fotoUrl={p.photoUrl} resaltar={q} />,
+    },
+    {
+      clave: 'zona',
+      titulo: 'Zona',
+      celda: (p) => <Resaltado texto={zonaDe(p)} buscado={q} />,
+    },
+    {
+      clave: 'verificacion',
+      titulo: 'Verificación',
+      celda: (p) => <Badge tono={VERIFICACION[p.status][1]}>{VERIFICACION[p.status][0]}</Badge>,
+    },
+    {
+      clave: 'disponibilidad',
+      titulo: 'Disponibilidad',
+      celda: (p) => (
+        <>
+          {DISPONIBILIDAD[p.availability]}
+          {p.accountStatus === 'suspendida' && (
             <>
-              <div>
-                <label htmlFor="st-cedula" style={labelStyle}>Cédula de identidad (PDF o imagen)</label>
-                <input id="st-cedula" type="file" accept=".pdf,image/*" onChange={(e) => setCedulaFile(e.target.files?.[0] ?? null)} style={{ fontSize: '12px' }} />
-              </div>
-
-              <div>
-                <label htmlFor="st-antecedentes" style={labelStyle}>Antecedentes penales (PDF o imagen)</label>
-                <input id="st-antecedentes" type="file" accept=".pdf,image/*" onChange={(e) => setAntecedentesFile(e.target.files?.[0] ?? null)} style={{ fontSize: '12px' }} />
-              </div>
+              {' '}
+              <Badge tono="bad" sinPunto>
+                Suspendida
+              </Badge>
             </>
           )}
+        </>
+      ),
+    },
+    {
+      clave: 'alta',
+      titulo: 'Alta',
+      celda: (p) => fechaDeReserva(p.createdAt),
+    },
+    {
+      clave: 'ver',
+      titulo: '',
+      num: true,
+      sinEtiqueta: true,
+      celda: (p) => (
+        <Link className="btn sm" to={`/empresa/personal/${p.id}`} onClick={(e) => e.stopPropagation()}>
+          <Eye className="i14" />
+          Ver ficha
+        </Link>
+      ),
+    },
+  ];
 
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12 }}>
-            <input type="checkbox" checked={acceptedPolicy} onChange={(e) => setAcceptedPolicy(e.target.checked)} />
-            La trabajadora aceptó la política de privacidad de Poppins.
-          </label>
+  const disponibles = lista.filter((p) => p.availability === 'disponible' && p.assignable).length;
+  const hayFiltros = Boolean(q || estado || disp);
 
-          {enBackoffice && <CampoMotivo id="st-motivo" valor={motivo} onCambiar={setMotivo} error={errorDelMotivo} />}
+  return (
+    <>
+      <PageHead titulo="Personal" subtitulo={`${lista.length} ${lista.length === 1 ? 'persona registrada' : 'personas registradas'}`}>
+        {!soloLectura && (
+          <Link className="btn pri" to="/empresa/personal/nuevo">
+            <UserPlus className="i14" />
+            Agregar personal
+          </Link>
+        )}
+      </PageHead>
 
-          <div style={{ padding: '10px 12px', background: '#fdf3e0', borderRadius: '10px', border: '1px solid #f9e2b8', fontSize: '11.5px', color: 'var(--warn)' }}>
-            Solo el personal con verificación <strong>Aprobada</strong> aparece como sugerido para las reservas.
-          </div>
-        </form>
-      </Drawer>
-    </div>
+      <Conteos
+        items={[
+          {
+            valor: lista.length,
+            etiqueta: 'Personal registrado',
+            tono: 'wine',
+          },
+          {
+            valor: lista.filter((p) => p.status === 'aprobada').length,
+            etiqueta: 'Aprobadas',
+            tono: 'ok',
+          },
+          {
+            valor: lista.filter((p) => p.status === 'pendiente').length,
+            etiqueta: 'En revisión',
+            tono: 'warn',
+          },
+          {
+            valor: disponibles,
+            etiqueta: 'Disponibles para asignar',
+            tono: 'info',
+          },
+        ]}
+      />
+
+      <div className="toolbar">
+        <Buscador valor={q} onBuscar={(texto) => fijar({ q: texto })} etiqueta="Buscar personal" placeholder="Nombre, correo o zona…" />
+        <FiltrosEstado opciones={opcionesEstado} valor={estado} onCambiar={(v) => fijar({ estado: v })} />
+        <span className="sp" />
+        <SelectFiltro valor={disp} etiquetaAria="Disponibilidad" opciones={OPCIONES_DISPONIBILIDAD} onCambiar={(v) => fijar({ disp: v })} />
+      </div>
+
+      <section className="card">
+        {visibles.length === 0 ? (
+          lista.length === 0 && !hayFiltros ? (
+            <EmptyState title="Aún no hay personal registrado" description="Agrega a la primera persona para poder asignarle reservas." />
+          ) : (
+            <EmptyState title="No encontramos a nadie" description="Revisa el nombre o cambia el filtro." />
+          )
+        ) : (
+          <Tabla columnas={columnas} filas={visibles} idFila={(p) => p.id} alAbrir={(p) => navigate(`/empresa/personal/${p.id}`)} />
+        )}
+      </section>
+
+      <p className="note" style={{ marginTop: 12 }}>
+        <Info />
+        Solo el personal con verificación Aprobada aparece como sugerido para las reservas.
+      </p>
+    </>
   );
 };
 

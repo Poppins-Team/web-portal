@@ -16,6 +16,8 @@ import { CalendarPageView } from '@/features/calendar/CalendarPageView';
 import { ServicesCatalogView } from '@/features/services/ServicesCatalogView';
 import { StaffListView } from '@/features/staff/StaffListView';
 import { UsuariosPortalView } from '@/features/staff/UsuariosPortalView';
+import { PersonalPerfilPage } from '@/features/staff/PersonalPerfilPage';
+import { PersonalFormPage } from '@/features/staff/PersonalFormPage';
 import { FinancesView } from '@/features/finances/FinancesView';
 import { ReviewsView } from '@/features/reviews/ReviewsView';
 import { CompanyProfileView } from '@/features/company-profile/CompanyProfileView';
@@ -165,8 +167,11 @@ export const router = createBrowserRouter([
       { path: 'reservas/:id', element: <BookingDetailView /> }, // W04
       { path: 'agenda', element: <CalendarPageView /> }, // W05
       { path: 'servicios', element: <ServicesCatalogView /> }, // W06
-      { path: 'personal', element: <StaffListView /> }, // W07
-      { path: 'usuarios', element: <UsuariosPortalView /> }, // Usuarios del portal (X5, DEC-10)
+      { path: 'personal', element: <StaffListView /> }, // M06-V01
+      { path: 'personal/nuevo', element: <PersonalFormPage /> }, // M06-V08 (antes de `:id`)
+      { path: 'personal/:id', element: <PersonalPerfilPage /> }, // M06-V03 a V07, V09 a V11
+      { path: 'personal/:id/editar', element: <PersonalFormPage /> }, // M06-V12
+      { path: 'usuarios', element: <UsuariosPortalView /> }, // M06-V02 (X5, DEC-10)
       { path: 'ingresos', element: <FinancesView /> }, // W08
       { path: 'finanzas', element: <FinancesView /> }, // W08 alias
       { path: 'metricas', element: <MetricsView /> }, // Métricas complementarias

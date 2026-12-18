@@ -1,265 +1,302 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { esCancelado } from '@/repositories';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { UserPlus } from 'lucide-react';
 import type { CompanyManager } from '@/types';
-import { useAuthStore } from '@/store/authStore';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
-import { ErrorState } from '@/components/ui/ErrorState';
+import { esCancelado } from '@/repositories';
 import { getErrorMessage } from '@/lib/api';
 import { VERSION_POLITICA } from '@/config/politica';
-import { formatDateDO } from '@/utils/format';
+import { useAuthStore } from '@/store/authStore';
+import { useRefresco } from '@/hooks/useRefresco';
+import { normalizar } from '@/utils/formato';
 import { showToast } from '@/utils/toast';
-import { ACCOUNT_TEXTS, validatePasswordRules } from '@/features/account/passwordUtils';
+import { fechaDeReserva } from '@/features/reservas/formato';
 import { useEnBackoffice, useRepositoriosEmpresa, useSoloLecturaEmpresa } from '@/features/company-profile/repositoriosEmpresa';
-import { CampoMotivo } from '@/features/admin/gestion/CampoMotivo';
-import { errorMotivo } from '@/features/admin/gestion/motivo';
-import { FormularioEntidad, type CampoFormulario } from '@/features/admin/gestion/FormularioEntidad';
-import { AVISO_CORREO_NO_ENVIADO } from '@/features/admin/hogares/comun';
-import type { Peticion } from '@/lib/api/tipos';
+import { PageHead } from '@/components/ui/PageHead';
+import { Buscador } from '@/components/ui/Buscador';
+import { FiltrosEstado, type OpcionEstado } from '@/components/ui/FiltrosEstado';
+import { Tabla, type ColumnaTabla } from '@/components/ui/Tabla';
+import { Badge } from '@/components/ui/Badge';
+import { Drawer } from '@/components/ui/Drawer';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState, FormError } from '@/components/ui/ErrorState';
+import { EsqueletoPagina } from '@/components/ui/EsqueletoPagina';
+import { Avatar, Resaltado } from '@/components/ui/Persona';
+import type { TonoInsignia } from '@/components/ui/estadosInsignia';
+import { PATRON_CLAVE, PATRON_CORREO } from './comun';
+import { UsuariosEmbebido } from './UsuariosEmbebido';
 
-const ESTADO: Record<CompanyManager['status'], { texto: string; clase: string }> = {
-  invitado: { texto: 'Invitado', clase: 'b-warn' },
-  activo: { texto: 'Activo', clase: 'b-ok' },
-  suspendido: { texto: 'Suspendido', clase: 'b-gray' },
+const ESTADO: Record<CompanyManager['status'], readonly [string, TonoInsignia]> = {
+  activo: ['Activo', 'ok'],
+  invitado: ['Invitado', 'info'],
+  suspendido: ['Suspendido', 'bad'],
 };
 
-const campo: React.CSSProperties = {
-  width: '100%',
-  padding: '8px 11px',
-  borderRadius: 10,
-  border: '1px solid var(--line)',
-  font: 'inherit',
-  fontSize: 12.5,
-};
-const etiqueta: React.CSSProperties = { fontSize: 12, fontWeight: 600, display: 'flex', flexDirection: 'column', gap: 4 };
-
-const CAMPOS_EDITAR: CampoFormulario[] = [
-  { nombre: 'nombres', etiqueta: 'Nombres' },
-  { nombre: 'apellidos', etiqueta: 'Apellidos' },
-  { nombre: 'telefono', etiqueta: 'Teléfono (opcional)', placeholder: '809-555-0101', ayuda: 'Déjalo vacío para borrarlo.' },
+const ESTADOS: Array<[CompanyManager['status'] | '', string]> = [
+  ['', 'Todos'],
+  ['activo', 'Activos'],
+  ['invitado', 'Invitados'],
+  ['suspendido', 'Suspendidos'],
 ];
 
-/**
- * X5 (DEC-10) · Usuarios del portal: los responsables de la empresa (`GET /empresa/responsables`) y la
- * invitación de uno nuevo (`POST /empresa/responsables`). La cuenta invitada se activa al entrar por
- * primera vez con la contraseña inicial.
- *
- * Y4: la misma pantalla sirve al backoffice (`/admin/empresas/{id}/responsables`). Allí se invita sin contraseña (Auth
- * le envía el correo para fijarla; si `correoEnviado` es `false`, se avisa), con motivo, y se editan nombres, apellidos
- * y teléfono con `PATCH /admin/responsables/{id}`. Suspender, reactivar y borrar siguen en Usuarios.
- */
-export const UsuariosPortalView: React.FC = () => {
-  const { responsables } = useRepositoriosEmpresa();
-  const enBackoffice = useEnBackoffice();
-  const soloLectura = useSoloLecturaEmpresa();
-  const [motivo, setMotivo] = useState('');
-  const [errorDelMotivo, setErrorDelMotivo] = useState<string | null>(null);
-  const [sinCorreo, setSinCorreo] = useState(false);
-  const [editando, setEditando] = useState<CompanyManager | null>(null);
-  const versionVigente = useAuthStore((s) => s.user?.versionPoliticaVigente) ?? VERSION_POLITICA;
-  const [lista, setLista] = useState<CompanyManager[] | null>(null);
-  const [error, setError] = useState<unknown>(null);
+const esEstado = (v: string | null): v is CompanyManager['status'] => v !== null && v in ESTADO;
 
+/**
+ * M06-V02 · Usuarios del portal: los responsables que entran al portal a nombre de la empresa
+ * (`GET /empresa/responsables`) y el panel «Invitar responsable» (`POST /empresa/responsables`, M06-P01). La cuenta
+ * invitada se activa la primera vez que entra con la contraseña inicial. Búsqueda y estado viven en la URL (`q`, `estado`).
+ *
+ * Dentro del backoffice (`GestionEmpresa`) se sigue usando la pantalla de Y4 (`UsuariosEmbebido`): allí se invita sin
+ * contraseña y con motivo, y se pueden editar los datos.
+ */
+export const UsuariosPortalView: React.FC = () => (useEnBackoffice() ? <UsuariosEmbebido /> : <ListaUsuarios />);
+
+const ListaUsuarios: React.FC = () => {
+  const { responsables } = useRepositoriosEmpresa();
+  const soloLectura = useSoloLecturaEmpresa();
+  const nombreEmpresa = useAuthStore((s) => s.user?.empresa?.nombreComercial);
+  const [params, setParams] = useSearchParams();
+  const [lista, setLista] = useState<CompanyManager[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [invitando, setInvitando] = useState(false);
+
+  const q = params.get('q') ?? '';
+  const estado = esEstado(params.get('estado')) ? (params.get('estado') as CompanyManager['status']) : '';
+
+  const fijar = (cambios: Record<string, string | null>) => {
+    const siguiente = new URLSearchParams(params);
+    for (const [clave, valor] of Object.entries(cambios)) {
+      if (valor) siguiente.set(clave, valor);
+      else siguiente.delete(clave);
+    }
+    setParams(siguiente, { replace: true });
+  };
+
+  const cargar = useCallback(
+    async (silencioso = false) => {
+      try {
+        setError(null);
+        setLista(await responsables.list());
+      } catch (err) {
+        if (!silencioso) setError(getErrorMessage(err, 'No se pudieron cargar los usuarios del portal.'));
+      }
+    },
+    [responsables]
+  );
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
+  useRefresco(() => void cargar(true));
+
+  const visibles = useMemo(() => {
+    const buscado = normalizar(q);
+    return (lista ?? []).filter(
+      (r) => (!estado || r.status === estado) && (!buscado || normalizar(`${r.firstName} ${r.lastName} ${r.email}`).includes(buscado))
+    );
+  }, [lista, q, estado]);
+
+  if (error && !lista) {
+    return (
+      <>
+        <PageHead titulo="Usuarios del portal" />
+        <section className="card">
+          <ErrorState message={error} onRetry={() => void cargar()} />
+        </section>
+      </>
+    );
+  }
+  if (!lista) return <EsqueletoPagina tipo="tabla" />;
+
+  const opcionesEstado: OpcionEstado[] = ESTADOS.map(([valor, etiqueta]) => ({
+    valor,
+    etiqueta,
+    contador: valor === '' ? lista.length : lista.filter((r) => r.status === valor).length,
+  }));
+
+  const columnas: ColumnaTabla<CompanyManager>[] = [
+    {
+      clave: 'nombre',
+      titulo: 'Nombre',
+      sinEtiqueta: true,
+      celda: (r) => (
+        <div className="person">
+          <Avatar nombre={`${r.firstName} ${r.lastName}`} color="#720026" />
+          <div style={{ minWidth: 0 }}>
+            <div className="n">
+              <Resaltado texto={`${r.firstName} ${r.lastName}`} buscado={q} />
+            </div>
+            <div className="e">{r.phone ?? 'Sin teléfono'}</div>
+          </div>
+        </div>
+      ),
+    },
+    {
+      clave: 'correo',
+      titulo: 'Correo',
+      celda: (r) => <Resaltado texto={r.email} buscado={q} />,
+    },
+    {
+      clave: 'estado',
+      titulo: 'Estado',
+      celda: (r) => <Badge tono={ESTADO[r.status][1]}>{ESTADO[r.status][0]}</Badge>,
+    },
+    {
+      clave: 'invitado',
+      titulo: 'Invitado',
+      celda: (r) => fechaDeReserva(r.invitedAt),
+    },
+    {
+      clave: 'activo',
+      titulo: 'Activo desde',
+      celda: (r) => (r.activatedAt ? fechaDeReserva(r.activatedAt) : <span className="faint">Pendiente</span>),
+    },
+  ];
+
+  return (
+    <>
+      <PageHead
+        titulo="Usuarios del portal"
+        subtitulo={
+          nombreEmpresa
+            ? `Responsables que entran a este portal en nombre de ${nombreEmpresa}`
+            : 'Responsables que entran a este portal en nombre de la empresa'
+        }
+      >
+        {!soloLectura && (
+          <button type="button" className="btn pri" data-act="invite" onClick={() => setInvitando(true)}>
+            <UserPlus className="i14" />
+            Invitar responsable
+          </button>
+        )}
+      </PageHead>
+
+      <div className="toolbar">
+        <Buscador valor={q} onBuscar={(texto) => fijar({ q: texto })} etiqueta="Buscar responsables" placeholder="Nombre o correo…" />
+        <FiltrosEstado opciones={opcionesEstado} valor={estado} onCambiar={(v) => fijar({ estado: v })} />
+      </div>
+
+      <section className="card">
+        {visibles.length === 0 ? (
+          <EmptyState title="Sin resultados" description="Borra la búsqueda." />
+        ) : (
+          <Tabla columnas={columnas} filas={visibles} idFila={(r) => r.id} />
+        )}
+      </section>
+
+      {invitando && (
+        <PanelInvitar
+          alCerrar={() => setInvitando(false)}
+          alInvitar={(nuevo) => {
+            showToast(`Invitamos a ${nuevo.firstName} ${nuevo.lastName}.`, 'success');
+            void cargar(true);
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+/** M06-P01 · Invitar responsable. Queda invitado y se activa la primera vez que entra. */
+const PanelInvitar: React.FC<{
+  alCerrar: () => void;
+  alInvitar: (nuevo: CompanyManager) => void;
+}> = ({ alCerrar, alInvitar }) => {
+  const { responsables } = useRepositoriosEmpresa();
+  const versionVigente = useAuthStore((s) => s.user?.versionPoliticaVigente) ?? VERSION_POLITICA;
   const [nombres, setNombres] = useState('');
   const [apellidos, setApellidos] = useState('');
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
-  const [acepto, setAcepto] = useState(false);
   const [enviando, setEnviando] = useState(false);
-  const [errorInvitacion, setErrorInvitacion] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const cargar = useCallback(async () => {
-    try {
-      setError(null);
-      setLista(await responsables.list());
-    } catch (err) {
-      setError(err);
-    }
-  }, [responsables]);
-
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
-
-  const invitar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorInvitacion(null);
-    if (!nombres.trim() || !apellidos.trim()) return setErrorInvitacion('Escribe nombres y apellidos.');
-    if (!/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(correo.trim())) return setErrorInvitacion('Escribe un correo válido.');
-    if (!enBackoffice) {
-      const reglas = validatePasswordRules(contrasena, contrasena);
-      if (!reglas.hasMinLength || !reglas.hasLettersAndNumbers) return setErrorInvitacion(ACCOUNT_TEXTS.weakPassword);
-    }
-    if (!acepto) return setErrorInvitacion('Confirma que la persona aceptó la política de privacidad.');
-    const problema = enBackoffice ? errorMotivo(motivo) : null;
-    setErrorDelMotivo(problema);
-    if (problema) return;
+  const invitar = async (): Promise<boolean> => {
+    setError(null);
     setEnviando(true);
-    setSinCorreo(false);
     try {
-      const { responsable: nuevo, correoEnviado } = await responsables.invite(
-        {
-          firstName: nombres,
-          lastName: apellidos,
-          email: correo,
-          password: enBackoffice ? undefined : contrasena,
-          policyVersion: versionVigente,
-        },
-        enBackoffice ? motivo.trim() : undefined
-      );
-      showToast(
-        enBackoffice
-          ? `Invitamos a ${nuevo.firstName} ${nuevo.lastName}.`
-          : `Invitamos a ${nuevo.firstName} ${nuevo.lastName}. Entra al portal con su correo y la contraseña inicial.`,
-        'success'
-      );
-      setSinCorreo(correoEnviado === false);
-      setNombres('');
-      setApellidos('');
-      setCorreo('');
-      setContrasena('');
-      setAcepto(false);
-      setMotivo('');
-      await cargar();
+      const { responsable } = await responsables.invite({
+        firstName: nombres.trim(),
+        lastName: apellidos.trim(),
+        email: correo.trim(),
+        password: contrasena,
+        policyVersion: versionVigente,
+      });
+      alInvitar(responsable);
+      return true;
     } catch (err) {
-      if (esCancelado(err)) return;
-      setErrorInvitacion(getErrorMessage(err, 'No se pudo invitar a la persona.'));
+      if (!esCancelado(err)) setError(getErrorMessage(err, 'No se pudo invitar a la persona.'));
+      return false;
     } finally {
       setEnviando(false);
     }
   };
 
   return (
-    <div className="proto-pane" style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 860 }}>
-      <div className="proto-card">
-        <div className="cardhead">
-          <div className="t">Usuarios del portal {lista ? `(${lista.length})` : ''}</div>
-        </div>
-        {error ? (
-          <ErrorState message={getErrorMessage(error, 'No se pudieron cargar los usuarios del portal.')} onRetry={cargar} />
-        ) : !lista ? (
-          <LoadingSkeleton rows={3} />
-        ) : (
-          <table className="proto-table">
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Correo</th>
-                <th>Estado</th>
-                <th>Invitado</th>
-                <th>Activo desde</th>
-                {enBackoffice && <th>Acciones</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {lista.map((r) => (
-                <tr key={r.id} data-testid="responsable">
-                  <td>
-                    {r.firstName} {r.lastName}
-                  </td>
-                  <td>{r.email}</td>
-                  <td>
-                    <span className={`proto-badge ${ESTADO[r.status].clase}`}>{ESTADO[r.status].texto}</span>
-                  </td>
-                  <td>{formatDateDO(r.invitedAt)}</td>
-                  <td>{r.activatedAt ? formatDateDO(r.activatedAt) : '—'}</td>
-                  {enBackoffice && (
-                    <td style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {!soloLectura && (
-                        <button type="button" className="tbtn" onClick={() => setEditando(r)} aria-label={`Editar: ${r.firstName} ${r.lastName}`}>
-                          Editar
-                        </button>
-                      )}
-                      <Link className="tbtn" to={`/admin/usuarios?id=responsable.${r.id}`}>
-                        Cuenta
-                      </Link>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+    <Drawer
+      isOpen
+      onClose={alCerrar}
+      title="Invitar responsable"
+      description="Le llega un correo para entrar a este portal"
+      icon={<UserPlus />}
+      confirmLabel="Enviar invitación"
+      isLoading={enviando}
+      onConfirm={invitar}
+    >
+      <div className="field">
+        <label htmlFor="inv-nombres">Nombres</label>
+        <input
+          className="inp"
+          id="inv-nombres"
+          name="nombres"
+          required
+          maxLength={100}
+          value={nombres}
+          onChange={(e) => setNombres(e.target.value)}
+        />
       </div>
-
-      {editando && (
-        <section className="proto-card" aria-label="Editar responsable">
-          <FormularioEntidad
-            key={editando.id}
-            titulo={`Editar a ${editando.firstName} ${editando.lastName}`}
-            operacion="PATCH /admin/responsables/{id}"
-            modo="editar"
-            campos={CAMPOS_EDITAR}
-            valoresIniciales={{ nombres: editando.firstName, apellidos: editando.lastName, telefono: editando.phone ?? '' }}
-            enviar={(cuerpo) => responsables.update(editando.id, cuerpo as Peticion<'/admin/responsables/{id}', 'patch'>)}
-            onHecho={() => {
-              showToast('Guardamos los datos del responsable.', 'success');
-              setEditando(null);
-              void cargar();
-            }}
-            onCancelar={() => setEditando(null)}
-          />
-        </section>
-      )}
-
-      {sinCorreo && (
-        <p role="alert" style={{ margin: 0, padding: '8px 10px', borderRadius: 8, background: '#fff4e5', color: '#8a4b00', fontSize: 12.5 }}>
-          {AVISO_CORREO_NO_ENVIADO}
-        </p>
-      )}
-
-      {!soloLectura && (
-        <section className="proto-card" aria-label="Invitar responsable">
-          <div className="cardhead" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-            <h2 className="t" style={{ margin: 0 }}>
-              Invitar a otra persona
-            </h2>
-            <div className="proto-muted">
-              {enBackoffice
-                ? 'Tendrá el mismo acceso que los demás responsables. Le llega un correo para fijar su contraseña.'
-                : 'Tendrá el mismo acceso que tú al portal de la empresa.'}
-            </div>
-          </div>
-          <form onSubmit={invitar} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <label style={etiqueta}>
-                Nombres
-                <input style={campo} value={nombres} maxLength={100} onChange={(e) => setNombres(e.target.value)} />
-              </label>
-              <label style={etiqueta}>
-                Apellidos
-                <input style={campo} value={apellidos} maxLength={100} onChange={(e) => setApellidos(e.target.value)} />
-              </label>
-            </div>
-            <label style={etiqueta}>
-              Correo
-              <input style={campo} type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} />
-            </label>
-            {!enBackoffice && (
-              <>
-                <label style={etiqueta}>
-                  Contraseña inicial
-                  <input style={campo} type="password" autoComplete="new-password" maxLength={72} value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
-                </label>
-                <div className="proto-muted">Al menos 8 caracteres, con letras y números. Compártela por un medio seguro.</div>
-              </>
-            )}
-            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5 }}>
-              <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} />
-              La persona aceptó la política de privacidad de Poppins (versión {versionVigente}).
-            </label>
-            {enBackoffice && <CampoMotivo id="invitar-motivo" valor={motivo} onCambiar={setMotivo} error={errorDelMotivo} />}
-            {errorInvitacion && (
-              <div role="alert" style={{ color: '#a8071a', fontSize: 12.5 }}>
-                {errorInvitacion}
-              </div>
-            )}
-            <button type="submit" className="tbtn pri" style={{ alignSelf: 'flex-start' }} disabled={enviando}>
-              {enviando ? 'Invitando…' : 'Invitar'}
-            </button>
-          </form>
-        </section>
-      )}
-    </div>
+      <div className="field">
+        <label htmlFor="inv-apellidos">Apellidos</label>
+        <input
+          className="inp"
+          id="inv-apellidos"
+          name="apellidos"
+          required
+          maxLength={100}
+          value={apellidos}
+          onChange={(e) => setApellidos(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="inv-correo">Correo</label>
+        <input
+          className="inp"
+          id="inv-correo"
+          name="correo"
+          type="email"
+          required
+          data-pattern={PATRON_CORREO.source}
+          placeholder="nombre@empresa.do"
+          value={correo}
+          onChange={(e) => setCorreo(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="inv-clave">Contraseña inicial</label>
+        <input
+          className="inp"
+          id="inv-clave"
+          name="contrasena"
+          type="password"
+          autoComplete="new-password"
+          required
+          maxLength={72}
+          data-pattern={PATRON_CLAVE.source}
+          value={contrasena}
+          onChange={(e) => setContrasena(e.target.value)}
+        />
+        <div className="help">Al menos 8 caracteres, con letras y números. Compártela por un medio seguro.</div>
+      </div>
+      <div className="note">Queda como invitado y se activa la primera vez que entra.</div>
+      <FormError message={error ?? undefined} />
+    </Drawer>
   );
 };
