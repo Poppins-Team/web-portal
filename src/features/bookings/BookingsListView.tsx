@@ -1,60 +1,118 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { CalendarRange, Eye, Flag, UserRoundX } from 'lucide-react';
 import { bookingRepository, catalogRepository, staffRepository } from '@/repositories';
 import type { Booking, BookingStatus, Page } from '@/types';
-import { formatCurrencyRD, formatDateShort } from '@/utils/format';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import { getErrorMessage } from '@/lib/api';
+import { useAuthStore } from '@/store/authStore';
+import { useRefresco } from '@/hooks/useRefresco';
+import { useConsulta } from '@/hooks/useConsulta';
+import { useContadoresEstado } from '@/hooks/useContadoresEstado';
+import { PageHead } from '@/components/ui/PageHead';
+import { Conteos } from '@/components/ui/Mosaicos';
+import { Buscador } from '@/components/ui/Buscador';
+import { FiltrosEstado, type OpcionEstado } from '@/components/ui/FiltrosEstado';
+import { BotonLimpiar, CampoFiltro, FechaFiltro, InterruptorFiltro, SelectFiltro, TarjetaFiltros } from '@/components/ui/TarjetaFiltros';
+import { Tabla, type ColumnaTabla } from '@/components/ui/Tabla';
+import { Badge } from '@/components/ui/Badge';
+import { Persona, Resaltado } from '@/components/ui/Persona';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Paginador, TAMANO_PAGINA } from '@/components/ui/Paginador';
-import { STATUS_BADGE, STATUS_LABELS } from '@/utils/metrics';
-import { getErrorMessage } from '@/lib/api';
-import { useRefresco } from '@/hooks/useRefresco';
-import { CampoBusqueda, FiltroSelect } from '@/features/admin/components/Filtros';
+import { TarjetaTablaEsqueleto } from '@/components/ui/EsqueletoPagina';
+import { ESTADO_RESERVA } from '@/components/ui/estadosInsignia';
+import { dineroRD } from '@/utils/formato';
+import { fechaDeReserva, horaDeReserva } from '@/features/reservas/formato';
 
-const STATUS_CHIPS: { value: BookingStatus | 'todas'; label: string }[] = [
-  { value: 'todas', label: 'Todas' },
-  { value: 'confirmada', label: 'Confirmadas' },
-  { value: 'en_camino', label: 'En camino' },
-  { value: 'en_ejecucion', label: 'En ejecución' },
-  { value: 'completada', label: 'Completadas' },
-  { value: 'cancelada', label: 'Canceladas' },
+const ESTADOS: Array<[BookingStatus | '', string]> = [
+  ['', 'Todas'],
+  ['agendada', 'Agendadas'],
+  ['confirmada', 'Confirmadas'],
+  ['en_camino', 'En camino'],
+  ['en_ejecucion', 'En ejecución'],
+  ['completada', 'Completadas'],
+  ['cancelada', 'Canceladas'],
 ];
+
+const ES_ESTADO = (v: string | null): v is BookingStatus => ESTADOS.some(([valor]) => valor !== '' && valor === v);
 
 interface Opcion {
   valor: string;
   etiqueta: string;
 }
 
+/** Los filtros que viajan a la API (sin el estado: cada chip pide el suyo para su contador). */
+interface FiltrosLista {
+  q: string;
+  idCategoria: string;
+  idPersonal: string;
+  desde: string;
+  hasta: string;
+  sinPersonal: boolean;
+  revision: boolean;
+}
+
+const pedir = (f: FiltrosLista, estado: BookingStatus | '', pagina: number, limite: number) =>
+  bookingRepository.list({
+    status: estado || 'todas',
+    requiresReview: f.revision,
+    unassigned: f.sinPersonal,
+    q: f.q,
+    categoryId: f.idCategoria,
+    staffId: f.idPersonal,
+    from: f.desde,
+    to: f.hasta,
+    pagina,
+    limite,
+  });
+
 /**
- * Reservas recibidas. Todo lo filtra y pagina la API (`GET /empresa/reservas`), con los filtros en la
- * URL para poder recargar o compartir la vista:
- * - estado (`status` → `estado`) y "Requieren revisión" (`requiereRevision`, DEC-06);
- * - búsqueda por código o nombre del cliente (`q`, espera 300 ms y pide 2 caracteres);
- * - servicio (`idCategoria`) y personal (`idPersonal`).
- * Los filtros quedan montados mientras carga la lista, para no perder lo que se está escribiendo.
+ * M03-V03 y M03-V04 · Reservas de la empresa. Todo lo filtra y pagina la API (`GET /empresa/reservas`) y los filtros
+ * viven en la URL para poder recargar o compartir la vista:
+ * - estado (`estado`, con «Agendadas» desde BE-008) y «Requieren revisión» (`requiereRevision`; `?rev=1` también lo activa);
+ * - búsqueda por código o nombre del cliente (`q`, espera 300 ms y pide 2 caracteres), servicio, personal y fechas;
+ * - «Sin asignar» (`sinPersonal`, BE-007).
+ * El número de cada chip es el `total` real de la API con el mismo filtro y `limite=1`; si un conteo falla, el chip va sin número.
  */
 export const BookingsListView: React.FC = () => {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<Page<Booking> | null>(null);
+  const [params, setParams] = useSearchParams();
+  const empresa = useAuthStore((s) => s.user?.empresa?.nombreComercial ?? '');
+
+  const estadoUrl = params.get('estado') ?? params.get('status');
+  const estado: BookingStatus | '' = ES_ESTADO(estadoUrl) ? estadoUrl : '';
+  const filtros: FiltrosLista = useMemo(
+    () => ({
+      q: params.get('q') ?? '',
+      idCategoria: params.get('idCategoria') ?? '',
+      idPersonal: params.get('idPersonal') ?? '',
+      desde: params.get('desde') ?? '',
+      hasta: params.get('hasta') ?? '',
+      sinPersonal: params.get('sinPersonal') === 'true',
+      revision: params.get('requiereRevision') === 'true' || params.get('rev') === '1',
+    }),
+    [params]
+  );
+  const pagina = Math.max(1, Number(params.get('pagina')) || 1);
+  const claveFiltros = JSON.stringify(filtros);
+
+  const fijar = (cambios: Record<string, string | null | undefined>) => {
+    const siguiente = new URLSearchParams(params);
+    // `?rev=1` y `?status=` son formas viejas de la URL: pasan a `requiereRevision=true` y `estado=`.
+    if (params.get('rev') === '1' && !siguiente.has('requiereRevision')) siguiente.set('requiereRevision', 'true');
+    siguiente.delete('rev');
+    if (params.get('status') && !siguiente.has('estado')) siguiente.set('estado', params.get('status') ?? '');
+    siguiente.delete('status');
+    for (const [clave, valor] of Object.entries(cambios)) {
+      if (valor) siguiente.set(clave, valor);
+      else siguiente.delete(clave);
+    }
+    if (!('pagina' in cambios)) siguiente.delete('pagina');
+    setParams(siguiente, { replace: true });
+  };
+
   const [servicios, setServicios] = useState<Opcion[]>([]);
   const [personal, setPersonal] = useState<Opcion[]>([]);
-
-  const statusParam = searchParams.get('status');
-  const statusFilter: BookingStatus | 'todas' = STATUS_CHIPS.some((c) => c.value === statusParam)
-    ? (statusParam as BookingStatus)
-    : 'todas';
-  const pagina = Math.max(1, Number(searchParams.get('pagina')) || 1);
-  /** DEC-06: solo las reservas que el servidor marcó para revisión. */
-  const revision = searchParams.get('requiereRevision') === 'true';
-  const q = searchParams.get('q') ?? '';
-  const idCategoria = searchParams.get('idCategoria') ?? '';
-  const idPersonal = searchParams.get('idPersonal') ?? '';
-
-  // Opciones de los filtros: los servicios que la empresa ofrece (también los retirados, que pueden
-  // tener reservas) y su personal. Si fallan, la lista sigue funcionando sin esos filtros.
   useEffect(() => {
     catalogRepository
       .list()
@@ -66,174 +124,214 @@ export const BookingsListView: React.FC = () => {
       .catch(() => setPersonal([]));
   }, []);
 
-  const load = useCallback(
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [resultado, setResultado] = useState<Page<Booking> | null>(null);
+
+  const cargar = useCallback(
     async (silencioso = false) => {
       try {
-        if (!silencioso) setLoading(true);
+        if (!silencioso) setCargando(true);
         setError(null);
-        setResult(
-          await bookingRepository.list({
-            status: statusFilter,
-            requiresReview: revision,
-            q,
-            categoryId: idCategoria,
-            staffId: idPersonal,
-            pagina,
-            limite: TAMANO_PAGINA,
-          })
-        );
+        setResultado(await pedir(filtros, estado, pagina, TAMANO_PAGINA));
       } catch (err) {
         if (!silencioso) setError(getErrorMessage(err, 'No fue posible cargar las reservas.'));
       } finally {
-        setLoading(false);
+        setCargando(false);
       }
     },
-    [statusFilter, revision, q, idCategoria, idPersonal, pagina]
+    [filtros, estado, pagina]
   );
-
   useEffect(() => {
-    void load();
-  }, [load]);
+    void cargar();
+  }, [cargar]);
+  useRefresco(() => void cargar(true));
 
-  useRefresco(() => void load(true));
+  // Conteos de los chips: el mismo filtro (sin el estado) y `limite=1`, en paralelo y con caché mientras no cambien.
+  const { contadores } = useContadoresEstado({
+    estados: ESTADOS.map(([valor]) => valor),
+    clave: `empresa-reservas|${claveFiltros}`,
+    consultar: async (e) => (await pedir(filtros, e as BookingStatus | '', 1, 1)).total,
+  });
+  const opcionesEstado: OpcionEstado[] = ESTADOS.map(([valor, etiqueta]) => ({ valor, etiqueta, contador: contadores[valor] ?? null }));
 
-  /** Cambiar un filtro vuelve a la página 1. */
-  const updateParams = (cambios: Record<string, string | null | undefined>) => {
-    const next = new URLSearchParams(searchParams);
-    Object.entries(cambios).forEach(([k, v]) => (v ? next.set(k, v) : next.delete(k)));
-    if (!('pagina' in cambios)) next.delete('pagina');
-    setSearchParams(next, { replace: true });
-  };
+  // Mosaicos de arriba y subtítulo: totales de toda la empresa, sin los filtros de la pantalla.
+  const sinFiltros: FiltrosLista = { q: '', idCategoria: '', idPersonal: '', desde: '', hasta: '', sinPersonal: false, revision: false };
+  const total = useConsulta(async () => (await pedir(sinFiltros, '', 1, 1)).total);
+  const confirmadas = useConsulta(async () => (await pedir(sinFiltros, 'confirmada', 1, 1)).total);
+  const aRevisar = useConsulta(async () => (await pedir({ ...sinFiltros, revision: true }, '', 1, 1)).total);
+  const completadas = useConsulta(async () => (await pedir(sinFiltros, 'completada', 1, 1)).total);
+  const valorMini = (c: { cargando: boolean; dato: number | null }) =>
+    c.cargando ? <span className="skel" style={{ display: 'inline-block', width: 28, height: 22 }} /> : (c.dato ?? '—');
 
-  const hayFiltros = Boolean(q || idCategoria || idPersonal || revision || statusFilter !== 'todas');
+  const hayFiltros = Boolean(estado || filtros.q || filtros.idCategoria || filtros.idPersonal || filtros.desde || filtros.hasta || filtros.sinPersonal || filtros.revision);
+  const limpiar = () => setParams(new URLSearchParams(), { replace: true });
+
+  const columnas: ColumnaTabla<Booking>[] = [
+    {
+      clave: 'reserva',
+      titulo: 'Reserva',
+      celda: (b) => (
+        <>
+          <b className="mono">
+            <Resaltado texto={b.code} buscado={filtros.q} />
+          </b>
+          {b.requiresReview && (
+            <>
+              {' '}
+              <Badge tono="bad" sinPunto title={b.reviewReason ?? undefined}>
+                <Flag className="i14" />
+                Revisar
+              </Badge>
+            </>
+          )}
+        </>
+      ),
+    },
+    { clave: 'servicio', titulo: 'Servicio', celda: (b) => b.serviceName },
+    {
+      clave: 'fecha',
+      titulo: 'Fecha',
+      celda: (b) => (
+        <>
+          {fechaDeReserva(b.startsAt)} <span className="muted">· {horaDeReserva(b.startsAt)}</span>
+        </>
+      ),
+    },
+    { clave: 'zona', titulo: 'Zona', celda: (b) => b.zone },
+    {
+      clave: 'personal',
+      titulo: 'Personal asignado',
+      celda: (b) =>
+        b.status === 'cancelada' ? (
+          <span className="faint">—</span>
+        ) : b.assignedStaffName ? (
+          <Persona nombre={b.assignedStaffName} color="#CE4257" />
+        ) : (
+          <Badge tono="warn">Sin asignar</Badge>
+        ),
+    },
+    {
+      clave: 'estado',
+      titulo: 'Estado',
+      celda: (b) => <Badge tono={ESTADO_RESERVA[b.status][1]}>{ESTADO_RESERVA[b.status][0]}</Badge>,
+    },
+    { clave: 'monto', titulo: 'Monto', num: true, celda: (b) => <b>{dineroRD(b.totalAmount)}</b> },
+    {
+      clave: 'ver',
+      titulo: '',
+      num: true,
+      sinEtiqueta: true,
+      celda: (b) => (
+        <Link className="btn sm" to={`/empresa/reservas/${b.id}`} onClick={(e) => e.stopPropagation()}>
+          <Eye className="i14" />
+          Ver
+        </Link>
+      ),
+    },
+  ];
+
+  const subtitulo =
+    total.dato === null
+      ? undefined
+      : `${total.dato} ${total.dato === 1 ? 'reserva' : 'reservas'}${empresa ? ` de ${empresa}` : ''}`;
 
   return (
-    <div className="proto-pane">
-      <div className="filterbar">
-        {STATUS_CHIPS.map((chip) => (
-          <div
-            key={chip.value}
-            className={`fchip ${statusFilter === chip.value ? 'on' : ''}`}
-            onClick={() => updateParams({ status: chip.value === 'todas' ? null : chip.value })}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && updateParams({ status: chip.value === 'todas' ? null : chip.value })}
-          >
-            {chip.label}
-          </div>
-        ))}
-        <label className="proto-muted" style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 8 }}>
-          <input
-            type="checkbox"
-            checked={revision}
-            onChange={(e) => updateParams({ requiereRevision: e.target.checked ? 'true' : null })}
-          />
-          Requieren revisión
-        </label>
-      </div>
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        <CampoBusqueda
-          valor={q}
-          onCambiar={(v) => updateParams({ q: v })}
-          placeholder="Código o nombre del cliente…"
-          etiqueta="Buscar por código o cliente"
-          ancho={240}
-        />
-        <FiltroSelect etiqueta="Servicio" valor={idCategoria} opciones={servicios} onCambiar={(v) => updateParams({ idCategoria: v })} />
-        <FiltroSelect etiqueta="Personal" valor={idPersonal} opciones={personal} onCambiar={(v) => updateParams({ idPersonal: v })} />
-        {hayFiltros && (
-          <button className="tbtn" onClick={() => setSearchParams(new URLSearchParams(), { replace: true })}>
-            Quitar filtros
-          </button>
-        )}
-      </div>
+    <>
+      <PageHead titulo="Reservas" subtitulo={subtitulo}>
+        <Link className="btn" to="/empresa/agenda">
+          <CalendarRange className="i14" />
+          Ver en la agenda
+        </Link>
+      </PageHead>
 
-      {loading ? (
-        <LoadingSkeleton rows={6} />
-      ) : error || !result ? (
-        <ErrorState message={error ?? 'No fue posible cargar las reservas.'} onRetry={() => load()} />
-      ) : (
-        <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-          <div className="proto-muted" style={{ padding: '6px 12px 10px' }}>
-            {result.total} reservas · Toda reserva listada tiene el pago aprobado por la plataforma.
-          </div>
-          <table className="proto-table">
-            <thead>
-              <tr>
-                <th>Reserva</th>
-                <th>Servicio</th>
-                <th>Fecha</th>
-                <th>Zona</th>
-                <th>Monto</th>
-                <th>Estado</th>
-                <th>Personal asignado</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.items.length === 0 ? (
-                <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', padding: '32px' }} className="proto-muted">
-                    No se encontraron reservas con estos filtros.
-                  </td>
-                </tr>
-              ) : (
-                result.items.map((b) => (
-                  <tr key={b.id} className="clickable" onClick={() => navigate(`/empresa/reservas/${b.id}`)}>
-                    <td>
-                      <b style={{ color: 'var(--red)', fontFamily: 'monospace' }}>{b.code}</b>
-                    </td>
-                    <td>{b.serviceName}</td>
-                    <td>
-                      {formatDateShort(b.date)}
-                      <div className="proto-muted" style={{ fontSize: '10.5px' }}>{b.time}</div>
-                    </td>
-                    <td>{b.zone}</td>
-                    <td>
-                      <b>{formatCurrencyRD(b.totalAmount)}</b>
-                    </td>
-                    <td>
-                      <span className={`proto-badge ${STATUS_BADGE[b.status]}`}>{STATUS_LABELS[b.status]}</span>
-                      {b.requiresReview && (
-                        <span className="proto-badge b-warn" style={{ marginLeft: 4 }} title={b.reviewReason ?? undefined}>
-                          Revisar
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      {b.assignedStaffName ? (
-                        <span style={{ fontWeight: 500 }}>{b.assignedStaffName}</span>
-                      ) : b.status === 'cancelada' ? (
-                        <span className="proto-muted">—</span>
-                      ) : (
-                        <span className="proto-badge b-warn">Sin asignar</span>
-                      )}
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button
-                        className={`tbtn ${!b.assignedStaffId && b.status === 'confirmada' ? 'pri' : ''}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/empresa/reservas/${b.id}`);
-                        }}
-                      >
-                        {!b.assignedStaffId && b.status === 'confirmada' ? 'Asignar' : 'Ver detalle'}
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-          <Paginador
-            pagina={result.page}
-            limite={result.limit}
-            total={result.total}
-            onCambiar={(p) => updateParams({ pagina: p > 1 ? String(p) : null })}
+      <Conteos
+        items={[
+          { valor: valorMini(confirmadas), etiqueta: 'Confirmadas', tono: 'info' },
+          { valor: valorMini(aRevisar), etiqueta: 'Requieren revisión', tono: 'tang' },
+          { valor: valorMini(completadas), etiqueta: 'Completadas', tono: 'ok' },
+        ]}
+      />
+
+      <TarjetaFiltros
+        campos={
+          <>
+            <CampoFiltro etiqueta="Buscar" ancho2>
+              <Buscador
+                valor={filtros.q}
+                onBuscar={(texto) => fijar({ q: texto })}
+                etiqueta="Buscar reservas"
+                placeholder="Código de la reserva o nombre del cliente…"
+                ocupado={cargando && Boolean(filtros.q)}
+                minimo={2}
+              />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Servicio">
+              <SelectFiltro
+                valor={filtros.idCategoria}
+                etiquetaAria="Servicio"
+                opciones={[['', 'Todos los servicios'], ...servicios.map((s): [string, string] => [s.valor, s.etiqueta])]}
+                onCambiar={(v) => fijar({ idCategoria: v })}
+              />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Personal">
+              <SelectFiltro
+                valor={filtros.idPersonal}
+                etiquetaAria="Personal"
+                opciones={[['', 'Todo el personal'], ...personal.map((p): [string, string] => [p.valor, p.etiqueta])]}
+                // La API rechaza «Sin asignar» junto con un personal: escoger a alguien lo apaga.
+                onCambiar={(v) => fijar({ idPersonal: v, ...(v ? { sinPersonal: null } : {}) })}
+              />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Desde">
+              <FechaFiltro valor={filtros.desde} etiquetaAria="Desde" onCambiar={(v) => fijar({ desde: v })} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Hasta">
+              <FechaFiltro valor={filtros.hasta} etiquetaAria="Hasta" onCambiar={(v) => fijar({ hasta: v })} />
+            </CampoFiltro>
+          </>
+        }
+        fila2={
+          <>
+            <FiltrosEstado opciones={opcionesEstado} valor={estado} onCambiar={(v) => fijar({ estado: v })} />
+            <InterruptorFiltro
+              activo={filtros.sinPersonal}
+              etiqueta="Sin asignar"
+              icono={<UserRoundX className="i14" />}
+              // La API rechaza «Sin asignar» junto con un personal: activarlo quita al personal.
+              onCambiar={(on) => fijar({ sinPersonal: on ? 'true' : null, ...(on ? { idPersonal: null } : {}) })}
+            />
+            <InterruptorFiltro activo={filtros.revision} etiqueta="Requieren revisión" onCambiar={(on) => fijar({ requiereRevision: on ? 'true' : null })} />
+            <span className="sp" />
+            <BotonLimpiar onClick={limpiar} />
+          </>
+        }
+      />
+
+      <section className="card">
+        {cargando && !resultado ? (
+          <TarjetaTablaEsqueleto filas={7} />
+        ) : error || !resultado ? (
+          <ErrorState message={error ?? 'No fue posible cargar las reservas.'} onRetry={() => void cargar()} />
+        ) : resultado.items.length === 0 ? (
+          <EmptyState
+            title="No se encontraron reservas con estos filtros"
+            description={hayFiltros ? 'Cambia el estado o borra la búsqueda.' : 'Cuando el hogar confirme una reserva, aparecerá aquí.'}
           />
-        </div>
-      )}
-    </div>
+        ) : (
+          <>
+            <Tabla columnas={columnas} filas={resultado.items} idFila={(b) => b.id} alAbrir={(b) => navigate(`/empresa/reservas/${b.id}`)} />
+            <Paginador
+              pagina={resultado.page}
+              limite={resultado.limit}
+              total={resultado.total}
+              unidad="reservas"
+              onCambiar={(p) => fijar({ pagina: p > 1 ? String(p) : null })}
+            />
+          </>
+        )}
+      </section>
+    </>
   );
 };
 

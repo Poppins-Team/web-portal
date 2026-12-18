@@ -94,7 +94,7 @@ describe('PW-53 · Reservas de la empresa: búsqueda y filtros del servidor', ()
     sesionEmpresa();
     api = apiReservas();
     abrir(<BookingsListView />, '/empresa/reservas');
-    const buscar = await screen.findByRole('searchbox', { name: 'Buscar por código o cliente' });
+    const buscar = await screen.findByRole('searchbox', { name: 'Buscar reservas' });
     fireEvent.change(buscar, { target: { value: 'P' } });
     await new Promise((r) => setTimeout(r, 400));
     expect(consultas().some((c) => c.q)).toBe(false);
@@ -103,7 +103,7 @@ describe('PW-53 · Reservas de la empresa: búsqueda y filtros del servidor', ()
     await waitFor(() => expect(consultas().some((c) => c.q === 'POP-0042')).toBe(true));
     expect(screen.getByTestId('url')).toHaveTextContent('q=POP-0042');
     // El campo sigue montado (no se reemplaza por el esqueleto de carga) y conserva el texto.
-    expect(screen.getByRole('searchbox', { name: 'Buscar por código o cliente' })).toHaveValue('POP-0042');
+    expect(screen.getByRole('searchbox', { name: 'Buscar reservas' })).toHaveValue('POP-0042');
   });
 
   it('servicio y personal salen de la empresa y viajan como idCategoria e idPersonal', async () => {
@@ -123,7 +123,7 @@ describe('PW-53 · Reservas de la empresa: búsqueda y filtros del servidor', ()
     expect(ultima).toMatchObject({ idCategoria: GENERAL, idPersonal: ROSA, pagina: '1' });
     expect(screen.getByTestId('url')).not.toHaveTextContent('pagina=3');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
     expect(await screen.findByTestId('url')).toHaveTextContent(/^\/empresa\/reservas$/);
   });
 

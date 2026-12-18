@@ -292,7 +292,7 @@ describe('PW-28 · Asignación con personal sugerido', () => {
       [`GET /empresa/reservas/${ID}`]: { ...base, personal: null, personalSugerido: [] },
     });
     irA(<BookingDetailView />, `/empresa/reservas/${ID}`, '/empresa/reservas/:id');
-    expect(await screen.findByText(/No hay personal compatible para esta reserva/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No hay personal sugerido para este horario/i)).toBeInTheDocument();
   });
 });
 

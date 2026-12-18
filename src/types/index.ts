@@ -69,6 +69,11 @@ export interface BookingFilters {
   categoryId?: string;
   /** Personal asignado (`idPersonal`). */
   staffId?: string;
+  /** BE-007: `true` = solo las que no tienen personal asignado (`sinPersonal`). */
+  unassigned?: boolean;
+  /** Rango de la fecha del servicio (`desde` y `hasta`, YYYY-MM-DD). */
+  from?: string;
+  to?: string;
   pagina?: number;
   limite?: number;
 }
@@ -103,6 +108,10 @@ export interface BookingDetail extends Booking {
     net: number;
     refunded: number;
   } | null;
+  /** BE-006: cuándo se creó la reserva, cuándo salió el personal y cuándo terminó el servicio. */
+  createdAt: string;
+  onTheWayAt: string | null;
+  finishedAt: string | null;
   assignedAt: string | null;
   receptionConfirmedAt: string | null;
   arrivedAt: string | null;

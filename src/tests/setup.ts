@@ -5,6 +5,9 @@ import { configure } from '@testing-library/react';
 // los archivos en paralelo): `findBy` y `waitFor` esperan hasta 4 s antes de dar la prueba por fallida.
 configure({ asyncUtilTimeout: 4000 });
 
+// jsdom no implementa `scrollIntoView` (la reserva de la empresa baja hasta «Asignar personal»).
+Element.prototype.scrollIntoView = () => {};
+
 // Polyfill for matchMedia in jsdom
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
