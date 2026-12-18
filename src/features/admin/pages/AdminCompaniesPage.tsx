@@ -45,8 +45,7 @@ const ORDEN: Array<[string, string]> = [
  * M08-V01 · Empresas (`/admin/empresas`). Estado, búsqueda `q` (nombre, razón social, RNC o correo), alta desde, orden y página van al servidor y
  * quedan en la URL; el número de cada chip es el `total` real con los demás filtros. La columna «Personal» sale de `totalPersonal` (BE-002). «Nueva
  * empresa» (`manage_companies`) abre el alta asistida. El perfil es una página (`/admin/empresas/:id`); `?id=` del panel de antes lleva a ella.
- *
- * La API no manda la comisión de cada empresa en la lista (solo en el detalle), así que la columna «Comisión» del prototipo no se muestra aquí.
+ * La columna «Comisión» sale de `tasaComision` (BE-018): el porcentaje propio o «General» cuando es `null`.
  */
 export const AdminCompaniesPage: React.FC = () => {
   const puede = usePuede();
@@ -147,6 +146,7 @@ export const AdminCompaniesPage: React.FC = () => {
           <span className="faint">Sin reseñas</span>
         ),
     },
+    { clave: 'comision', titulo: 'Comisión', celda: (c) => (c.commissionRate === null ? 'General' : `${c.commissionRate}%`) },
     { clave: 'personal', titulo: 'Personal', num: true, celda: (c) => c.staffCount },
     { clave: 'alta', titulo: 'Alta', celda: (c) => fechaLarga(fechaSD(c.createdAt)) },
     {

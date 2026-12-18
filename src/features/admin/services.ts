@@ -250,6 +250,7 @@ function mapEmpresa(c: ApiEmpresaFila): AdminCompany {
     rating: c.calificacionPromedio,
     totalReviews: c.totalResenas,
     staffCount: c.totalPersonal,
+    commissionRate: c.tasaComision,
   };
 }
 
@@ -260,7 +261,6 @@ function mapEmpresaDetalle(c: ApiEmpresaDetalle): AdminCompanyDetail {
     phone: c.telefono,
     address: c.direccionFiscal,
     description: c.descripcion,
-    commissionRate: c.tasaComision,
     zones: c.zonas.map((z) => ({ id: z.idZona, zone: z.zona, province: z.provincia })),
     responsibles: c.responsables.map((r) => ({
       id: r.idResponsable,

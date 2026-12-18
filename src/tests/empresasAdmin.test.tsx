@@ -147,6 +147,27 @@ describe('M08-V01 · La lista de empresas', () => {
     await waitFor(() => expect(api!.peticiones.some((p) => p.ruta === '/admin/empresas' && p.consulta.estado === 'certificada' && p.consulta.limite === '25')).toBe(true));
   });
 
+  it('la columna «Comisión» muestra el porcentaje propio y «General» cuando tasaComision es null (BE-018)', async () => {
+    sesionAdmin('soporte');
+    const OTRA = uuid(190);
+    const pagina = ejemploPagina('GET', '/admin/empresas', fila(), 2) as { elementos: Record<string, unknown>[] };
+    api = apiEmpresa({
+      'GET /admin/empresas': {
+        ...pagina,
+        elementos: [
+          { ...pagina.elementos[0], ...fila({ tasaComision: 12.5 }) },
+          { ...pagina.elementos[0], ...fila({ idEmpresa: OTRA, nombreComercial: 'Casa Clara', razonSocial: 'Casa Clara SRL', rnc: '131234567', tasaComision: null }) },
+        ],
+      },
+    });
+    abrir('/admin/empresas');
+    expect(await screen.findByText('Casa Clara')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Comisión' })).toBeInTheDocument();
+    const filaDe = (nombre: string) => screen.getByText(nombre).closest('tr') as HTMLElement;
+    expect(within(filaDe('Limpieza Brillante')).getByText('12.5%')).toBeInTheDocument();
+    expect(within(filaDe('Casa Clara')).getByText('General')).toBeInTheDocument();
+  });
+
   it('el panel de antes (?id=) lleva al perfil de la empresa', async () => {
     sesionAdmin('superadmin');
     api = apiEmpresa();

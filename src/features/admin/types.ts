@@ -96,6 +96,8 @@ export interface AdminCompany {
   totalReviews: number;
   /** BE-002: personal de la empresa (`totalPersonal`). */
   staffCount: number;
+  /** BE-018: tasa propia (%); `null` = la comisión general de la configuración. */
+  commissionRate: number | null;
 }
 
 export type VerificationStatus = 'pendiente' | 'aprobada' | 'rechazada';
@@ -114,8 +116,6 @@ export interface AdminCompanyDetail extends AdminCompany {
   phone: string;
   address: string;
   description: string | null;
-  /** Tasa propia (%); `null` = la comisión general de la configuración. */
-  commissionRate: number | null;
   zones: { id: string; zone: string; province: string }[];
   responsibles: { id: string; name: string; email: string; status: string }[];
   verifications: CompanyVerification[];
