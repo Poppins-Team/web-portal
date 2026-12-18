@@ -10,8 +10,10 @@ import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AdminSupportPage } from '@/features/admin/pages/AdminSupportPage';
 import { AdminBookingsPage } from '@/features/admin/pages/AdminBookingsPage';
+import { AdminBookingDetailPage } from '@/features/admin/pages/AdminBookingDetailPage';
+import { useUIStore } from '@/store/uiStore';
 import { AVISO_PERSONAL_RETIRADO } from '@/features/admin/reservas/comun';
-import { formatCurrencyRD } from '@/utils/format';
+import { dineroRD } from '@/utils/formato';
 import { instalarApiFalsa, type Respuesta } from './apiFalsa';
 import { ejemplo, ejemploPagina, uuid } from './contrato';
 import { sesionAdmin } from './sesiones';
@@ -124,7 +126,7 @@ const datosNuevaReserva: Record<string, Respuesta> = {
   'GET /catalogo/categorias': { elementos: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', descripcion: null, codigo: 'limpieza_general' }] },
   'GET /admin/configuracion': ejemplo('GET', '/admin/configuracion', { itbis: 18 }),
   'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', { idEmpresa: EMPRESA, nombreComercial: 'Limpieza Brillante', estado: 'certificada' }),
-  [`GET ${base}/servicios`]: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, descripcion: null, activo: true }],
+  [`GET ${base}/servicios`]: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, precioReferencialCentavos: null, duracionReferencialMinutos: null, descripcion: null, activo: true }],
   'GET /catalogo/servicios-adicionales': lista('GET', '/catalogo/servicios-adicionales', { idServicioAdicional: ADICIONAL, nombre: 'Limpieza de nevera' }),
   [`GET ${base}/servicios-adicionales`]: [{ idServicioAdicional: ADICIONAL, nombre: 'Limpieza de nevera', precioCentavos: 50000, activo: true }],
   [`GET ${base}/cupos`]: cupos,
@@ -138,26 +140,38 @@ async function panelTicket() {
   return screen.getByRole('region', { name: 'Acciones' });
 }
 
-/** Diálogo de una acción: llena el motivo y confirma con el botón `confirmar`. */
-function confirmarDialogo(titulo: string, confirmar: string, motivo = MOTIVO) {
-  const dialogo = screen.getByRole('dialog', { name: titulo });
-  fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: motivo } });
-  fireEvent.click(within(dialogo).getByRole('button', { name: confirmar }));
-  return dialogo;
+/** El detalle de la reserva en su ruta `/admin/reservas/:id`. */
+function abrirDetalle(id = RESERVA) {
+  return render(
+    <MemoryRouter initialEntries={[`/admin/reservas/${id}`]}>
+      <Routes>
+        <Route path="/admin/reservas/:id" element={<AdminBookingDetailPage />} />
+        <Route path="*" element={<div>otra pantalla</div>} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+/** Panel lateral (Drawer): escribe el motivo y confirma con el botón `confirmar`. */
+function confirmarPanel(titulo: string, confirmar: string, motivo = MOTIVO) {
+  const panel = screen.getByRole('dialog', { name: titulo });
+  fireEvent.change(within(panel).getByLabelText(/^Motivo/), { target: { value: motivo } });
+  fireEvent.click(within(panel).getByRole('button', { name: confirmar }));
+  return panel;
 }
 
 describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y total, enviando idTicket', () => {
-  it('arma la reserva con la empresa del servidor, muestra el total con ITBIS y envía idTicket sin idEmpresa', async () => {
+  it('desde el ticket: arma la reserva con la empresa escogida, muestra el total con ITBIS y envía idTicket sin idEmpresa', async () => {
     sesionAdmin('operaciones');
     api = apiTicket(
       {},
       {
         ...datosNuevaReserva,
+        [`GET /admin/cuentas/hogar/${HOGAR}`]: ejemplo('GET', '/admin/cuentas/{rol}/{id}'),
         'POST /admin/reservas': ejemplo('POST', '/admin/reservas', {
           idReserva: RESERVA,
           codigo: 'POP-90',
           estado: 'agendada',
-          // Distinto del estimado a propósito: el portal muestra el total que devuelve la API.
           totalCentavos: 271500,
           sesionPago: { referencia: 'REF-9', urlPago: 'https://pasarela.do/pagar/REF-9', expira: '2026-12-11T10:25:00-04:00' },
         }),
@@ -165,40 +179,37 @@ describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y t
     );
     const acciones = await panelTicket();
     fireEvent.click(within(acciones).getByRole('button', { name: 'Nueva reserva' }));
-    const seccion = within(acciones).getByRole('region', { name: 'Nueva reserva' });
-    const form = await within(seccion).findByRole('form', { name: 'Datos de la nueva reserva' });
+    const panel = await screen.findByRole('dialog', { name: 'Nueva reserva' });
     // La dirección principal y el método predeterminado del hogar ya vienen escogidos.
-    expect(within(form).getByLabelText('Dirección')).toHaveValue(DIRECCION);
-    expect(within(form).getByLabelText('Método de pago guardado')).toHaveValue(METODO);
+    await waitFor(() => expect(within(panel).getByLabelText('Dirección')).toHaveValue(DIRECCION));
+    expect(within(panel).getByLabelText('Método de pago guardado del hogar')).toHaveValue(METODO);
 
-    fireEvent.change(within(form).getByLabelText('Categoría'), { target: { value: CATEGORIA } });
-    fireEvent.change(within(form).getByLabelText('Buscar empresa'), { target: { value: 'Brillante' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Buscar' }));
-    // La búsqueda es del servidor: solo certificadas.
-    fireEvent.click(await within(form).findByRole('radio', { name: 'Limpieza Brillante' }));
-    expect(peticiones('GET', '/admin/empresas')[0].consulta).toMatchObject({ q: 'Brillante', estado: 'certificada' });
+    fireEvent.change(within(panel).getByLabelText('Categoría'), { target: { value: CATEGORIA } });
+    // Las empresas son las certificadas que entrega el servidor.
+    await waitFor(() => expect(peticiones('GET', '/admin/empresas')[0].consulta).toMatchObject({ estado: 'certificada' }));
+    fireEvent.change(await within(panel).findByLabelText('Empresa'), { target: { value: EMPRESA } });
 
-    const cupo = await within(form).findByLabelText('Cupo');
-    expect(within(cupo).getByRole('option', { name: /lleno/ })).toBeDisabled();
+    const cupo = await within(panel).findByLabelText('Cupo');
+    // El formato del diseño («Mié 16 dic · 09:00 a. m. – 12:00 p. m.») y solo los cupos con lugar.
+    await within(cupo).findByRole('option', { name: 'Mié 16 dic · 09:00 a. m. – 12:00 p. m.' });
+    expect(within(cupo).queryByRole('option', { name: /17 dic/ })).not.toBeInTheDocument();
     fireEvent.change(cupo, { target: { value: CUPO } });
-    fireEvent.click(within(form).getByRole('checkbox', { name: /Limpieza de nevera/ }));
+    fireEvent.click(within(panel).getByRole('checkbox', { name: /Limpieza de nevera/ }));
 
     // Resumen: 1,800 + 500 = 2,300; ITBIS 18 % = 414; total 2,714.
-    const resumen = within(form).getByRole('region', { name: 'Resumen' });
-    expect(within(resumen).getByText('Subtotal').nextSibling).toHaveTextContent(formatCurrencyRD(2300));
-    expect(within(resumen).getByText('ITBIS (18 %)').nextSibling).toHaveTextContent(formatCurrencyRD(414));
-    expect(within(resumen).getByText('Total estimado').nextSibling).toBe(within(resumen).getByTestId('total-reserva'));
-    expect(within(resumen).getByTestId('total-reserva')).toHaveTextContent(formatCurrencyRD(2714));
+    const resumen = panel.querySelector('#nr-sum') as HTMLElement;
+    expect(within(resumen).getByText('Servicio').nextSibling).toHaveTextContent(dineroRD(1800));
+    expect(within(resumen).getByText('Adicionales').nextSibling).toHaveTextContent(dineroRD(500));
+    expect(within(resumen).getByText(/ITBIS \(18\s?%\)/).nextSibling).toHaveTextContent(dineroRD(414));
+    expect(within(resumen).getByText('Total estimado').parentElement?.nextSibling).toHaveTextContent(dineroRD(2714));
 
     // Sin motivo no se envía nada.
-    fireEvent.click(within(form).getByRole('button', { name: 'Confirmar reserva' }));
-    expect(await within(form).findByText('Escribe el motivo: queda en la bitácora.')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Crear reserva' }));
+    expect(await within(panel).findByText('Escribe el motivo: al menos 5 caracteres.')).toBeInTheDocument();
     expect(peticiones('POST')).toHaveLength(0);
 
-    fireEvent.change(within(form).getByLabelText(/Motivo/), { target: { value: MOTIVO } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Confirmar reserva' }));
-    expect(await within(seccion).findByRole('status')).toHaveTextContent('POP-90');
-    expect(within(seccion).getByTestId('total-real')).toHaveTextContent(formatCurrencyRD(2715));
+    confirmarPanel('Nueva reserva', 'Crear reserva');
+    await waitFor(() => expect(peticiones('POST', '/admin/reservas')).toHaveLength(1));
     const envio = peticiones('POST', '/admin/reservas')[0];
     expect(envio.cuerpo).toEqual({
       idUsuario: HOGAR,
@@ -211,11 +222,11 @@ describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y t
       motivo: MOTIVO,
     });
     expect(envio.cabeceras['Idempotency-Key']).toMatch(/^[A-Za-z0-9_-]{8,100}$/);
-    expect(within(seccion).getByRole('link', { name: 'https://pasarela.do/pagar/REF-9' })).toBeInTheDocument();
-    expect(within(seccion).getByRole('link', { name: 'Ver la reserva →' })).toHaveAttribute('href', `/admin/reservas?id=${RESERVA}`);
+    // Creada la reserva, el panel se cierra (y se va a su detalle).
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Nueva reserva' })).not.toBeInTheDocument());
   });
 
-  it('no aparece en un ticket abierto por la empresa ni en la lista de reservas', async () => {
+  it('no aparece en un ticket abierto por la empresa, ni sin manage_bookings en la lista', async () => {
     sesionAdmin('operaciones');
     api = apiTicket({ abiertoPor: 'empresa', idUsuario: null, idResponsable: uuid(192) });
     const acciones = await panelTicket();
@@ -223,28 +234,57 @@ describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y t
     cleanup();
     api.restaurar();
 
+    sesionAdmin('soporte');
     api = instalarApiFalsa({
       'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas'),
       'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas'),
     });
     abrir(<AdminBookingsPage />, '/admin/reservas');
     await waitFor(() => expect(peticiones('GET', '/admin/reservas').length).toBeGreaterThan(0));
     expect(screen.queryByRole('button', { name: /Nueva reserva/ })).not.toBeInTheDocument();
   });
-});
 
-describe('PW-74 · Reprogramar solo desde un ticket y avisa de la asignación perdida', () => {
-  it('no aparece en el detalle de la reserva', async () => {
+  it('en la lista de reservas, con manage_bookings, el botón abre el panel con el select de tickets de hogares', async () => {
     sesionAdmin('operaciones');
     api = instalarApiFalsa({
       'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas'),
       'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
-      [`GET /admin/reservas/${RESERVA}`]: reserva(),
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas'),
+      'GET /admin/configuracion': ejemplo('GET', '/admin/configuracion'),
+      'GET /admin/tickets': ejemploPagina('GET', '/admin/tickets', { idTicket: TICKET, codigo: 'TK-100', abiertoPor: 'hogar', estado: 'abierto' }),
     });
-    abrir(<AdminBookingsPage />, `/admin/reservas?id=${RESERVA}`);
-    expect(await screen.findByText('Reserva POP-88')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Reasignar personal' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Reprogramar/ })).not.toBeInTheDocument();
+    abrir(<AdminBookingsPage />, '/admin/reservas');
+    fireEvent.click(await screen.findByRole('button', { name: /Nueva reserva/ }));
+    const panel = await screen.findByRole('dialog', { name: 'Nueva reserva' });
+    expect(await within(panel).findByRole('option', { name: /TK-100/ })).toBeInTheDocument();
+    expect(peticiones('GET', '/admin/tickets')[0].consulta).toMatchObject({ abiertoPor: 'hogar' });
+  });
+});
+
+describe('PW-74 · Reprogramar desde la reserva (con un ticket relacionado) y desde el ticket, con el aviso de la asignación perdida', () => {
+  it('en el detalle: cupo de la misma empresa y ticket de la reserva; envía idCupo, idTicket y motivo', async () => {
+    sesionAdmin('operaciones');
+    api = instalarApiFalsa({
+      [`GET /admin/reservas/${RESERVA}`]: reserva({
+        tickets: [{ idTicket: TICKET, codigo: 'TK-100', tipo: 'cancelacion', prioridad: 'media', estado: 'abierto', fechaCreacion: '2026-12-09T10:00:00-04:00' }],
+      }),
+      [`GET ${base}/cupos`]: cupos,
+      [`POST /admin/reservas/${RESERVA}/reprogramar`]: ejemplo('POST', '/admin/reservas/{id}/reprogramar', { ...reserva(), personalRetirado: false }),
+    });
+    abrirDetalle();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reprogramar' }));
+    const panel = screen.getByRole('dialog', { name: 'Reprogramar reserva' });
+    const cupo = within(panel).getByLabelText('Cupo nuevo');
+    await within(cupo).findByRole('option', { name: 'Miércoles 16 dic · 09:00 a. m. – 12:00 p. m.' });
+    // Sin cupo ni ticket no se envía.
+    confirmarPanel('Reprogramar reserva', 'Reprogramar');
+    expect(peticiones('POST')).toHaveLength(0);
+    fireEvent.change(cupo, { target: { value: CUPO } });
+    fireEvent.change(within(panel).getByLabelText('Ticket de la solicitud'), { target: { value: TICKET } });
+    confirmarPanel('Reprogramar reserva', 'Reprogramar');
+    await waitFor(() => expect(peticiones('POST', '/reprogramar')).toHaveLength(1));
+    expect(peticiones('POST', '/reprogramar')[0].cuerpo).toEqual({ idCupo: CUPO, idTicket: TICKET, motivo: MOTIVO });
   });
 
   it('desde el ticket de la empresa: cupo de la misma empresa, aviso previo y aviso de personalRetirado', async () => {
@@ -262,21 +302,21 @@ describe('PW-74 · Reprogramar solo desde un ticket y avisa de la asignación pe
     );
     const acciones = await panelTicket();
     fireEvent.click(await within(acciones).findByRole('button', { name: 'Reprogramar la reserva POP-88' }));
-    const dialogo = screen.getByRole('dialog', { name: 'Reprogramar la reserva' });
-    // El diálogo avisa antes: si Ana no puede, pierde la asignación y la reserva queda confirmada sin personal.
-    expect(within(dialogo).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent(
-      'Si Ana Gómez no puede en el horario nuevo, pierde la asignación y la reserva queda confirmada sin personal'
-    );
-    const cupo = within(dialogo).getByLabelText('Cupo nuevo');
-    await within(cupo).findByRole('option', { name: /2 libres/ });
+    const panel = screen.getByRole('dialog', { name: 'Reprogramar reserva' });
+    // El panel avisa antes: si Ana no puede, pierde la asignación y la reserva queda confirmada sin personal.
+    expect(panel).toHaveTextContent('Si Ana Gómez no puede en el horario nuevo, pierde la asignación y la reserva queda confirmada sin personal');
+    // El ticket ya viene escogido: no hay lista de tickets.
+    expect(within(panel).queryByLabelText('Ticket de la solicitud')).not.toBeInTheDocument();
+    const cupo = within(panel).getByLabelText('Cupo nuevo');
+    await within(cupo).findByRole('option', { name: 'Miércoles 16 dic · 09:00 a. m. – 12:00 p. m.' });
     // Sin cupo no se envía.
-    confirmarDialogo('Reprogramar la reserva', 'Reprogramar');
-    expect(await within(dialogo).findByText('Escoge el cupo nuevo.')).toBeInTheDocument();
+    confirmarPanel('Reprogramar reserva', 'Reprogramar');
     expect(peticiones('POST')).toHaveLength(0);
 
     fireEvent.change(cupo, { target: { value: CUPO } });
-    confirmarDialogo('Reprogramar la reserva', 'Reprogramar');
-    expect(await within(acciones).findByRole('alert')).toHaveTextContent(AVISO_PERSONAL_RETIRADO('Ana Gómez'));
+    confirmarPanel('Reprogramar reserva', 'Reprogramar');
+    await waitFor(() => expect(peticiones('POST', '/reprogramar')).toHaveLength(1));
+    await waitFor(() => expect(useUIStore.getState().toasts.map((t) => t.title)).toContain(AVISO_PERSONAL_RETIRADO('Ana Gómez')));
     expect(peticiones('POST', '/reprogramar')[0].cuerpo).toEqual({ idCupo: CUPO, idTicket: TICKET, motivo: MOTIVO });
     // Los cupos son de la empresa de la reserva.
     expect(peticiones('GET', `${base}/cupos`)).toHaveLength(1);
@@ -286,8 +326,6 @@ describe('PW-74 · Reprogramar solo desde un ticket y avisa de la asignación pe
 describe('PW-75 · Resolver una reserva que requiere revisión', () => {
   const enRevision = (extra: Record<string, Respuesta> = {}) =>
     instalarApiFalsa({
-      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', { requiereRevision: true }),
-      'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
       [`GET /admin/reservas/${RESERVA}`]: reserva({
         estado: 'en_ejecucion',
         requiereRevision: true,
@@ -297,7 +335,19 @@ describe('PW-75 · Resolver una reserva que requiere revisión', () => {
       ...extra,
     });
 
-  it('la bandeja pide requiereRevision al servidor; marcar como completada envía la hora de fin real', async () => {
+  it('la lista pide requiereRevision al servidor (también con ?rev=1)', async () => {
+    sesionAdmin('operaciones');
+    api = instalarApiFalsa({
+      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', { requiereRevision: true }),
+      'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
+      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas'),
+    });
+    abrir(<AdminBookingsPage />, '/admin/reservas?rev=1');
+    await waitFor(() => expect(peticiones('GET', '/admin/reservas').some((p) => p.consulta.requiereRevision === 'true')).toBe(true));
+    expect(await screen.findByText('Revisar', { selector: '.badge, .badge *' })).toBeInTheDocument();
+  });
+
+  it('marcar como completada envía la hora de fin real', async () => {
     sesionAdmin('operaciones');
     api = enRevision({
       [`POST /admin/reservas/${RESERVA}/resolver-revision`]: ejemplo('POST', '/admin/reservas/{id}/resolver-revision', {
@@ -305,20 +355,18 @@ describe('PW-75 · Resolver una reserva que requiere revisión', () => {
         reembolsoCentavos: 0,
       }),
     });
-    abrir(<AdminBookingsPage />, `/admin/reservas?requiereRevision=true&id=${RESERVA}`);
-    await waitFor(() => expect(peticiones('GET', '/admin/reservas').some((p) => p.consulta.requiereRevision === 'true')).toBe(true));
+    abrirDetalle();
+    expect(await screen.findByText('Pasó la hora de fin sin cerrar')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Marcar como completada' }));
-    const dialogo = screen.getByRole('dialog', { name: 'Marcar como completada' });
-    confirmarDialogo('Marcar como completada', 'Marcar como completada');
-    expect(await within(dialogo).findByText('Indica la fecha y la hora en que terminó el servicio.')).toBeInTheDocument();
-    fireEvent.change(within(dialogo).getByLabelText('Fecha de fin'), { target: { value: '2026-12-10' } });
-    fireEvent.change(within(dialogo).getByLabelText('Hora de fin'), { target: { value: '15:30' } });
-    confirmarDialogo('Marcar como completada', 'Marcar como completada');
+    const panel = screen.getByRole('dialog', { name: 'Marcar como completada' });
+    fireEvent.change(within(panel).getByLabelText('Fecha'), { target: { value: '2026-12-10' } });
+    fireEvent.change(within(panel).getByLabelText('Hora de fin real'), { target: { value: '15:30' } });
+    confirmarPanel('Marcar como completada', 'Marcar completada');
     await waitFor(() => expect(peticiones('POST', '/resolver-revision')).toHaveLength(1));
     expect(peticiones('POST', '/resolver-revision')[0].cuerpo).toEqual({ accion: 'completar', horaFinReal: '2026-12-10T15:30:00-04:00', motivo: MOTIVO });
   });
 
-  it('cancelar y reembolsar: parcial con tope en lo cobrado, y envía montoReembolsoCentavos', async () => {
+  it('cancelar y reembolsar: con tope en lo cobrado, y envía montoReembolsoCentavos', async () => {
     sesionAdmin('operaciones');
     api = enRevision({
       [`POST /admin/reservas/${RESERVA}/resolver-revision`]: ejemplo('POST', '/admin/reservas/{id}/resolver-revision', {
@@ -326,17 +374,17 @@ describe('PW-75 · Resolver una reserva que requiere revisión', () => {
         reembolsoCentavos: 100000,
       }),
     });
-    abrir(<AdminBookingsPage />, `/admin/reservas?id=${RESERVA}`);
+    abrirDetalle();
     fireEvent.click(await screen.findByRole('button', { name: 'Cancelar y reembolsar' }));
-    const dialogo = screen.getByRole('dialog', { name: 'Cancelar y reembolsar' });
-    expect(within(dialogo).getByRole('radio', { name: `Total (${formatCurrencyRD(2714)})` })).toBeChecked();
-    fireEvent.click(within(dialogo).getByRole('radio', { name: 'Parcial' }));
-    fireEvent.change(within(dialogo).getByLabelText('Monto a reembolsar (RD$)'), { target: { value: '3000' } });
-    confirmarDialogo('Cancelar y reembolsar', 'Cancelar y reembolsar');
-    expect(await within(dialogo).findByText(`El reembolso no puede pasar de ${formatCurrencyRD(2714)}.`)).toBeInTheDocument();
+    const panel = screen.getByRole('dialog', { name: 'Cancelar y reembolsar' });
+    // Parte con el total cobrado.
+    expect(within(panel).getByLabelText('Monto a reembolsar (RD$)')).toHaveValue(2714);
+    fireEvent.change(within(panel).getByLabelText('Monto a reembolsar (RD$)'), { target: { value: '3000' } });
+    confirmarPanel('Cancelar y reembolsar', 'Cancelar y reembolsar');
+    expect(await within(panel).findByText(/El reembolso va de/)).toBeInTheDocument();
     expect(peticiones('POST')).toHaveLength(0);
-    fireEvent.change(within(dialogo).getByLabelText('Monto a reembolsar (RD$)'), { target: { value: '1000' } });
-    confirmarDialogo('Cancelar y reembolsar', 'Cancelar y reembolsar');
+    fireEvent.change(within(panel).getByLabelText('Monto a reembolsar (RD$)'), { target: { value: '1000' } });
+    confirmarPanel('Cancelar y reembolsar', 'Cancelar y reembolsar');
     await waitFor(() => expect(peticiones('POST', '/resolver-revision')).toHaveLength(1));
     expect(peticiones('POST', '/resolver-revision')[0].cuerpo).toEqual({ accion: 'cancelar', montoReembolsoCentavos: 100000, motivo: MOTIVO });
   });
@@ -347,8 +395,6 @@ describe('PW-76 · Asignar solo del personal sugerido, instrucciones y cancelar 
     sesionAdmin('operaciones');
     const sinPersonal = reserva({ personal: null });
     api = instalarApiFalsa({
-      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas'),
-      'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
       [`GET /admin/reservas/${RESERVA}`]: sinPersonal,
       [`GET /admin/reservas/${RESERVA}/personal-sugerido`]: {
         elementos: [
@@ -359,41 +405,82 @@ describe('PW-76 · Asignar solo del personal sugerido, instrucciones y cancelar 
       [`POST /admin/reservas/${RESERVA}/asignar`]: reserva(),
       [`PATCH /admin/reservas/${RESERVA}`]: reserva({ notas: 'Tocar el timbre dos veces' }),
     });
-    abrir(<AdminBookingsPage />, `/admin/reservas?id=${RESERVA}`);
+    abrirDetalle();
     fireEvent.click(await screen.findByRole('button', { name: 'Asignar personal' }));
     const asignar = screen.getByRole('dialog', { name: 'Asignar personal' });
-    fireEvent.click(await within(asignar).findByRole('radio', { name: 'Rosa Peña' }));
-    confirmarDialogo('Asignar personal', 'Asignar personal');
+    fireEvent.click(await within(asignar).findByRole('radio', { name: /Rosa Peña/ }));
+    confirmarPanel('Asignar personal', 'Asignar');
     await waitFor(() => expect(peticiones('POST', '/asignar')).toHaveLength(1));
     expect(peticiones('POST', '/asignar')[0].cuerpo).toEqual({ idPersonal: ROSA, motivo: MOTIVO });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Editar instrucciones' }));
-    const editar = screen.getByRole('dialog', { name: 'Editar instrucciones' });
-    expect(within(editar).getByLabelText('Instrucciones del servicio')).toHaveValue('Tocar el timbre');
-    fireEvent.change(within(editar).getByLabelText('Instrucciones del servicio'), { target: { value: 'Tocar el timbre dos veces' } });
-    confirmarDialogo('Editar instrucciones', 'Editar instrucciones');
+    const editar = screen.getByRole('dialog', { name: 'Editar instrucciones del servicio' });
+    expect(within(editar).getByLabelText('Instrucciones')).toHaveValue('Tocar el timbre');
+    fireEvent.change(within(editar).getByLabelText('Instrucciones'), { target: { value: 'Tocar el timbre dos veces' } });
+    confirmarPanel('Editar instrucciones del servicio', 'Guardar instrucciones');
     await waitFor(() => expect(peticiones('PATCH')).toHaveLength(1));
     expect(peticiones('PATCH')[0].cuerpo).toEqual({ instrucciones: 'Tocar el timbre dos veces', motivo: MOTIVO });
 
-    fireEvent.click(await screen.findByRole('button', { name: '✕ Cancelar por intervención' }));
-    const cancelar = confirmarDialogo('Cancelar la reserva POP-88 por intervención', 'Confirmar cancelación', 'Sí');
-    expect(await within(cancelar).findByText('El motivo necesita al menos 5 caracteres.')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar por intervención' }));
+    const cancelar = screen.getByRole('dialog', { name: 'Motivo del cambio' });
+    fireEvent.change(within(cancelar).getByLabelText(/Motivo/), { target: { value: 'Sí' } });
+    fireEvent.click(within(cancelar).getByRole('button', { name: 'Guardar con este motivo' }));
+    expect(await within(cancelar).findByText('Escribe el motivo: al menos 5 caracteres.')).toBeInTheDocument();
     expect(peticiones('POST', '/cancelar')).toHaveLength(0);
+  });
+
+  it('reasignar no ofrece el motivo automático y cancelar por intervención envía el motivo', async () => {
+    sesionAdmin('operaciones');
+    api = instalarApiFalsa({
+      [`GET /admin/reservas/${RESERVA}`]: reserva(),
+      [`GET /admin/reservas/${RESERVA}/personal-sugerido`]: { elementos: [{ idPersonal: ROSA, nombres: 'Rosa', apellidos: 'Peña' }] },
+      [`POST /admin/reservas/${RESERVA}/reasignar`]: reserva(),
+      [`POST /admin/reservas/${RESERVA}/cancelar`]: ejemplo('POST', '/admin/reservas/{id}/cancelar', { estado: 'cancelada', reembolsoCentavos: 271400 }),
+    });
+    abrirDetalle();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reasignar personal' }));
+    const panel = screen.getByRole('dialog', { name: 'Reasignar personal' });
+    expect(within(panel).queryByText('Personal elegido por su capacidad y profesionalismo')).not.toBeInTheDocument();
+    await within(panel).findByRole('radio', { name: /Rosa Peña/ });
+    confirmarPanel('Reasignar personal', 'Reasignar');
+    await waitFor(() => expect(peticiones('POST', '/reasignar')).toHaveLength(1));
+    expect(peticiones('POST', '/reasignar')[0].cuerpo).toEqual({ idPersonal: ROSA, motivo: MOTIVO });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar por intervención' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Motivo del cambio' });
+    fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: MOTIVO } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar con este motivo' }));
+    await waitFor(() => expect(peticiones('POST', '/cancelar')).toHaveLength(1));
+    expect(peticiones('POST', '/cancelar')[0].cuerpo).toEqual({ motivo: MOTIVO });
+  });
+
+  it('por estado: agendada solo reprograma e instrucciones; en camino solo cancela por intervención; completada, nada', async () => {
+    sesionAdmin('operaciones');
+    const botones = async (estado: string) => {
+      api = instalarApiFalsa({ [`GET /admin/reservas/${RESERVA}`]: reserva({ estado, personal: null }) });
+      abrirDetalle();
+      await screen.findByText(/POP-88 ·/);
+      const nombres = ['Asignar personal', 'Reasignar personal', 'Editar instrucciones', 'Reprogramar', 'Cancelar por intervención'].filter((n) =>
+        screen.queryByRole('button', { name: n })
+      );
+      cleanup();
+      api.restaurar();
+      return nombres;
+    };
+    expect(await botones('agendada')).toEqual(['Editar instrucciones', 'Reprogramar']);
+    expect(await botones('confirmada')).toEqual(['Asignar personal', 'Editar instrucciones', 'Reprogramar', 'Cancelar por intervención']);
+    expect(await botones('en_camino')).toEqual(['Editar instrucciones', 'Cancelar por intervención']);
+    expect(await botones('completada')).toEqual([]);
   });
 });
 
 describe('PW-77 · Soporte ve reservas y tickets sin acciones de reservas', () => {
   it('sin manage_bookings no hay asignar, instrucciones, cancelar, nueva reserva ni reprogramar', async () => {
     sesionAdmin('soporte');
-    api = instalarApiFalsa({
-      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas'),
-      'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
-      [`GET /admin/reservas/${RESERVA}`]: reserva({ requiereRevision: true }),
-    });
-    abrir(<AdminBookingsPage />, `/admin/reservas?id=${RESERVA}`);
-    expect(await screen.findByText('Reserva POP-88')).toBeInTheDocument();
-    expect(screen.getByText(/solo permite consultar/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Asignar|Reasignar|Editar instrucciones|Cancelar|Marcar como completada/ })).not.toBeInTheDocument();
+    api = instalarApiFalsa({ [`GET /admin/reservas/${RESERVA}`]: reserva({ requiereRevision: true }) });
+    abrirDetalle();
+    expect(await screen.findByText(/POP-88 ·/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Asignar|Reasignar|Editar instrucciones|Cancelar|Marcar como completada|Reprogramar/ })).not.toBeInTheDocument();
     cleanup();
     api.restaurar();
 

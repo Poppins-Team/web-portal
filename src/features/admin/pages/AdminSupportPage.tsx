@@ -9,7 +9,7 @@ import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/
 import { useAdminAuthStore } from '../store';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { IncidenciasSoporte } from './IncidenciasSoporte';
-import { NuevaReserva } from '../reservas/NuevaReserva';
+import { PanelNuevaReserva } from '../reservas/PanelNuevaReserva';
 import { ReprogramarReserva } from '../reservas/ReprogramarReserva';
 import { NuevoTicket } from '../soporte/NuevoTicket';
 import { AccionesTicket } from '../soporte/AccionesTicket';
@@ -100,6 +100,7 @@ const TicketsSoporte: React.FC = () => {
   const selectedId = url.abierto;
   const [detail, setDetail] = useState<SupportTicketDetail | null>(null);
   const [detailError, setDetailError] = useState<unknown>(null);
+  const [nuevaReserva, setNuevaReserva] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [resolutionText, setResolutionText] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -375,7 +376,23 @@ const TicketsSoporte: React.FC = () => {
               />
               {/* Y6 (G6): reservas desde un ticket, con `manage_bookings`. Nueva reserva, solo si lo abrió un hogar. */}
               {detail.status !== 'resuelto' && puede('manage_bookings') && detail.openedBy === 'hogar' && detail.householdId && (
-                <NuevaReserva key={`nueva-${detail.id}`} ticket={detail} idHogar={detail.householdId} />
+                <>
+                  <button type="button" className="tbtn pri" style={{ alignSelf: 'flex-start' }} onClick={() => setNuevaReserva(true)}>
+                    Nueva reserva
+                  </button>
+                  {nuevaReserva && (
+                    <PanelNuevaReserva
+                      key={`nueva-${detail.id}`}
+                      ticket={detail}
+                      onClose={() => setNuevaReserva(false)}
+                      onCreada={(r) => {
+                        showToast(`Creamos ${r.code}. El hogar tiene 25 minutos para completar el pago.`, 'success');
+                        setNuevaReserva(false);
+                        navigate(`/admin/reservas/${r.id}`);
+                      }}
+                    />
+                  )}
+                </>
               )}
               {detail.status !== 'resuelto' && puede('manage_bookings') && detail.bookingId && (
                 <ReprogramarReserva key={`reprogramar-${detail.id}`} ticket={detail} idReserva={detail.bookingId} />

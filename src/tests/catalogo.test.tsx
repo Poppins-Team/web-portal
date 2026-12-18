@@ -198,6 +198,8 @@ function apiServicios() {
     nombre: 'Limpieza general',
     precioCentavos: 180000,
     duracionMinutos: 180,
+    precioReferencialCentavos: null,
+    duracionReferencialMinutos: null,
     descripcion: null,
     activo: true,
     ...sobre,

@@ -1220,6 +1220,18 @@ export const RESTRICCIONES = {
       }
     }
   },
+  "POST /admin/reembolsos/{id}/reintentar": {
+    "requeridos": [
+      "motivo"
+    ],
+    "campos": {
+      "motivo": {
+        "tipo": "string",
+        "minLargo": 5,
+        "maxLargo": 500
+      }
+    }
+  },
   "POST /admin/resenas/{id}/moderar": {
     "requeridos": [
       "estado",

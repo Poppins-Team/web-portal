@@ -1,7 +1,8 @@
 import React from 'react';
 
 interface HeroProps {
-  avatar: string;
+  /** Texto (iniciales) o un ícono: el de las reservas es `calendar-days`. */
+  avatar: React.ReactNode;
   colorAvatar?: string;
   titulo: string;
   meta: React.ReactNode[];

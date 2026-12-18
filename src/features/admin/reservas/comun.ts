@@ -1,6 +1,6 @@
 import { AvailabilityRepository, CatalogRepository, MotivoCancelado, type CupoLista, type DestinoEmpresa } from '@/repositories';
 import { addDays, hoyEnSantoDomingo, parseLocalDate, toISODate } from '@/utils/dates';
-import { formatDateShort } from '@/utils/format';
+import { fechaCorta, hora12 } from '@/utils/formato';
 
 /** Días de cupos que se ofrecen al agendar o reprogramar (el servidor acepta hasta 31). */
 export const DIAS_CUPOS = 30;
@@ -25,8 +25,18 @@ export async function cuposDeEmpresa(idEmpresa: string): Promise<CupoLista[]> {
   return res.items;
 }
 
-export const etiquetaCupo = (c: CupoLista) =>
-  `${formatDateShort(c.date)} · ${c.startTime}–${c.endTime} · ${c.free > 0 ? `${c.free} libre${c.free === 1 ? '' : 's'}` : 'lleno'}`;
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+/**
+ * Cupo como lo muestran los paneles del diseño: «Lun 14 dic · 08:00 a. m. – 12:00 p. m.» (nueva reserva) o con el día
+ * completo, «Lunes 14 dic · …» (reprogramar).
+ */
+export const etiquetaCupo = (c: CupoLista, diaLargo = false): string => {
+  const [y, m, d] = c.date.split('-').map(Number);
+  const dia = DIAS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  const nombre = (diaLargo ? dia : dia.slice(0, 3)).replace(/^./, (x) => x.toUpperCase());
+  return `${nombre} ${fechaCorta(c.date)} · ${hora12(c.startTime)} – ${hora12(c.endTime)}`;
+};
 
 /** ITBIS como lo calcula el servidor al agendar: porcentaje del subtotal, redondeado hacia arriba al centavo. */
 export function itbisRD(subtotalRD: number, porcentaje: number): number {

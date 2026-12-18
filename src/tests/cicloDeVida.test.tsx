@@ -106,9 +106,9 @@ describe('PW-50 · Reasignar mientras la reserva sigue confirmada (DEC-03)', () 
       }),
     });
     abrir(<BookingDetailView />, `/empresa/reservas/${RESERVA}`, '/empresa/reservas/:id');
-    expect(await screen.findByText(/Aún no confirma la recepción/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Reasignar personal' })).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('Ej. Reajuste de ruta'), { target: { value: 'Ana se enfermó' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Reasignar personal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reasignar' }));
     await waitFor(() => expect(api!.peticiones.some((p) => p.ruta.endsWith('/reasignar'))).toBe(true));
     expect(api.peticiones.find((p) => p.ruta.endsWith('/reasignar'))!.cuerpo).toEqual({ idPersonal: ROSA, motivo: 'Ana se enfermó' });
   });
@@ -125,7 +125,7 @@ describe('PW-50 · Reasignar mientras la reserva sigue confirmada (DEC-03)', () 
     });
     abrir(<BookingDetailView />, `/empresa/reservas/${RESERVA}`, '/empresa/reservas/:id');
     fireEvent.change(await screen.findByPlaceholderText('Ej. Reajuste de ruta'), { target: { value: 'Cambio de ruta' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Reasignar personal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reasignar' }));
     expect(await screen.findByText(/No se pudo reasignar: Solo se reasigna una reserva confirmada/)).toBeInTheDocument();
   });
 
@@ -268,11 +268,11 @@ describe('PW-52 · Requieren revisión (DEC-06)', () => {
       'GET /catalogo/categorias': { elementos: [] },
     });
     abrir(<AdminBookingsPage />, '/admin/reservas');
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Requieren revisión' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Requieren revisión' }));
     await waitFor(() => expect(api!.peticiones.some((p) => p.ruta === '/admin/reservas' && p.consulta.requiereRevision === 'true')).toBe(true));
     expect(screen.getByTestId('url')).toHaveTextContent('requiereRevision=true');
-    fireEvent.click((await screen.findByText('Revisar')).closest('tr')!);
-    expect(await screen.findByText(/El personal asignado fue suspendido/, { selector: 'div' })).toBeInTheDocument();
+    // La fila lleva la marca «Revisar» con el motivo que dio el servidor.
+    expect((await screen.findAllByText('Revisar', { selector: '.badge, .badge *' }))[0].closest('[title]')).toHaveAttribute('title', 'El personal asignado fue suspendido');
   });
 
   it('empresa: tarjeta en el dashboard y filtro en Reservas', async () => {
@@ -302,7 +302,7 @@ describe('PW-52 · Requieren revisión (DEC-06)', () => {
 
     api.peticiones.length = 0;
     abrir(<BookingsListView />, '/empresa/reservas?requiereRevision=true');
-    expect(await screen.findByRole('checkbox', { name: 'Requieren revisión' })).toBeChecked();
+    expect(await screen.findByRole('button', { name: 'Requieren revisión', pressed: true })).toBeInTheDocument();
     expect(api.peticiones.find((p) => p.ruta === '/empresa/reservas')!.consulta.requiereRevision).toBe('true');
     expect(screen.getByText('Revisar')).toHaveAttribute('title', 'Atrasada');
   });

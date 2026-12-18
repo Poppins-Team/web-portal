@@ -318,7 +318,7 @@ describe('PW-64 · Zonas, servicios y adicionales con motivo', () => {
 
   it('editar un servicio avisa que el precio nuevo no toca las reservas y envía el motivo', async () => {
     sesionAdmin('operaciones');
-    const servicio = { idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, descripcion: null, activo: true };
+    const servicio = { idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, precioReferencialCentavos: null, duracionReferencialMinutos: null, descripcion: null, activo: true };
     api = apiEmpresa({
       'GET /catalogo/categorias': { elementos: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', descripcion: null, codigo: 'limpieza_general' }] },
       [`GET ${base}/servicios`]: [servicio],
@@ -444,7 +444,7 @@ describe('PW-67 · Soporte ve la empresa sin botones (view_companies sin manage_
       [`GET ${base}/cupos`]: { elementos: [], pagina: 1, limite: 20, total: 0, desde: '2026-12-11T00:00:00-04:00', hasta: '2027-01-10T23:59:00-04:00' },
       [`GET ${base}/responsables`]: [responsable],
       'GET /catalogo/categorias': { elementos: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', descripcion: null, codigo: 'limpieza_general' }] },
-      [`GET ${base}/servicios`]: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, descripcion: null, activo: true }],
+      [`GET ${base}/servicios`]: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, precioReferencialCentavos: null, duracionReferencialMinutos: null, descripcion: null, activo: true }],
       'GET /catalogo/servicios-adicionales': { elementos: [] },
       [`GET ${base}/servicios-adicionales`]: [],
     });

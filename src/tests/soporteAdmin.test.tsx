@@ -8,7 +8,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AdminSupportPage } from '@/features/admin/pages/AdminSupportPage';
-import { AdminBookingsPage } from '@/features/admin/pages/AdminBookingsPage';
+import { AdminBookingDetailPage } from '@/features/admin/pages/AdminBookingDetailPage';
 import { AdminReviewsPage } from '@/features/admin/pages/AdminReviewsPage';
 import { instalarApiFalsa, type Respuesta } from './apiFalsa';
 import { ejemplo, ejemploPagina, uuid } from './contrato';
@@ -36,6 +36,17 @@ function abrir(pantalla: React.ReactNode, ruta: string) {
     <MemoryRouter initialEntries={[ruta]}>
       <Routes>
         <Route path="*" element={pantalla} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+/** El detalle de la reserva en `/admin/reservas/:id` (M03-V05). */
+function abrirReserva() {
+  return render(
+    <MemoryRouter initialEntries={[`/admin/reservas/${RESERVA}`]}>
+      <Routes>
+        <Route path="/admin/reservas/:id" element={<AdminBookingDetailPage />} />
       </Routes>
     </MemoryRouter>
   );
@@ -391,19 +402,22 @@ describe('PW-81 · Nueva incidencia desde la reserva', () => {
   it('en camino: se registra a nombre del personal asignado, con tipo, descripción y motivo', async () => {
     sesionAdmin('soporte');
     api = apiReserva({ estado: 'en_camino' });
-    abrir(<AdminBookingsPage />, `/admin/reservas?id=${RESERVA}`);
-    const acciones = await screen.findByRole('region', { name: 'Acciones' });
-    fireEvent.click(await within(acciones).findByRole('button', { name: 'Nueva incidencia' }));
-    const d = dialogo('Nueva incidencia en la reserva POP-88');
-    expect(within(d).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent('Se registra a nombre de Ana Gómez, la persona asignada.');
+    abrirReserva();
+    fireEvent.click(await screen.findByRole('button', { name: 'Nueva incidencia' }));
+    const d = screen.getByRole('dialog', { name: 'Nueva incidencia' });
+    expect(d).toHaveTextContent('a nombre de Ana Gómez');
+    const enviar = () => {
+      fireEvent.change(within(d).getByLabelText(/^Motivo/), { target: { value: MOTIVO } });
+      fireEvent.click(within(d).getByRole('button', { name: 'Registrar la incidencia' }));
+    };
 
-    confirmar('Nueva incidencia en la reserva POP-88', 'Registrar la incidencia');
-    expect(await within(d).findByText('Escoge el tipo de incidencia.')).toBeInTheDocument();
+    // Sin tipo no se envía.
+    enviar();
     expect(peticiones('POST')).toHaveLength(0);
 
     fireEvent.change(within(d).getByLabelText('Tipo de incidencia'), { target: { value: 'acceso_denegado' } });
     fireEvent.change(within(d).getByLabelText('Qué pasó'), { target: { value: 'Nadie abre la puerta del edificio' } });
-    fireEvent.click(within(d).getByRole('button', { name: 'Registrar la incidencia' }));
+    enviar();
     await waitFor(() => expect(peticiones('POST', '/admin/incidencias')).toHaveLength(1));
     expect(peticiones('POST', '/admin/incidencias')[0].cuerpo).toEqual({
       idReserva: RESERVA,
@@ -416,16 +430,15 @@ describe('PW-81 · Nueva incidencia desde la reserva', () => {
   it('no aparece antes de salir hacia el servicio ni sin personal', async () => {
     sesionAdmin('operaciones');
     api = apiReserva({ estado: 'confirmada' });
-    const { unmount } = abrir(<AdminBookingsPage />, `/admin/reservas?id=${RESERVA}`);
-    const acciones = await screen.findByRole('region', { name: 'Acciones' });
-    await within(acciones).findByRole('button', { name: /Cancelar por intervención/ });
-    expect(within(acciones).queryByRole('button', { name: 'Nueva incidencia' })).not.toBeInTheDocument();
+    const { unmount } = abrirReserva();
+    await screen.findByRole('button', { name: /Cancelar por intervención/ });
+    expect(screen.queryByRole('button', { name: 'Nueva incidencia' })).not.toBeInTheDocument();
     unmount();
     api.restaurar();
 
     api = apiReserva({ estado: 'en_ejecucion', personal: null });
-    abrir(<AdminBookingsPage />, `/admin/reservas?id=${RESERVA}`);
-    await screen.findByRole('region', { name: 'Acciones' });
+    abrirReserva();
+    await screen.findByText(/POP-88 ·/);
     expect(screen.queryByRole('button', { name: 'Nueva incidencia' })).not.toBeInTheDocument();
   });
 });

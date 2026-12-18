@@ -1,13 +1,17 @@
 # Origen del contrato de la API
 
 - **Repositorio:** `Poppins-Team/backend`
-- **Rama:** `main`, publicada (PR #42, `ebe8642`). Trae G5 a G9 de la ORDEN-CC-BACKEND-3 (PR #37, #39, #41).
-- **Commit de referencia:** `207c706` (G9, sobre G8 en `7101aa8`, G7 en `1c02c0c`, G6 en `ad840e5`, G5 en `c5afc12` y G4 en `caf1bdf`)
+- **Rama:** `main`, publicada (PR #46, `a628e6c`). Trae BE00 (BE-001 a BE-017, PR #45 sobre `feature/poppins-backend-update`, última confirmación `c21f7e0`).
+- **Commit de referencia:** `a628e6c` (BE00). Lo copió M03, el primer módulo del portal que depende de BE00.
 - **Archivos fijados:**
-  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `207c706`)
-  - `contrato/client-guide.md` (desde `docs/client-guide.md`; sin cambios desde `30fce9d`)
-- **Anterior:** `7101aa8` (G8, PR #39), `1c02c0c` (G7), `ad840e5` (G5 y G6, PR #37) y antes `caf1bdf` (G0 a G4).
-- **Lo nuevo en `207c706` (G9):**
+  - `contrato/openapi.yaml` (desde `docs/openapi.yaml`, commit `a628e6c`)
+  - `contrato/client-guide.md` (desde `docs/client-guide.md`, commit `a628e6c`; trae la sección «Cambios de BE00»)
+- **Anterior:** `207c706` (G9, PR #42, `ebe8642`), `7101aa8` (G8, PR #39), `1c02c0c` (G7), `ad840e5` (G5 y G6, PR #37) y antes `caf1bdf` (G0 a G4).
+- **Lo nuevo en `a628e6c` (BE00):** todo es aditivo (campos nuevos en respuestas, parámetros opcionales y una operación):
+  - BE-001 `fechaCreacion` en `GET /yo`; BE-002 `totalPersonal` en `GET /admin/empresas`; BE-003 `documentos[]` en `GET /admin/verificaciones`; BE-004 `empresa` en `GET /admin/tickets`; BE-005 precio y duración referenciales en `GET /empresa/servicios`;
+  - **BE-006** `fechaCreacion`, `fechaEnCamino` y `horaFin` en `GET /empresa/reservas/{id}`; **BE-007** `sinPersonal` en `GET /empresa/reservas` (combinado con `idPersonal` es 400); **BE-008** `estado=agendada` y reservas agendadas en la lista y el detalle de la empresa, solo de consulta (asignar, reasignar y cancelar responden 409);
+  - BE-009 a BE-015: filtros y resúmenes en pagos, tickets, notificaciones y reseñas; BE-016 `etiqueta` en la bitácora; BE-017 `POST /admin/reembolsos/{id}/reintentar`.
+- **Antes, en `207c706` (G9):**
   - `POST /admin/liquidaciones`: `idsPago` pasa a opcional y se agrega `idsEmpresa` opcional (1 a 100). Hay que enviar al menos uno. Con `idsEmpresa` se liquidan los ajustes pendientes de esas empresas aunque no tengan pagos en esa liquidación. Responde 404 `company_not_found` si una empresa no existe;
   - `ResultadoLiquidacion.empresas[].totalCentavos` puede ser negativo: se devuelve tal cual, la liquidación sigue y el saldo se cobra fuera del sistema;
   - solo cambian textos: `GET /admin/empresas` y `GET /admin/empresas/{id}` dicen `view_companies` (los cuatro niveles), que es lo que ya exigían.

@@ -74,7 +74,16 @@ describe('PW-53 · Reservas de la empresa: búsqueda y filtros del servidor', ()
       'GET /empresa/reservas': (p: PeticionRegistrada) => ejemploPagina('GET', '/empresa/reservas', {}, p.consulta.q ? 1 : 12),
       'GET /catalogo/categorias': { elementos: [{ idCategoria: GENERAL, nombre: 'Limpieza general', descripcion: null }] },
       'GET /empresa/servicios': [
-        { idCategoria: GENERAL, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, descripcion: null, activo: true },
+        {
+          idCategoria: GENERAL,
+          nombre: 'Limpieza general',
+          precioCentavos: 180000,
+          duracionMinutos: 180,
+          precioReferencialCentavos: null,
+          duracionReferencialMinutos: null,
+          descripcion: null,
+          activo: true,
+        },
       ],
       'GET /empresa/personal': [{ ...personalBase, idPersonal: ROSA, nombres: 'Rosa', apellidos: 'Díaz' }],
     });
@@ -85,7 +94,7 @@ describe('PW-53 · Reservas de la empresa: búsqueda y filtros del servidor', ()
     sesionEmpresa();
     api = apiReservas();
     abrir(<BookingsListView />, '/empresa/reservas');
-    const buscar = await screen.findByRole('searchbox', { name: 'Buscar por código o cliente' });
+    const buscar = await screen.findByRole('searchbox', { name: 'Buscar reservas' });
     fireEvent.change(buscar, { target: { value: 'P' } });
     await new Promise((r) => setTimeout(r, 400));
     expect(consultas().some((c) => c.q)).toBe(false);
@@ -94,7 +103,7 @@ describe('PW-53 · Reservas de la empresa: búsqueda y filtros del servidor', ()
     await waitFor(() => expect(consultas().some((c) => c.q === 'POP-0042')).toBe(true));
     expect(screen.getByTestId('url')).toHaveTextContent('q=POP-0042');
     // El campo sigue montado (no se reemplaza por el esqueleto de carga) y conserva el texto.
-    expect(screen.getByRole('searchbox', { name: 'Buscar por código o cliente' })).toHaveValue('POP-0042');
+    expect(screen.getByRole('searchbox', { name: 'Buscar reservas' })).toHaveValue('POP-0042');
   });
 
   it('servicio y personal salen de la empresa y viajan como idCategoria e idPersonal', async () => {
@@ -114,7 +123,7 @@ describe('PW-53 · Reservas de la empresa: búsqueda y filtros del servidor', ()
     expect(ultima).toMatchObject({ idCategoria: GENERAL, idPersonal: ROSA, pagina: '1' });
     expect(screen.getByTestId('url')).not.toHaveTextContent('pagina=3');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
     expect(await screen.findByTestId('url')).toHaveTextContent(/^\/empresa\/reservas$/);
   });
 
@@ -140,7 +149,7 @@ describe('PW-53 · Primeros pasos de una empresa recién certificada', () => {
   it('marca lo hecho, explica lo que falta y lleva a cada sección', async () => {
     sesionEmpresa();
     api = apiConfiguracion({
-      servicios: [{ idCategoria: GENERAL, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, activo: true }],
+      servicios: [{ idCategoria: GENERAL, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, precioReferencialCentavos: null, duracionReferencialMinutos: null, descripcion: null, activo: true }],
       personal: [{ ...personalBase, idPersonal: ROSA, estadoVerificacion: 'pendiente' }],
     });
     abrir(<PrimerosPasos />, '/empresa/dashboard');
@@ -163,7 +172,7 @@ describe('PW-53 · Primeros pasos de una empresa recién certificada', () => {
     sesionEmpresa();
     api = apiConfiguracion({
       zonas: ejemplo('GET', '/empresa/zonas'),
-      servicios: [{ idCategoria: GENERAL, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, activo: true }],
+      servicios: [{ idCategoria: GENERAL, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, precioReferencialCentavos: null, duracionReferencialMinutos: null, descripcion: null, activo: true }],
       personal: [{ ...personalBase, estadoVerificacion: 'aprobada' }],
       cupos: 5,
     });

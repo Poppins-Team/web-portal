@@ -31,6 +31,7 @@ import { AdminUsersPage } from '@/features/admin/pages/AdminUsersPage';
 import { AdminCompaniesPage } from '@/features/admin/pages/AdminCompaniesPage';
 import { AdminVerificationsPage } from '@/features/admin/pages/AdminVerificationsPage';
 import { AdminBookingsPage } from '@/features/admin/pages/AdminBookingsPage';
+import { AdminBookingDetailPage } from '@/features/admin/pages/AdminBookingDetailPage';
 import { AdminCatalogPage } from '@/features/admin/pages/AdminCatalogPage';
 import { AdminSupportPage } from '@/features/admin/pages/AdminSupportPage';
 import { AdminReviewsPage } from '@/features/admin/pages/AdminReviewsPage';
@@ -102,6 +103,7 @@ export const router = createBrowserRouter([
       { path: 'empresas', element: <AdminCompaniesPage /> }, // A04
       { path: 'verificaciones', element: <AdminVerificationsPage /> }, // A05
       { path: 'reservas', element: <AdminBookingsPage /> }, // A06
+      { path: 'reservas/:id', element: <AdminBookingDetailPage /> }, // M03-V05
       { path: 'pagos', element: <AdminFinancesPage /> }, // Finanzas y pagos
       { path: 'servicios', element: <AdminCatalogPage /> }, // A07
       { path: 'soporte', element: <AdminSupportPage /> }, // A08
