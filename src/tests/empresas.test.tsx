@@ -12,7 +12,6 @@ import { AdminCompaniesPage } from '@/features/admin/pages/AdminCompaniesPage';
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
 import { AVISO_CORREO_NO_ENVIADO } from '@/features/admin/hogares/comun';
 import { ZONA_CON_PERSONAL } from '@/features/company-profile/ZonasEmpresa';
-import { AVISO_PRECIO_RESERVAS } from '@/repositories';
 import { instalarApiFalsa, ErrorFalso, type PeticionRegistrada, type Respuesta } from './apiFalsa';
 import { ejemplo, ejemploPagina, uuid } from './contrato';
 import { sesionAdmin } from './sesiones';
@@ -328,10 +327,9 @@ describe('PW-64 · Zonas, servicios y adicionales con motivo', () => {
     });
     const panel = await abrirPestana('Servicios y adicionales');
     expect(within(panel).queryByRole('button', { name: 'Solicitar una categoría' })).not.toBeInTheDocument();
-    fireEvent.click(await within(panel).findByRole('button', { name: 'Editar' }));
-    // El cajón del portal no tiene nombre accesible: se ubica por su título.
-    const cajon = (await screen.findByText('Editar: Limpieza general')).closest<HTMLElement>('[role="dialog"]')!;
-    expect(within(cajon).getByRole('note')).toHaveTextContent(AVISO_PRECIO_RESERVAS);
+    fireEvent.click(await within(panel).findByRole('button', { name: /Editar precio y duración/ }));
+    const cajon = await screen.findByRole('dialog', { name: 'Editar Limpieza general' });
+    expect(cajon).toHaveTextContent('Las reservas ya hechas conservan su precio.');
     fireEvent.change(within(cajon).getByLabelText('Precio base (RD$, sin ITBIS)'), { target: { value: '2000' } });
     fireEvent.click(within(cajon).getByRole('button', { name: 'Guardar' }));
     expect(within(cajon).getByLabelText(/Motivo/)).toHaveAttribute('aria-invalid', 'true');

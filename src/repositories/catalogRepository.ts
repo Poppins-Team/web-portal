@@ -26,7 +26,14 @@ function mapServicio(s: ApiServicio, categoria?: ApiCategoria): CatalogService {
     retired: !categoria,
     price: centavosToRD(s.precioCentavos),
     durationMinutes: s.duracionMinutos,
+    referencePrice: referenciaRD(s.precioReferencialCentavos),
+    referenceMinutes: s.duracionReferencialMinutos ?? null,
   };
+}
+
+/** Precio de referencia en RD$; `null` si la categoría no lo define. */
+function referenciaRD(centavos: number | null | undefined): number | null {
+  return centavos === null || centavos === undefined ? null : centavosToRD(centavos);
 }
 
 function noOfrecida(c: ApiCategoria): CatalogService {
@@ -40,6 +47,9 @@ function noOfrecida(c: ApiCategoria): CatalogService {
     retired: false,
     price: null,
     durationMinutes: null,
+    // `/catalogo/categorias` trae la referencia de la categoría aunque la empresa no la ofrezca.
+    referencePrice: referenciaRD(c.precioReferencialCentavos),
+    referenceMinutes: c.duracionReferencialMinutos ?? null,
   };
 }
 
@@ -56,7 +66,8 @@ function mapAdicional(a: ApiAdicional): CompanyAddon {
 /**
  * Servicios de la empresa: las categorías activas del catálogo (`/catalogo/categorias`) con su estado
  * en la empresa (`/empresa/servicios`), más las ofertas de categorías ya retiradas, que se muestran al
- * final. El precio y la duración los fija la empresa; no se muestra ningún valor de referencia (DEC-17).
+ * final. El precio y la duración los fija la empresa; la referencia de Poppins (BE-005) se muestra al lado,
+ * solo como guía: no limita lo que la empresa escribe. Sustituye a DEC-17, que la ocultaba.
  */
 /** Aviso de Y4: el precio nuevo no cambia lo que ya está reservado. */
 export const AVISO_PRECIO_RESERVAS = 'El precio nuevo aplica a las reservas que se hagan desde ahora; las que ya existen conservan su precio.';
