@@ -37,12 +37,15 @@ Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo q
    - La cronología usa los hitos del servidor: creada, personal asignado, recepción confirmada, en camino, llegada, inicio y servicio completado.
    - «Abrir ticket» abre el panel «Crear ticket de soporte» con la reserva ya escogida (`POST /empresa/tickets`).
    - Una reserva marcada muestra «Requiere revisión» con su motivo.
-5. **Servicios** (`/empresa/servicios`):
-   - ofrecer, editar (precio, duración y descripción propia) y dejar de ofrecer;
-   - interruptor "Pausado";
-   - una categoría retirada aparece como "Retirada del catálogo" y solo permite dejar de ofrecerla;
-   - adicionales: ofrecer con precio, pausar y quitar;
-   - "Solicitar una categoría" abre un ticket que luego aparece en Soporte.
+5. **Servicios** (`/empresa/servicios`, M05-V03 y P01 a P06):
+   - cuatro mosaicos (Servicios ofrecidos, Pausados, No ofrecidos, Adicionales ofrecidos) que coinciden con las tarjetas y la tabla; una tarjeta por categoría del catálogo con su estado, precio, duración, «Referencia de Poppins» (precio y duración que fija Poppins, BE-005) y tu descripción;
+   - «Ofrecer este servicio» y «Editar precio y duración» abren el panel con la referencia, precio, duración (15 a 1440 min) y descripción (hasta 500); al guardar sale «Guardamos X.» y las reservas ya hechas conservan su precio;
+   - interruptor «Pausado» (avisa «X queda pausado.» / «X vuelve a estar visible.») y «Dejar de ofrecer» con confirmación;
+   - una categoría retirada aparece como «Retirada del catálogo» y solo permite dejar de ofrecerla (el diálogo avisa que ya no podrá volver a ofrecerla);
+   - adicionales (tabla): ofrecer con precio, editar precio, pausar y quitar con confirmación;
+   - «Solicitar una categoría» abre un ticket «Solicitud de categoría» que luego aparece en Soporte y avisa «Enviamos la solicitud. La verás en Tickets.»;
+   - si la carga falla se ve el aviso con «Reintentar».
+
 6. **Personal** (`/empresa/personal`):
    - alta con documentos; ficha con foto, datos de trabajo, acceso a la app y reenvío de documentos rechazados;
    - suspender, reactivar y eliminar con confirmación. Con reservas asignadas, el diálogo muestra la lista y no permite forzar.
@@ -108,12 +111,14 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
 | Configuración | Edita | Solo lectura | Solo lectura | Solo lectura |
 
 ### 2.3 Recorridos de esta entrega
-1. **Catálogo** (superadmin u operaciones, `/admin/servicios`):
-   - crear una categoría sin código → no deja; con código, estado y orden → se crea;
-   - repetir un nombre o un código → el error aparece en el formulario;
-   - al editar, el código no se puede cambiar;
-   - "Retirar" pide confirmación; el filtro "Retiradas" la muestra;
-   - en el portal de la empresa que la ofrecía, aparece "Retirada del catálogo".
+1. **Catálogo** (superadmin u operaciones, `/admin/servicios`, M05-V01, V02 y P07 a P11):
+   - mosaicos (Categorías activas, Retiradas, Adicionales) y pestañas «Categorías» y «Adicionales» (`?tab=`; el enlace antiguo `?vista=` sigue funcionando); «Sectores» se mantiene como tercera pestaña hasta M15;
+   - categorías: chips Todas / Activas / Retiradas con su cantidad real; «Nueva categoría» pide código (2 a 40: minúsculas, números o guion bajo) y nombre, y nace «Retirada» salvo que se elija Activa;
+   - repetir un nombre o un código → el error aparece en el campo; al editar, el código no se puede cambiar;
+   - «Retirar» y «Reactivar» piden confirmación; «Eliminar» solo está activo en una categoría retirada y, si una empresa o una reserva la usó, avisa que está en uso;
+   - adicionales: buscador por nombre, «Nuevo adicional», «Renombrar» y «Eliminar»; si el adicional está en uso se abre «No se puede borrar X» (el servidor responde 409 `in_use`);
+   - en el portal de la empresa que la ofrecía, aparece «Retirada del catálogo»;
+   - sin `manage_catalog` (soporte y finanzas) se consulta sin botones de escritura.
 2. **Suspender una empresa con reservas activas** (superadmin u operaciones):
    - escribir el motivo y "Suspender empresa" → se abre el diálogo con la lista de reservas y la empresa sigue certificada;
    - sin elegir, no avanza; con "Mantener" o "Cancelarlas y reembolsar" → la empresa queda suspendida;

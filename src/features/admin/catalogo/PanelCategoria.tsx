@@ -124,7 +124,7 @@ export const PanelCategoria: React.FC<PanelCategoriaProps> = ({ categoria, orden
           <input
             id="cat-codigo"
             aria-invalid={invalido('codigo')}
-            className={cn(marca('codigo'), 'mono')}
+            className={marca('codigo')}
             name="code"
             type="text"
             required
