@@ -24,6 +24,7 @@ import { RESTRICCIONES } from '@/lib/api/restricciones';
 import { VERSION_POLITICA } from '@/config/politica';
 import { useAuthStore } from '@/store/authStore';
 import { useMigas } from '@/hooks/useMigas';
+import { useEncabezadoPropio } from '@/hooks/useEncabezadoPropio';
 import { cn } from '@/utils/cn';
 import { iniciales } from '@/utils/formato';
 import { showToast } from '@/utils/toast';
@@ -134,6 +135,7 @@ const Formulario: React.FC<{ idPersonal: string | null }> = ({ idPersonal }) => 
     [nuevo, ficha?.name, idPersonal]
   );
   useMigas(migas);
+  useEncabezadoPropio();
 
   // Salir con cambios sin guardar pide confirmación: desde dentro de la app (bloqueo del router) y al cerrar la pestaña.
   const bloqueo = useBlocker(sucio && !guardando);
@@ -526,7 +528,7 @@ const Formulario: React.FC<{ idPersonal: string | null }> = ({ idPersonal }) => 
               <span className="r">{horario.length === 1 ? '1 bloque' : `${horario.length} bloques`}</span>
             </div>
             <div className="eb">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div id="sched" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {horario.map((b, i) => (
                   <div className="item" key={b.llave}>
                     <div className="it">

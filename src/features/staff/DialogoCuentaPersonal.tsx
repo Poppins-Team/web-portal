@@ -121,21 +121,25 @@ export const DialogoCuentaPersonal: React.FC<Props> = ({ accion, persona, vivas,
       onConfirm={() => void confirmar()}
       onCancel={cerrar}
     >
-      {reservas && (
-        <ul className="rules" style={{ color: 'var(--ink)' }} data-testid="reservas-asignadas">
-          {reservas.map((r) => (
-            <li key={r.codigo}>
-              <CalendarDays className="i14" />
-              <b className="mono">{r.codigo}</b> · {nombreEstado(r.estado)} · {fechaHoraDeReserva(r.fecha)}
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && (
-        <div className="ferr" role="alert">
-          {error}
-        </div>
-      )}
+      {reservas || error ? (
+        <>
+          {reservas && (
+            <ul className="rules" style={{ color: 'var(--ink)' }} data-testid="reservas-asignadas">
+              {reservas.map((r) => (
+                <li key={r.codigo}>
+                  <CalendarDays className="i14" />
+                  <b className="mono">{r.codigo}</b> · {nombreEstado(r.estado)} · {fechaHoraDeReserva(r.fecha)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && (
+            <div className="ferr" role="alert">
+              {error}
+            </div>
+          )}
+        </>
+      ) : null}
     </ConfirmDialog>
   );
 };

@@ -43,10 +43,12 @@ Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo q
    - una categoría retirada aparece como "Retirada del catálogo" y solo permite dejar de ofrecerla;
    - adicionales: ofrecer con precio, pausar y quitar;
    - "Solicitar una categoría" abre un ticket que luego aparece en Soporte.
-6. **Personal** (`/empresa/personal`):
-   - alta con documentos; ficha con foto, datos de trabajo, acceso a la app y reenvío de documentos rechazados;
-   - suspender, reactivar y eliminar con confirmación. Con reservas asignadas, el diálogo muestra la lista y no permite forzar.
-7. **Usuarios del portal** (`/empresa/usuarios`): lista de responsables e invitación de uno nuevo.
+6. **Personal** (`/empresa/personal`, M06):
+   - lista con mosaicos, búsqueda por nombre, correo o zona, chips de verificación y selector de disponibilidad (todo en la URL); cada fila abre la ficha;
+   - «Agregar personal» (`/empresa/personal/nuevo`): alta con documentos y política vigente; «Guardar cambios» espera a que algo cambie y salir con cambios pide confirmación;
+   - ficha (`/empresa/personal/:id`) con las pestañas Información general, Horario, Reservas (filtros y búsqueda por código), Verificación (historial y reenvío de documentos rechazados) y Acceso y cuenta (correo y contraseña de la app);
+   - «Editar ficha», «Cambiar foto», suspender, reactivar y eliminar con confirmación. Con reservas vivas, el diálogo muestra la lista y lleva a la pestaña Reservas; no permite forzar.
+7. **Usuarios del portal** (`/empresa/usuarios`, M06): lista de responsables con búsqueda y estado; «Invitar responsable» abre el panel lateral.
 8. **Perfil** (`/empresa/perfil`): campos legales de solo lectura, logo JPG o PNG, cuenta bancaria enmascarada, y zonas (alta, edición y borrado; el 409 de una zona con personal se ve dentro del diálogo).
 9. **Resto:**
    - agenda (`/empresa/agenda`):

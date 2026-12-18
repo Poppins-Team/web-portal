@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { UserPlus } from 'lucide-react';
+import { Info, UserPlus } from 'lucide-react';
 import type { CompanyManager } from '@/types';
 import { esCancelado } from '@/repositories';
 import { getErrorMessage } from '@/lib/api';
@@ -241,29 +241,31 @@ const PanelInvitar: React.FC<{
       isLoading={enviando}
       onConfirm={invitar}
     >
-      <div className="field">
-        <label htmlFor="inv-nombres">Nombres</label>
-        <input
-          className="inp"
-          id="inv-nombres"
-          name="nombres"
-          required
-          maxLength={100}
-          value={nombres}
-          onChange={(e) => setNombres(e.target.value)}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="inv-apellidos">Apellidos</label>
-        <input
-          className="inp"
-          id="inv-apellidos"
-          name="apellidos"
-          required
-          maxLength={100}
-          value={apellidos}
-          onChange={(e) => setApellidos(e.target.value)}
-        />
+      <div className="frow">
+        <div className="field">
+          <label htmlFor="inv-nombres">Nombres</label>
+          <input
+            className="inp"
+            id="inv-nombres"
+            name="nombres"
+            required
+            maxLength={100}
+            value={nombres}
+            onChange={(e) => setNombres(e.target.value)}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="inv-apellidos">Apellidos</label>
+          <input
+            className="inp"
+            id="inv-apellidos"
+            name="apellidos"
+            required
+            maxLength={100}
+            value={apellidos}
+            onChange={(e) => setApellidos(e.target.value)}
+          />
+        </div>
       </div>
       <div className="field">
         <label htmlFor="inv-correo">Correo</label>
@@ -293,9 +295,12 @@ const PanelInvitar: React.FC<{
           value={contrasena}
           onChange={(e) => setContrasena(e.target.value)}
         />
-        <div className="help">Al menos 8 caracteres, con letras y números. Compártela por un medio seguro.</div>
+        <span className="help">Al menos 8 caracteres, con letras y números. Compártela por un medio seguro.</span>
       </div>
-      <div className="note">Queda como invitado y se activa la primera vez que entra.</div>
+      <p className="note" style={{ margin: 0 }}>
+        <Info />
+        <span>Queda como invitado y se activa la primera vez que entra.</span>
+      </p>
       <FormError message={error ?? undefined} />
     </Drawer>
   );

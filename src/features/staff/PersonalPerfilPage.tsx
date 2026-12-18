@@ -4,6 +4,7 @@ import { BadgeCheck, CalendarDays, Camera, CircleX, Clock, FileText, KeyRound, P
 import type { CatalogService, CompanyZone, StaffDetail } from '@/types';
 import { bookingRepository } from '@/repositories';
 import { useMigas } from '@/hooks/useMigas';
+import { useEncabezadoPropio } from '@/hooks/useEncabezadoPropio';
 import { useConsulta } from '@/hooks/useConsulta';
 import { usePestana } from '@/hooks/usePestana';
 import { useRefresco } from '@/hooks/useRefresco';
@@ -98,6 +99,7 @@ export const PersonalPerfilPage: React.FC = () => {
     [ficha?.name]
   );
   useMigas(migas);
+  useEncabezadoPropio();
 
   if (!ficha) {
     if (errorCarga) {
@@ -119,7 +121,8 @@ export const PersonalPerfilPage: React.FC = () => {
   const suspendida = ficha.accountStatus === 'suspendida';
   const ahora = new Date().toISOString();
   const proxima = vivas.dato?.find((r) => r.startsAt >= ahora) ?? null;
-  const listaVivas: ReservaAsignada[] = (vivas.dato ?? []).map((r) => ({
+  // En el diálogo, de la más lejana a la más cercana (como en el prototipo).
+  const listaVivas: ReservaAsignada[] = [...(vivas.dato ?? [])].reverse().map((r) => ({
     codigo: r.code,
     estado: r.status,
     fecha: r.startsAt,
