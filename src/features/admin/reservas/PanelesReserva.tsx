@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BadgeCheck, CalendarClock, Info, NotebookPen, Sparkles, Undo2, UserCheck } from 'lucide-react';
+import { BadgeCheck, CalendarClock, Info, NotebookPen, Sparkles, TriangleAlert, Undo2, UserCheck } from 'lucide-react';
 import { Drawer } from '@/components/ui/Drawer';
 import { FormError } from '@/components/ui/ErrorState';
 import { Avatar } from '@/components/ui/Persona';
@@ -11,8 +11,9 @@ import { showToast } from '@/utils/toast';
 import { fechaHoraDeReserva } from '@/features/reservas/formato';
 import { TICKET_TYPE_LABELS } from '@/utils/metrics';
 import { mensajeError } from '../components/Lista';
-import { adminBookingRepo } from '../services';
-import type { AdminBookingDetail, SuggestedStaff } from '../types';
+import { adminBookingRepo, adminIncidentRepo } from '../services';
+import { TIPO_INCIDENCIA } from '../soporte/comun';
+import type { AdminBookingDetail, IncidentType, SuggestedStaff } from '../types';
 import { AVISO_PERSONAL_RETIRADO, cuposDeEmpresa, etiquetaCupo } from './comun';
 
 const INSTRUCCIONES_MAX: number = RESTRICCIONES['PATCH /admin/reservas/{id}'].campos.instrucciones.maxLargo;
@@ -157,10 +158,10 @@ export const PanelInstrucciones: React.FC<PropsBase> = ({ reserva, onClose, onHe
 };
 
 /** M03-P05 · «Reprogramar reserva»: otro cupo de la misma empresa y el ticket relacionado (`POST …/reprogramar`). */
-export const PanelReprogramar: React.FC<PropsBase> = ({ reserva, onClose, onHecho }) => {
+export const PanelReprogramar: React.FC<PropsBase & { ticketFijo?: { id: string; code: string } }> = ({ reserva, onClose, onHecho, ticketFijo }) => {
   const [cupos, setCupos] = useState<CupoLista[] | null>(null);
   const [idCupo, setIdCupo] = useState('');
-  const [idTicket, setIdTicket] = useState(reserva.tickets.length === 1 ? reserva.tickets[0].id : '');
+  const [idTicket, setIdTicket] = useState(ticketFijo?.id ?? (reserva.tickets.length === 1 ? reserva.tickets[0].id : ''));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -202,29 +203,39 @@ export const PanelReprogramar: React.FC<PropsBase> = ({ reserva, onClose, onHech
         <label>Cupo nuevo de la misma empresa</label>
         <select className="inp" name="cupo" aria-label="Cupo nuevo" required value={idCupo} onChange={(e) => setIdCupo(e.target.value)}>
           <option value="">{cupos === null ? 'Cargando cupos…' : cupos.length === 0 ? 'La empresa no tiene cupos en los próximos días' : 'Escoge un cupo…'}</option>
-          {(cupos ?? []).map((c) => (
-            <option key={c.id} value={c.id} disabled={c.free === 0}>
-              {etiquetaCupo(c)}
+          {(cupos ?? []).filter((c) => c.free > 0).map((c) => (
+            <option key={c.id} value={c.id}>
+              {etiquetaCupo(c, true)}
             </option>
           ))}
         </select>
         <span className="help">Solo cupos con lugar.</span>
       </div>
-      <div className="field">
-        <label>Ticket de la solicitud</label>
-        <select className="inp" name="tk" aria-label="Ticket de la solicitud" required value={idTicket} onChange={(e) => setIdTicket(e.target.value)}>
-          <option value="">{reserva.tickets.length === 0 ? 'La reserva no tiene tickets' : 'Escoge el ticket…'}</option>
-          {reserva.tickets.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.code} · {TICKET_TYPE_LABELS[t.type as keyof typeof TICKET_TYPE_LABELS] ?? t.type}
-            </option>
-          ))}
-        </select>
-        {reserva.tickets.length === 0 && <span className="help">Para reprogramar, el hogar o la empresa deben abrir antes un ticket sobre esta reserva.</span>}
-      </div>
+      {ticketFijo ? (
+        <div className="field">
+          <label>Ticket de la solicitud</label>
+          <div className="sumbox">{ticketFijo.code}</div>
+        </div>
+      ) : (
+        <div className="field">
+          <label>Ticket de la solicitud</label>
+          <select className="inp" name="tk" aria-label="Ticket de la solicitud" required value={idTicket} onChange={(e) => setIdTicket(e.target.value)}>
+            <option value="">{reserva.tickets.length === 0 ? 'La reserva no tiene tickets' : 'Escoge el ticket…'}</option>
+            {reserva.tickets.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.code} · {TICKET_TYPE_LABELS[t.type as keyof typeof TICKET_TYPE_LABELS] ?? t.type}
+              </option>
+            ))}
+          </select>
+          {reserva.tickets.length === 0 && <span className="help">Para reprogramar, el hogar o la empresa deben abrir antes un ticket sobre esta reserva.</span>}
+        </div>
+      )}
       <p className="note" style={{ margin: 0 }}>
         <Info />
-        <span>Solo se reprograma una reserva agendada o confirmada. El hogar y el personal reciben un aviso.</span>
+        <span>
+          Solo se reprograma una reserva agendada o confirmada. El hogar y el personal reciben un aviso.
+          {reserva.staff && ` Si ${reserva.staff.name} no puede en el horario nuevo, pierde la asignación y la reserva queda confirmada sin personal.`}
+        </span>
       </p>
       <FormError message={error ?? undefined} />
     </Drawer>
@@ -323,6 +334,72 @@ export const PanelCancelarRevision: React.FC<PropsBase> = ({ reserva, onClose, o
         <input className="inp" name="m" aria-label="Monto a reembolsar (RD$)" type="number" required min={0} max={cobrado} step="0.01" value={monto} onChange={(e) => setMonto(e.target.value)} />
         <span className="help">Hasta {dineroRD(cobrado)}, lo que pagó el hogar.</span>
       </div>
+      <FormError message={error ?? undefined} />
+    </Drawer>
+  );
+};
+
+/**
+ * «Nueva incidencia» desde el detalle (BACKEND-3 G7, `support_operations`): se registra a nombre del personal asignado y
+ * solo en camino o durante el servicio. No está en el HTML de M03; usa el mismo panel lateral que los demás.
+ */
+export const PanelNuevaIncidencia: React.FC<PropsBase> = ({ reserva, onClose, onHecho }) => {
+  const [tipo, setTipo] = useState<IncidentType | ''>('');
+  const [descripcion, setDescripcion] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const guardar = async (motivo: string): Promise<boolean> => {
+    const texto = descripcion.trim();
+    if (!tipo) {
+      setError('Escoge el tipo de incidencia.');
+      return false;
+    }
+    if (texto.length < 3) {
+      setError('Describe lo que pasó (al menos 3 caracteres).');
+      return false;
+    }
+    setError(null);
+    try {
+      await adminIncidentRepo.create(reserva.id, tipo, texto, motivo);
+      showToast('Incidencia registrada.', 'success');
+      onHecho();
+      return true;
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudo registrar la incidencia.'));
+      return false;
+    }
+  };
+
+  return (
+    <Drawer
+      isOpen
+      onClose={onClose}
+      title="Nueva incidencia"
+      description={`${reserva.code} · a nombre de ${reserva.staff?.name ?? 'el personal asignado'}`}
+      icon={<TriangleAlert />}
+      confirmLabel="Registrar la incidencia"
+      onConfirm={guardar}
+      motivo
+    >
+      <div className="field">
+        <label>Tipo de incidencia</label>
+        <select className="inp" name="tipo" aria-label="Tipo de incidencia" required value={tipo} onChange={(e) => setTipo(e.target.value as IncidentType | '')}>
+          <option value="">Escoge el tipo…</option>
+          {(Object.keys(TIPO_INCIDENCIA) as IncidentType[]).map((t) => (
+            <option key={t} value={t}>
+              {TIPO_INCIDENCIA[t]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="field">
+        <label>Qué pasó</label>
+        <textarea className="inp" name="desc" aria-label="Qué pasó" required maxLength={1000} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} />
+      </div>
+      <p className="note" style={{ margin: 0 }}>
+        <Info />
+        <span>Le llega un aviso a la empresa, a operaciones y a soporte. Queda abierta en Soporte → Incidencias del personal.</span>
+      </p>
       <FormError message={error ?? undefined} />
     </Drawer>
   );

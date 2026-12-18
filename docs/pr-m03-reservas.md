@@ -12,7 +12,8 @@ Rama `ui/poppins-reservas`, creada el 17-dic-2026 desde `dev` (`fdbdce9`, que ya
 - **M03-V01 · `/admin/reservas`** (`AdminBookingsPage`): lista con filtros en URL (código, empresa, servicio, desde, hasta, orden), chips con conteos reales, «Requieren revisión» y botón «Nueva reserva».
 - **M03-V05–V09 · `/admin/reservas/:id`** (`AdminBookingDetailPage`, ruta nueva): acciones según estado y capacidad, tarjetas «Servicio y ubicación», «Pago», «Hitos» e «Incidencias y tickets».
 - **Paneles**: P01 `PanelNuevaReserva` (también desde un ticket de Soporte), P03 `PanelAsignar`, P04 `PanelInstrucciones`, P05 `PanelReprogramar`, P06 cancelar por intervención (`PedirMotivo`) y los de completar o cancelar una reserva en revisión. Todas las escrituras piden motivo.
-- Se eliminó `NuevaReserva.tsx` (lo reemplaza P01). `AccionesReserva.tsx` ya no lo usa nadie y se dejó en el repositorio (se puede borrar).
+- Se eliminaron `NuevaReserva.tsx` (lo reemplaza P01), `AccionesReserva.tsx` (nada lo importaba; confirmado con búsqueda en `src/` y con build y pruebas en verde) y `soporte/NuevaIncidencia.tsx` (pasó a panel lateral).
+- «Reprogramar» desde un ticket de Soporte (`ReprogramarReserva.tsx`) ahora abre el mismo panel P05 con el ticket ya escogido; se quitó su formulario propio.
 
 ### Reglas de negocio aplicadas
 | Acción | Cuándo se ofrece |
@@ -42,25 +43,54 @@ Pruebas nuevas: `reservasEmpresa` (12) y `reservasAdmin` (12, PW-73 a PW-77). Se
 
 ## Verificación visual
 
-Comparación lado a lado (fragmento a la izquierda, portal a la derecha) en [`docs/m03-comparacion/`](m03-comparacion/), a 1440 y 390 px: V01, V03, V04, V05, V06, V08, V09, V10, V11, V12 y los paneles P03, P04 y P06. Consola sin errores ni advertencias. Se hizo con datos de prueba válidos al contrato, no con la API real. **No se compararon visualmente P01, P05 ni los paneles de completar/cancelar en revisión** (solo pruebas automáticas).
+Comparación lado a lado (fragmento a la izquierda, portal a la derecha) en [`docs/m03-comparacion/`](m03-comparacion/), a 1440 y 390 px, con el servidor local y Edge en modo headless (cerrado al terminar): V01, V03, V04, V05, V06, V08, V09, V10, V11, V12 y los paneles P01, P03, P04, P05 y P06. Consola sin errores ni advertencias. Se hizo con datos de prueba válidos al contrato, no con la API real.
+
+- **P01 y P05** (comparados en la segunda ronda): misma estructura, mismos textos y mismas separaciones. Se corrigieron dos diferencias que salieron de la comparación: la dirección se muestra «Casa · Calle…, Sector» (coma, como el HTML) y los cupos con el formato del diseño («Lun 14 dic · 08:00 a. m. – 12:00 p. m.» en P01 y «Lunes 14 dic · …» en P05), solo los que tienen lugar. Diferencias que quedan: P01 no precarga cupo ni habitaciones (el prototipo las trae llenas) y el texto de ayuda de «Empresa» (ver consulta 3).
+- **Completar y cancelar una reserva en revisión** (`RC1`, `RC2`): el HTML no trae esos paneles (A13 y A14 «no se alcanzaron en la captura»). Se compararon con el panel P04 del HTML, el hermano más cercano: misma cabecera, campos, bloque de motivo y pie. Es la única referencia posible, no un fragmento propio.
+- **Nueva incidencia** (panel nuevo, sin fragmento en el HTML): solo pruebas automáticas.
 
 Diferencias conocidas respecto al HTML:
 - Fila «Habitaciones» en la tarjeta del admin: viene de los datos.
 - Reserva agendada: pago y neto en «—» (el contrato dice `pago: null`).
 - P03: la línea del personal sugerido no trae la zona (la API entrega solo el nombre).
 - V11/V12 no muestran «Reasignar personal» (el HTML sí lo muestra en curso o en camino; el backend solo lo permite en `confirmada`).
+- P05 avisa antes, si hay personal asignado, que puede perder la asignación (aviso de la versión anterior; dato de la reserva, no del diseño).
 - Los marcadores «server-cog» del HTML son anotaciones del prototipo y no se copian.
 
-## Consultas para Randy
+## Decisiones de Randy (consultas respondidas el 17-dic-2026)
 
-1. **Asignar, reasignar y cancelar solo en `confirmada`.** El HTML ofrece Reasignar en `en_camino`/`en_ejecucion` y Asignar en `agendada`; el backend responde 409. Gana el contrato. «Cancelar por falta de personal» solo aparece sin personal asignado, como en el código del HTML.
-2. **Límites.** Motivo de la empresa: mínimo 3 (contrato) y no 5 (prototipo). Instrucciones: máximo 1000 (contrato) y no 500 (HTML). Motivo del admin: 5 a 500.
-3. **P01.** El texto «Solo empresas certificadas que cubren el sector» pasó a «Solo empresas certificadas.»: la API no filtra por sector.
-4. **Agendada.** Pago y neto en «—»; sin dirección completa.
-5. **Textos que el HTML no trae y se quitaron:** «Aún no confirma la recepción» y «No hay personal compatible… cancélala».
-6. **Funciones que existen y el HTML no muestra (se conservaron):** historial de la reserva (solo con `view_audit_log`), «Nueva incidencia», filtros `idPersonal`/`idUsuario` con «Quitar filtro», redirección de `?id=` al detalle, «Reprogramar» y «Nueva reserva» desde un ticket de Soporte. ¿Se quedan?
-7. **`AccionesReserva.tsx`** quedó sin uso; ¿se borra?
-8. **ITBIS y comisión.** Los porcentajes de los rótulos se calculan de los montos de la API.
+1. **Asignar, reasignar y cancelar solo en `confirmada`** (empresa y admin); en otros estados no se muestran esos botones. «Reprogramar» del admin sigue en `agendada` y `confirmada`. Nota: «Cancelar por intervención» del admin se ofrece en `confirmada` y `en_camino` porque así lo dice el contrato (`POST /admin/reservas/{id}/cancelar`: «desde confirmada o en camino»); si se quiere solo `confirmada`, es un cambio de una condición.
+2. **Gana el contrato:** motivo mínimo 3 para la empresa (el admin pide 5 a 500) e instrucciones hasta 1000.
+3. **P01:** el texto «Solo empresas certificadas que cubren el sector» pasó a «Solo empresas certificadas.» porque la API no filtra por sector (no se objetó).
+4. **`AccionesReserva.tsx`:** borrado en este PR, tras confirmar que nada lo importa.
+5. **Funciones que el HTML no muestra.** Regla: se conservan las que usan un endpoint existente y hacen falta para operar, con el estilo nuevo; se quitan las que no se alcanzan desde ninguna pantalla o duplican algo del diseño.
+
+   *Se conservan:*
+   | Función | Endpoint | Por qué hace falta | Estilo |
+   |---|---|---|---|
+   | «Nueva incidencia» en el detalle admin (`support_operations`, en camino o en ejecución) | `POST /admin/incidencias` | única forma de registrar una incidencia a nombre del personal | panel lateral nuevo (antes diálogo propio) |
+   | Historial de la reserva (solo con `view_audit_log`) | `GET /admin/bitacora` | auditoría de lo que se hizo con motivo | componente compartido `HistorialBitacora`, igual en las demás pantallas admin; se restiliza con Auditoría |
+   | «Reprogramar» desde un ticket de Soporte | `POST /admin/reservas/{id}/reprogramar` | el ticket ya trae el contexto | abre el panel P05 con el ticket escogido |
+   | «Nueva reserva» desde un ticket de Soporte | `POST /admin/reservas` | ídem | abre el panel P01 con el ticket escogido |
+   | Filtros `idEmpresa`, `idPersonal`, `idUsuario` con «Quitar filtro» | `GET /admin/reservas` | los usan «Ver reservas» de Empresas y de Usuarios | chip de filtro de la lista nueva |
+   | `?id=` de la lista redirige a `/admin/reservas/:id` | — | lo usan Pagos, Soporte e Incidencias | — |
+   | «Requieren revisión» con `?rev=1` | — | enlace de los dashboards | — |
+
+   *Se quitan:*
+   | Función | Por qué |
+   |---|---|
+   | `AccionesReserva.tsx` (diálogos de asignar, instrucciones, cancelar y revisión) | ningún archivo lo importaba; lo reemplazan P03, P04, P06 y los paneles de revisión |
+   | `NuevaReserva.tsx` | duplicaba P01 |
+   | `soporte/NuevaIncidencia.tsx` | se reescribió como panel lateral; el archivo viejo ya no se alcanzaba |
+   | Formulario propio de `ReprogramarReserva.tsx` | duplicaba P05; el archivo queda solo como botón que abre P05 |
+   | Textos «Aún no confirma la recepción» y «No hay personal compatible… cancélala» | el diseño no los trae |
+
+6. **Comparación visual de P01, P05 y los paneles de revisión:** hecha (ver arriba).
+
+## Otras notas
+
+- **Agendada:** pago y neto en «—»; sin dirección completa (contrato BE-008).
+- **ITBIS y comisión:** los porcentajes de los rótulos se calculan de los montos de la API.
 
 ## Pendiente
 

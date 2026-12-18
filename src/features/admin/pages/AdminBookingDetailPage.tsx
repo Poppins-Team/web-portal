@@ -20,11 +20,10 @@ import { Cronologia, PastillasReserva } from '@/features/reservas/compartido';
 import { fechaCortaDeReserva, fechaHoraDeReserva, fechaYHoraDeReserva, horaDeReserva, ICONOS_HITO, type Hito } from '@/features/reservas/formato';
 import { adminBookingRepo } from '../services';
 import { usePuede } from '../capacidades';
-import { EspacioAcciones, HistorialBitacora } from '../components/Detalle';
+import { HistorialBitacora } from '../components/Detalle';
 import { mensajeError } from '../components/Lista';
-import { NuevaIncidencia } from '../soporte/NuevaIncidencia';
 import { admiteIncidencia, TIPO_INCIDENCIA } from '../soporte/comun';
-import { PanelAsignar, PanelCancelarRevision, PanelCompletarRevision, PanelInstrucciones, PanelReprogramar } from '../reservas/PanelesReserva';
+import { PanelAsignar, PanelCancelarRevision, PanelCompletarRevision, PanelInstrucciones, PanelNuevaIncidencia, PanelReprogramar } from '../reservas/PanelesReserva';
 import type { AdminBookingDetail } from '../types';
 
 const ETIQUETA_PAGO: Record<string, string> = { pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado', reembolsado: 'Reembolsado' };
@@ -35,7 +34,7 @@ const ESTADO_INCIDENCIA: Record<string, [string, 'warn' | 'tang' | 'ok']> = {
   resuelta: ['Resuelta', 'ok'],
 };
 
-type Panel = 'asignar' | 'instrucciones' | 'reprogramar' | 'completar' | 'cancelarRev' | null;
+type Panel = 'asignar' | 'instrucciones' | 'reprogramar' | 'completar' | 'cancelarRev' | 'incidencia' | null;
 
 /** Los hitos del servidor (`evento_seguimiento`) con el título que ve el administrador. */
 const TITULO_EVENTO: Record<string, [string, Hito['icono']]> = {
@@ -201,6 +200,12 @@ export const AdminBookingDetailPage: React.FC = () => {
             Cancelar por intervención
           </button>
         )}
+        {puede('support_operations') && admiteIncidencia(reserva) && (
+          <button type="button" className="abtn neu" onClick={() => setPanel('incidencia')}>
+            <TriangleAlert className="i14" />
+            Nueva incidencia
+          </button>
+        )}
         {puede('support_operations') && (
           <Link className="abtn neu" to="/admin/soporte">
             <LifeBuoy className="i14" />
@@ -298,12 +303,6 @@ export const AdminBookingDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {puede('support_operations') && admiteIncidencia(reserva) && (
-        <EspacioAcciones>
-          <NuevaIncidencia key={`incidencia-${reserva.id}`} reserva={reserva} onCambio={() => void cargar(true)} />
-        </EspacioAcciones>
-      )}
-
       {puede('view_audit_log') && (
         <div style={{ marginTop: 16 }}>
           <HistorialBitacora entidad="reserva" idEntidad={reserva.id} />
@@ -312,6 +311,7 @@ export const AdminBookingDetailPage: React.FC = () => {
 
       {panel === 'asignar' && <PanelAsignar reserva={reserva} onClose={() => setPanel(null)} onHecho={tras} />}
       {panel === 'instrucciones' && <PanelInstrucciones reserva={reserva} onClose={() => setPanel(null)} onHecho={tras} />}
+      {panel === 'incidencia' && <PanelNuevaIncidencia reserva={reserva} onClose={() => setPanel(null)} onHecho={tras} />}
       {panel === 'reprogramar' && <PanelReprogramar reserva={reserva} onClose={() => setPanel(null)} onHecho={tras} />}
       {panel === 'completar' && <PanelCompletarRevision reserva={reserva} onClose={() => setPanel(null)} onHecho={tras} />}
       {panel === 'cancelarRev' && <PanelCancelarRevision reserva={reserva} onClose={() => setPanel(null)} onHecho={tras} />}

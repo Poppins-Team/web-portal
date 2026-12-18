@@ -20,7 +20,7 @@ const TIPO_METODO: Record<HouseholdPaymentMethod['type'], string> = {
 };
 
 const nombreMetodo = (m: HouseholdPaymentMethod) => [TIPO_METODO[m.type], m.brand, m.lastDigits ? `•••• ${m.lastDigits}` : null].filter(Boolean).join(' · ');
-const nombreDireccion = (d: HouseholdAddress) => [d.alias, d.street, d.sector].filter(Boolean).join(' · ');
+const nombreDireccion = (d: HouseholdAddress) => [d.alias, [d.street, d.sector].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
 
 interface Oferta {
   servicios: CatalogService[];
@@ -294,8 +294,8 @@ export const PanelNuevaReserva: React.FC<Props> = ({ ticket: ticketFijo, onClose
               <label>Cupo</label>
               <select className="inp" name="cupo" aria-label="Cupo" required value={idCupo} disabled={!oferta} onChange={(e) => setIdCupo(e.target.value)}>
                 <option value="">{!idEmpresa ? 'Escoge primero la empresa' : oferta && oferta.cupos.length === 0 ? 'La empresa no tiene cupos en los próximos días' : 'Escoge un cupo…'}</option>
-                {(oferta?.cupos ?? []).map((c) => (
-                  <option key={c.id} value={c.id} disabled={c.free === 0}>
+                {(oferta?.cupos ?? []).filter((c) => c.free > 0).map((c) => (
+                  <option key={c.id} value={c.id}>
                     {etiquetaCupo(c)}
                   </option>
                 ))}

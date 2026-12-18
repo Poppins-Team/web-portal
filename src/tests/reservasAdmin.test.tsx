@@ -11,6 +11,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AdminSupportPage } from '@/features/admin/pages/AdminSupportPage';
 import { AdminBookingsPage } from '@/features/admin/pages/AdminBookingsPage';
 import { AdminBookingDetailPage } from '@/features/admin/pages/AdminBookingDetailPage';
+import { useUIStore } from '@/store/uiStore';
 import { AVISO_PERSONAL_RETIRADO } from '@/features/admin/reservas/comun';
 import { dineroRD } from '@/utils/formato';
 import { instalarApiFalsa, type Respuesta } from './apiFalsa';
@@ -159,14 +160,6 @@ function confirmarPanel(titulo: string, confirmar: string, motivo = MOTIVO) {
   return panel;
 }
 
-/** Diálogo de una acción: llena el motivo y confirma con el botón `confirmar`. */
-function confirmarDialogo(titulo: string, confirmar: string, motivo = MOTIVO) {
-  const dialogo = screen.getByRole('dialog', { name: titulo });
-  fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: motivo } });
-  fireEvent.click(within(dialogo).getByRole('button', { name: confirmar }));
-  return dialogo;
-}
-
 describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y total, enviando idTicket', () => {
   it('desde el ticket: arma la reserva con la empresa escogida, muestra el total con ITBIS y envía idTicket sin idEmpresa', async () => {
     sesionAdmin('operaciones');
@@ -197,8 +190,9 @@ describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y t
     fireEvent.change(await within(panel).findByLabelText('Empresa'), { target: { value: EMPRESA } });
 
     const cupo = await within(panel).findByLabelText('Cupo');
-    await within(cupo).findByRole('option', { name: /lleno/ });
-    expect(within(cupo).getByRole('option', { name: /lleno/ })).toBeDisabled();
+    // El formato del diseño («Mié 16 dic · 09:00 a. m. – 12:00 p. m.») y solo los cupos con lugar.
+    await within(cupo).findByRole('option', { name: 'Mié 16 dic · 09:00 a. m. – 12:00 p. m.' });
+    expect(within(cupo).queryByRole('option', { name: /17 dic/ })).not.toBeInTheDocument();
     fireEvent.change(cupo, { target: { value: CUPO } });
     fireEvent.click(within(panel).getByRole('checkbox', { name: /Limpieza de nevera/ }));
 
@@ -282,7 +276,7 @@ describe('PW-74 · Reprogramar desde la reserva (con un ticket relacionado) y de
     fireEvent.click(await screen.findByRole('button', { name: 'Reprogramar' }));
     const panel = screen.getByRole('dialog', { name: 'Reprogramar reserva' });
     const cupo = within(panel).getByLabelText('Cupo nuevo');
-    await within(cupo).findByRole('option', { name: /2 libres/ });
+    await within(cupo).findByRole('option', { name: 'Miércoles 16 dic · 09:00 a. m. – 12:00 p. m.' });
     // Sin cupo ni ticket no se envía.
     confirmarPanel('Reprogramar reserva', 'Reprogramar');
     expect(peticiones('POST')).toHaveLength(0);
@@ -308,21 +302,21 @@ describe('PW-74 · Reprogramar desde la reserva (con un ticket relacionado) y de
     );
     const acciones = await panelTicket();
     fireEvent.click(await within(acciones).findByRole('button', { name: 'Reprogramar la reserva POP-88' }));
-    const dialogo = screen.getByRole('dialog', { name: 'Reprogramar la reserva' });
-    // El diálogo avisa antes: si Ana no puede, pierde la asignación y la reserva queda confirmada sin personal.
-    expect(within(dialogo).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent(
-      'Si Ana Gómez no puede en el horario nuevo, pierde la asignación y la reserva queda confirmada sin personal'
-    );
-    const cupo = within(dialogo).getByLabelText('Cupo nuevo');
-    await within(cupo).findByRole('option', { name: /2 libres/ });
+    const panel = screen.getByRole('dialog', { name: 'Reprogramar reserva' });
+    // El panel avisa antes: si Ana no puede, pierde la asignación y la reserva queda confirmada sin personal.
+    expect(panel).toHaveTextContent('Si Ana Gómez no puede en el horario nuevo, pierde la asignación y la reserva queda confirmada sin personal');
+    // El ticket ya viene escogido: no hay lista de tickets.
+    expect(within(panel).queryByLabelText('Ticket de la solicitud')).not.toBeInTheDocument();
+    const cupo = within(panel).getByLabelText('Cupo nuevo');
+    await within(cupo).findByRole('option', { name: 'Miércoles 16 dic · 09:00 a. m. – 12:00 p. m.' });
     // Sin cupo no se envía.
-    confirmarDialogo('Reprogramar la reserva', 'Reprogramar');
-    expect(await within(dialogo).findByText('Escoge el cupo nuevo.')).toBeInTheDocument();
+    confirmarPanel('Reprogramar reserva', 'Reprogramar');
     expect(peticiones('POST')).toHaveLength(0);
 
     fireEvent.change(cupo, { target: { value: CUPO } });
-    confirmarDialogo('Reprogramar la reserva', 'Reprogramar');
-    expect(await within(acciones).findByRole('alert')).toHaveTextContent(AVISO_PERSONAL_RETIRADO('Ana Gómez'));
+    confirmarPanel('Reprogramar reserva', 'Reprogramar');
+    await waitFor(() => expect(peticiones('POST', '/reprogramar')).toHaveLength(1));
+    await waitFor(() => expect(useUIStore.getState().toasts.map((t) => t.title)).toContain(AVISO_PERSONAL_RETIRADO('Ana Gómez')));
     expect(peticiones('POST', '/reprogramar')[0].cuerpo).toEqual({ idCupo: CUPO, idTicket: TICKET, motivo: MOTIVO });
     // Los cupos son de la empresa de la reserva.
     expect(peticiones('GET', `${base}/cupos`)).toHaveLength(1);

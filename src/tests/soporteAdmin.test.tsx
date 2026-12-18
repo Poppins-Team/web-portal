@@ -403,18 +403,21 @@ describe('PW-81 · Nueva incidencia desde la reserva', () => {
     sesionAdmin('soporte');
     api = apiReserva({ estado: 'en_camino' });
     abrirReserva();
-    const acciones = await screen.findByRole('region', { name: 'Acciones' });
-    fireEvent.click(await within(acciones).findByRole('button', { name: 'Nueva incidencia' }));
-    const d = dialogo('Nueva incidencia en la reserva POP-88');
-    expect(within(d).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent('Se registra a nombre de Ana Gómez, la persona asignada.');
+    fireEvent.click(await screen.findByRole('button', { name: 'Nueva incidencia' }));
+    const d = screen.getByRole('dialog', { name: 'Nueva incidencia' });
+    expect(d).toHaveTextContent('a nombre de Ana Gómez');
+    const enviar = () => {
+      fireEvent.change(within(d).getByLabelText(/^Motivo/), { target: { value: MOTIVO } });
+      fireEvent.click(within(d).getByRole('button', { name: 'Registrar la incidencia' }));
+    };
 
-    confirmar('Nueva incidencia en la reserva POP-88', 'Registrar la incidencia');
-    expect(await within(d).findByText('Escoge el tipo de incidencia.')).toBeInTheDocument();
+    // Sin tipo no se envía.
+    enviar();
     expect(peticiones('POST')).toHaveLength(0);
 
     fireEvent.change(within(d).getByLabelText('Tipo de incidencia'), { target: { value: 'acceso_denegado' } });
     fireEvent.change(within(d).getByLabelText('Qué pasó'), { target: { value: 'Nadie abre la puerta del edificio' } });
-    fireEvent.click(within(d).getByRole('button', { name: 'Registrar la incidencia' }));
+    enviar();
     await waitFor(() => expect(peticiones('POST', '/admin/incidencias')).toHaveLength(1));
     expect(peticiones('POST', '/admin/incidencias')[0].cuerpo).toEqual({
       idReserva: RESERVA,

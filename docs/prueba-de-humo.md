@@ -125,7 +125,8 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
 7. **Detalle de reserva del administrador** (`/admin/reservas/:id`, M03-V05 a V09):
    - botones según el estado y `manage_bookings`: **Asignar/Reasignar** solo confirmada; **Editar instrucciones** mientras no esté completada ni cancelada; **Reprogramar** agendada o confirmada, con un ticket de la reserva (si no tiene, el panel lo explica); **Marcar como completada** y **Cancelar y reembolsar** solo con «Requiere revisión»; **Cancelar por intervención** confirmada o en camino (100 % de reembolso). Cada escritura pide motivo;
    - si el personal no puede en el horario nuevo, al reprogramar se avisa que perdió la asignación;
-   - tarjetas «Servicio y ubicación», «Pago» (con liquidación), «Hitos» (los del servidor) e «Incidencias y tickets»; la bitácora de la reserva solo con `view_audit_log`; «Nueva incidencia» con `support_operations`.
+   - tarjetas «Servicio y ubicación», «Pago» (con liquidación), «Hitos» (los del servidor) e «Incidencias y tickets»; la bitácora de la reserva solo con `view_audit_log`; «Nueva incidencia» (panel lateral) con `support_operations`, solo en camino o en ejecución y con personal asignado;
+   - los cupos de «Nueva reserva» y de «Reprogramar» muestran solo los que tienen lugar; desde un ticket de Soporte, «Reprogramar» abre el mismo panel con el ticket ya escogido.
 
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".
