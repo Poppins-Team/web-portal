@@ -390,12 +390,13 @@ describe('PW-33 · Backoffice: paginación y filtros del servidor', () => {
     });
     irA(<AdminCompaniesPage />);
     await waitFor(() => expect(api!.peticiones.length).toBeGreaterThan(0));
-    expect(api.peticiones[0].consulta).toEqual({ pagina: '1', limite: '25' });
+    // M08-V01 también pide los conteos de los chips (limite=1): la página de la lista es la de 25.
+    expect(api.peticiones.find((p) => p.consulta.limite === '25')!.consulta).toEqual({ pagina: '1', limite: '25' });
 
     fireEvent.click(await screen.findByRole('button', { name: /Página siguiente/i }));
     await waitFor(() => expect(api!.peticiones.some((p) => p.ruta === '/admin/empresas' && p.consulta.pagina === '2')).toBe(true));
 
-    fireEvent.click(screen.getByText('Certificadas'));
+    fireEvent.click(screen.getByRole('button', { name: /^Certificadas/ }));
     await waitFor(() =>
       expect(api!.peticiones.some((p) => p.ruta === '/admin/empresas' && p.consulta.estado === 'certificada')).toBe(true)
     );
@@ -407,9 +408,10 @@ describe('PW-34 · Errores visibles (nunca ceros ni listas vacías)', () => {
     sesionAdmin('operaciones');
     let intentos = 0;
     api = instalarApiFalsa({
-      'GET /admin/empresas': () => {
-        intentos += 1;
-        return intentos === 1
+      'GET /admin/empresas': (p: PeticionRegistrada) => {
+        // Solo la página de la lista cuenta: los conteos de los chips (limite=1) fallan y se recuperan solos.
+        if (p.consulta.limite === '25') intentos += 1;
+        return intentos <= 1
           ? new ErrorFalso(500, 'error_interno', 'La base de datos no responde')
           : ejemploPagina('GET', '/admin/empresas');
       },

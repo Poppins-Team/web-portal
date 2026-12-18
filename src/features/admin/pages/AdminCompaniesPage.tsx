@@ -192,7 +192,7 @@ export const AdminCompaniesPage: React.FC = () => {
         campos={
           <>
             <CampoFiltro etiqueta="Buscar" ancho2>
-              <Buscador valor={q} onBuscar={(texto) => url.set({ q: texto })} etiqueta="Buscar empresas" placeholder="Nombre, razón social, RNC o correo…" ocupado={lista.loading && Boolean(q)} />
+              <Buscador valor={q} onBuscar={(texto) => url.set({ q: texto })} etiqueta="Buscar empresas" minimo={2} placeholder="Nombre, razón social, RNC o correo…" ocupado={lista.loading && Boolean(q)} />
             </CampoFiltro>
             <CampoFiltro etiqueta="Alta desde">
               <FechaFiltro valor={desde} etiquetaAria="Alta desde" onCambiar={(v) => url.set({ desde: v })} />

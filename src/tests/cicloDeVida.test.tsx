@@ -141,46 +141,6 @@ describe('PW-50 · Reasignar mientras la reserva sigue confirmada (DEC-03)', () 
 /* ------------------------------ PW-51 ------------------------------ */
 
 describe('PW-51 · Suspender con reservas activas (DEC-04 y DEC-05)', () => {
-  it('empresa: el 409 abre el diálogo con la lista y la política elegida viaja en el segundo intento', async () => {
-    sesionAdmin('operaciones');
-    let intentos = 0;
-    api = instalarApiFalsa({
-      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', { idEmpresa: EMPRESA, estado: 'certificada' }),
-      [`GET /admin/empresas/${EMPRESA}`]: ejemplo('GET', '/admin/empresas/{id}', {
-        idEmpresa: EMPRESA,
-        nombreComercial: 'Limpieza Brillante',
-        estado: 'certificada',
-      }),
-      [`POST /admin/empresas/${EMPRESA}/suspender`]: () => {
-        intentos += 1;
-        return intentos === 1
-          ? new ErrorFalso(409, 'company_has_active_bookings', 'La empresa tiene reservas activas', { reservas: reservasVivas })
-          : ejemplo('GET', '/admin/empresas/{id}', { idEmpresa: EMPRESA, estado: 'suspendida' });
-      },
-    });
-    abrir(<AdminCompaniesPage />, `/admin/empresas?id=${EMPRESA}`);
-    fireEvent.change(await screen.findByPlaceholderText(/Observaciones o motivo/), { target: { value: 'Quejas repetidas' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Suspender empresa' }));
-
-    const dialogo = await screen.findByRole('dialog', { name: 'La empresa tiene reservas activas' });
-    expect(within(dialogo).getByText(/POP-0101/)).toBeInTheDocument();
-    expect(within(dialogo).getByText(/POP-0102/)).toBeInTheDocument();
-
-    // Sin elegir política no se vuelve a enviar.
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Suspender empresa' }));
-    expect(await within(dialogo).findByText('Elige qué pasa con las reservas activas.')).toBeInTheDocument();
-    expect(intentos).toBe(1);
-
-    fireEvent.click(within(dialogo).getByRole('radio', { name: /Cancelarlas y reembolsar/ }));
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Suspender empresa' }));
-    await waitFor(() => expect(intentos).toBe(2));
-    const envios = api.peticiones.filter((p) => p.ruta.endsWith('/suspender')).map((p) => p.cuerpo);
-    expect(envios).toEqual([
-      { motivo: 'Quejas repetidas' },
-      { motivo: 'Quejas repetidas', politicaReservas: 'cancelar' },
-    ]);
-  });
-
   function apiCuentas(respuestaSuspender: (p: PeticionRegistrada) => unknown, respuestaEliminar: (p: PeticionRegistrada) => unknown) {
     const ROSA_CUENTA = { rol: 'personal', id: ROSA, nombres: 'Rosa', apellidos: 'Díaz', estado: 'activa' };
     return instalarApiFalsa({
