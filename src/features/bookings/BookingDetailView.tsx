@@ -242,7 +242,7 @@ export const BookingDetailView: React.FC = () => {
           <LifeBuoy className="i14" />
           Abrir ticket
         </button>
-        {reserva.status === 'confirmada' && !soloLectura && (
+        {reserva.status === 'confirmada' && !reserva.assignedStaffId && !soloLectura && (
           <button type="button" className="abtn dg" disabled={cancelando} onClick={() => setDialogoCancelar(true)}>
             <CircleX className="i14" />
             Cancelar por falta de personal

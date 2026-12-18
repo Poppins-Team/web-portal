@@ -129,7 +129,6 @@ export const AdminBookingDetailPage: React.FC = () => {
   ];
 
   const asignar = reserva.status === 'confirmada';
-  const direccionCompleta = [address.street, address.city].filter(Boolean).join(', ');
   const tipoTicket = (t: string) => TICKET_TYPE_LABELS[t as keyof typeof TICKET_TYPE_LABELS] ?? t;
 
   return (
@@ -225,7 +224,7 @@ export const AdminBookingDetailPage: React.FC = () => {
             <ListaDatos
               filas={[
                 ['Servicio', reserva.category],
-                ['Dirección', direccionCompleta || null],
+                ['Dirección', address.street],
                 ['Sector', address.sector],
                 ['Instrucciones', reserva.notes || null],
                 ...(reserva.rooms !== null ? ([['Habitaciones', String(reserva.rooms)]] as Array<[string, string]>) : []),
@@ -305,9 +304,11 @@ export const AdminBookingDetailPage: React.FC = () => {
         </EspacioAcciones>
       )}
 
-      <div style={{ marginTop: 16 }}>
-        <HistorialBitacora entidad="reserva" idEntidad={reserva.id} />
-      </div>
+      {puede('view_audit_log') && (
+        <div style={{ marginTop: 16 }}>
+          <HistorialBitacora entidad="reserva" idEntidad={reserva.id} />
+        </div>
+      )}
 
       {panel === 'asignar' && <PanelAsignar reserva={reserva} onClose={() => setPanel(null)} onHecho={tras} />}
       {panel === 'instrucciones' && <PanelInstrucciones reserva={reserva} onClose={() => setPanel(null)} onHecho={tras} />}

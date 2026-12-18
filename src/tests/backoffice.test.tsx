@@ -233,7 +233,9 @@ describe('PW-38 · El detalle se abre en un panel lateral con el historial de la
     sesionAdmin('operaciones');
     api.peticiones.length = 0;
     abrirReserva(ID);
-    expect(await screen.findByText(/lo consulta el nivel Superadministrador/)).toBeInTheDocument();
+    // Sin view_audit_log el detalle no muestra el historial ni lo pide.
+    await screen.findByRole('button', { name: /Cancelar por intervención/ });
+    expect(screen.queryByText(/Historial/)).not.toBeInTheDocument();
     expect(api.peticiones.some((p) => p.ruta === '/admin/bitacora')).toBe(false);
   });
 

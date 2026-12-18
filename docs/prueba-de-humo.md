@@ -22,15 +22,21 @@ Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo q
    - Si falta configurar algo, aparece "Primeros pasos para recibir reservas" con zonas, servicios con precio, personal aprobado y cupos de los próximos 30 días. Cada botón lleva a su sección. Cuando todo está listo, la tarjeta desaparece.
    - Mosaicos: «Servicios hoy», «Reservas por asignar», «Ingresos del mes», «Requieren revisión» (lleva a Reservas con ese filtro) y «Calificación». Cada bloque (mosaicos, categorías, indicadores, panel de atención, agenda, reservas recientes) carga por separado: si uno falla se ve «—» o un aviso con «Reintentar» y los demás siguen. Un clic en una reserva reciente abre su detalle.
    - «Servicios completados por categoría» muestra la dona con la lista y la frase de la categoría líder; «Indicadores del mes» muestra los anillos de puntualidad y de hogares que repiten, y el ticket promedio por reserva pagada.
-3. **Reservas** (`/empresa/reservas`):
-   - estado, "Requieren revisión", búsqueda por código o nombre del cliente (espera a que se deje de escribir y pide 2 caracteres), servicio y personal;
-   - recargar la página conserva los filtros; "Quitar filtros" los limpia;
+3. **Reservas** (`/empresa/reservas`, M03-V03 y V04):
+   - encabezado con el total real («N reservas de <empresa>»), tres mosaicos (Confirmadas, Requieren revisión, Completadas) y el botón «Ver en la agenda»;
+   - cada chip de estado (Todas, **Agendadas**, Confirmadas, En camino, En ejecución, Completadas, Canceladas) muestra el total real que entrega la API con los mismos filtros; si un conteo falla, el chip queda sin número;
+   - «Requieren revisión» (también con `?rev=1`) y **«Sin asignar»** (`sinPersonal=true`): activar uno de los dos con un personal escogido apaga el otro, porque la API rechaza combinarlos;
+   - búsqueda por código o nombre del cliente (espera a que se deje de escribir y pide 2 caracteres), servicio, personal, **Desde** y **Hasta**;
+   - recargar la página conserva los filtros; «Limpiar filtros» los limpia; error con «Reintentar»;
    - el nombre del servicio es el que tenía la reserva, aunque la categoría se haya renombrado o retirado.
-4. **Detalle de reserva.**
-   - Sin botones de avance móvil; desglose de subtotal, ITBIS, comisión y neto.
-   - En una reserva confirmada se asigna desde "Personal sugerido" y se puede **reasignar con motivo aunque el personal no haya confirmado la recepción**. En camino o después, ya no.
-   - Si la API rechaza la reasignación, se ve "No se pudo reasignar:" con el motivo.
-   - Una reserva marcada muestra "Requiere revisión" con su motivo.
+4. **Detalle de reserva** (`/empresa/reservas/:id`, M03-V10 a V12).
+   - Sin botones de avance móvil; desglose de subtotal, ITBIS, comisión y neto, con los porcentajes calculados de los montos de la API.
+   - En una reserva **confirmada** se asigna desde «Personal sugerido» y se puede **reasignar con motivo (3 o más caracteres) aunque el personal no haya confirmado la recepción**. En camino o después, ya no; una **agendada** es solo de consulta (sin dirección completa, sin pago, sin asignar ni cancelar).
+   - «Cancelar por falta de personal» solo aparece si está confirmada **y sin personal**; pide motivo y reembolsa el 100 %.
+   - Si la API rechaza la acción (409), se ve el motivo en español debajo de los botones.
+   - La cronología usa los hitos del servidor: creada, personal asignado, recepción confirmada, en camino, llegada, inicio y servicio completado.
+   - «Abrir ticket» abre el panel «Crear ticket de soporte» con la reserva ya escogida (`POST /empresa/tickets`).
+   - Una reserva marcada muestra «Requiere revisión» con su motivo.
 5. **Servicios** (`/empresa/servicios`):
    - ofrecer, editar (precio, duración y descripción propia) y dejar de ofrecer;
    - interruptor "Pausado";
@@ -113,6 +119,13 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
    - después, esas reservas confirmadas aparecen con "Revisar" en Reservas y en el portal de la empresa.
 4. **Requieren revisión:** la tarjeta del dashboard lleva a Reservas filtradas; la fila muestra "Revisar" y el detalle muestra el motivo.
 5. **Solicitud de categoría:** el ticket que abrió la empresa aparece en Soporte con el tipo "Solicitud de categoría".
+6. **Reservas del administrador** (`/admin/reservas`, M03-V01 y V02):
+   - lista con filtros en la URL (código, empresa, servicio, desde, hasta, orden), chips con totales reales (incluye **Agendadas**) y «Requieren revisión» (`?rev=1` también); `?id=<id>` redirige al detalle;
+   - «Nueva reserva» (solo con `manage_bookings`): panel con el ticket de un hogar, su dirección y método guardado, categoría, empresa certificada, cupo y adicionales; total estimado; el motivo (5 a 500) queda en la bitácora; `POST /admin/reservas` con `idTicket` e `Idempotency-Key`. Al crear, aviso «Creamos POP-…» y se abre el detalle. El mismo panel sale desde un ticket de Soporte.
+7. **Detalle de reserva del administrador** (`/admin/reservas/:id`, M03-V05 a V09):
+   - botones según el estado y `manage_bookings`: **Asignar/Reasignar** solo confirmada; **Editar instrucciones** mientras no esté completada ni cancelada; **Reprogramar** agendada o confirmada, con un ticket de la reserva (si no tiene, el panel lo explica); **Marcar como completada** y **Cancelar y reembolsar** solo con «Requiere revisión»; **Cancelar por intervención** confirmada o en camino (100 % de reembolso). Cada escritura pide motivo;
+   - si el personal no puede en el horario nuevo, al reprogramar se avisa que perdió la asignación;
+   - tarjetas «Servicio y ubicación», «Pago» (con liquidación), «Hitos» (los del servidor) e «Incidencias y tickets»; la bitácora de la reserva solo con `view_audit_log`; «Nueva incidencia» con `support_operations`.
 
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".
