@@ -206,11 +206,14 @@ const PanelInvitar: React.FC<{
   const [apellidos, setApellidos] = useState('');
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
+  const [acepto, setAcepto] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const invitar = async (): Promise<boolean> => {
     setError(null);
+    // Diferencia con el HTML (aprobada): sin la casilla marcada no se envía nada ni se manda versionPolitica.
+    if (!acepto) return false;
     setEnviando(true);
     try {
       const { responsable } = await responsables.invite({
@@ -297,6 +300,12 @@ const PanelInvitar: React.FC<{
         />
         <span className="help">Al menos 8 caracteres, con letras y números. Compártela por un medio seguro.</span>
       </div>
+      <label className={`ck${acepto ? ' on' : ''}`}>
+        <input type="checkbox" name="politica" required checked={acepto} onChange={(e) => setAcepto(e.target.checked)} />
+        <span>
+          <span className="t">Confirmo que el responsable invitado conoce y acepta la política de privacidad vigente</span>
+        </span>
+      </label>
       <p className="note" style={{ margin: 0 }}>
         <Info />
         <span>Queda como invitado y se activa la primera vez que entra.</span>

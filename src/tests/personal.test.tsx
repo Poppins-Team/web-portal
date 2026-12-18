@@ -222,6 +222,8 @@ function abrirFicha(tab = '') {
 const hero = () => within(document.querySelector('.hero') as HTMLElement);
 const dialogo = () => within(screen.getByRole('dialog'));
 
+const TEXTO_POLITICA = 'Confirmo que el responsable invitado conoce y acepta la política de privacidad vigente';
+
 describe('M06-V03 · Ficha del personal: encabezado y pestañas', () => {
   it('el encabezado cuenta las reservas vivas de la API y la próxima; la pestaña Reservas, el total', async () => {
     sesion();
@@ -661,6 +663,7 @@ describe('M06-V02 · Usuarios del portal', () => {
     fireEvent.change(panel.getByLabelText('Contraseña inicial'), {
       target: { value: 'Brillante2026' },
     });
+    fireEvent.click(panel.getByRole('checkbox', { name: TEXTO_POLITICA }));
     fireEvent.click(panel.getByRole('button', { name: 'Enviar invitación' }));
     await waitFor(() => expect(screen.getByText('Pedro Gómez')).toBeInTheDocument());
     expect(api!.peticiones.find((p) => p.metodo === 'POST')!.cuerpo).toEqual({
@@ -672,6 +675,38 @@ describe('M06-V02 · Usuarios del portal', () => {
     });
     expect(avisos()).toContain('Invitamos a Pedro Gómez.');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('M06-P01: la casilla de política es obligatoria y solo marcada se envía versionPolitica', async () => {
+    sesion();
+    abrirUsuarios();
+    await screen.findByText('Laura Martínez');
+    fireEvent.click(screen.getByRole('button', { name: 'Invitar responsable' }));
+    const panel = within(screen.getByRole('dialog'));
+    const casilla = panel.getByRole('checkbox', { name: TEXTO_POLITICA });
+    expect(casilla).not.toBeChecked();
+    expect(casilla).toBeRequired();
+
+    fireEvent.change(panel.getByLabelText('Nombres'), { target: { value: 'Pedro' } });
+    fireEvent.change(panel.getByLabelText('Apellidos'), { target: { value: 'Gómez' } });
+    fireEvent.change(panel.getByLabelText('Correo'), { target: { value: 'pedro@brillante.do' } });
+    fireEvent.change(panel.getByLabelText('Contraseña inicial'), { target: { value: 'Brillante2026' } });
+
+    // Con todo lleno pero sin marcar la casilla: el panel marca el error y no envía nada.
+    fireEvent.click(panel.getByRole('button', { name: 'Enviar invitación' }));
+    expect(panel.getByText('Revisa los campos marcados.')).not.toHaveAttribute('hidden');
+    expect(casilla).toHaveClass('err');
+    expect(api!.peticiones.some((p) => p.metodo === 'POST')).toBe(false);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Marcada: se envía con la versión vigente.
+    fireEvent.click(casilla);
+    expect(casilla).toBeChecked();
+    fireEvent.click(panel.getByRole('button', { name: 'Enviar invitación' }));
+    await waitFor(() => expect(screen.getByText('Pedro Gómez')).toBeInTheDocument());
+    const envios = api!.peticiones.filter((p) => p.metodo === 'POST');
+    expect(envios).toHaveLength(1);
+    expect(envios[0].cuerpo).toMatchObject({ correo: 'pedro@brillante.do', versionPolitica: '1.2' });
   });
 
   it('con la empresa en solo lectura no aparece «Invitar responsable»', async () => {
