@@ -11,6 +11,7 @@ import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-r
 import { AdminCompaniesPage } from '@/features/admin/pages/AdminCompaniesPage';
 import { EmpresaPerfilPage } from '@/features/admin/empresas/EmpresaPerfilPage';
 import { GestionEmpresaPage } from '@/features/admin/empresas/GestionEmpresaPage';
+import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
 import { AVISO_CORREO_RESPONSABLE } from '@/features/admin/empresas/comun';
 import { PERSONAL_OTRA_EMPRESA } from '@/features/staff/conflictos';
 import { useUIStore } from '@/store/uiStore';
@@ -905,4 +906,351 @@ describe('M08-V13 · Zonas, logo (P04) y cuenta (P05)', () => {
   });
 });
 
-void [CUPO, CATEGORIA, PAGO, DOC, ANA, OTRA_ZONA, PERSONAL_OTRA_EMPRESA];
+/* ------------------------------ V16 · servicios y adicionales ------------------------------ */
+
+describe('M08-V16 · Servicios y adicionales', () => {
+  const COCINA = uuid(168);
+  const PLANCHA = uuid(169);
+  const VENTANAS = uuid(170);
+  const servicio = { idCategoria: CATEGORIA, nombre: 'Limpieza general', precioCentavos: 180000, duracionMinutos: 180, precioReferencialCentavos: null, duracionReferencialMinutos: null, descripcion: null, activo: true };
+  const apiServicios = (extra: Record<string, Respuesta> = {}) =>
+    apiEmpresa({
+      'GET /catalogo/categorias': {
+        elementos: [
+          { idCategoria: CATEGORIA, nombre: 'Limpieza general', descripcion: null, codigo: 'limpieza_general' },
+          { idCategoria: COCINA, nombre: 'Cocina profunda', descripcion: null, codigo: 'cocina_profunda' },
+        ],
+      },
+      [`GET ${base}/servicios`]: [servicio],
+      'GET /catalogo/servicios-adicionales': {
+        elementos: [
+          { idServicioAdicional: PLANCHA, nombre: 'Planchado' },
+          { idServicioAdicional: VENTANAS, nombre: 'Ventanas' },
+        ],
+      },
+      [`GET ${base}/servicios-adicionales`]: [{ idServicioAdicional: PLANCHA, nombre: 'Planchado', precioCentavos: 55000, activo: true }],
+      ...extra,
+    });
+
+  it('cambia precio y duración con un solo motivo; el contrato recibe centavos, minutos y el motivo', async () => {
+    sesionAdmin('operaciones');
+    api = apiServicios({ [`PUT ${base}/servicios/${CATEGORIA}`]: servicio });
+    abrirGestion('servicios');
+    const precio = await screen.findByLabelText(/Precio base \(RD\$\)/, { selector: `#gs-precio-${CATEGORIA}` });
+    expect(precio).toHaveValue('1800');
+    fireEvent.change(precio, { target: { value: '2000' } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo('Precio acordado con la empresa');
+    await waitFor(() => expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}`));
+    const envio = peticiones('PUT', `/servicios/${CATEGORIA}`)[0].cuerpo as Record<string, unknown>;
+    expect(envio).toMatchObject({ precioCentavos: 200000, duracionMinutos: 180, motivo: 'Precio acordado con la empresa' });
+    expect(peticiones('PUT')).toHaveLength(1);
+  });
+
+  it('ofrecer una categoría nueva exige precio y duración válidos antes de pedir el motivo', async () => {
+    sesionAdmin('operaciones');
+    api = apiServicios({ [`PUT ${base}/servicios/${COCINA}`]: { ...servicio, idCategoria: COCINA, nombre: 'Cocina profunda' } });
+    abrirGestion('servicios');
+    const interruptores = await screen.findAllByRole('checkbox', { name: 'Lo ofrece' });
+    fireEvent.click(interruptores[1]);
+    fireEvent.click(guardarCambios());
+    await waitFor(() => expect(avisos()).toContain('Escribe el precio base de Cocina profunda (mayor que cero).'));
+    fireEvent.change(document.getElementById(`gs-precio-${COCINA}`) as HTMLInputElement, { target: { value: '1500' } });
+    fireEvent.change(document.getElementById(`gs-dur-${COCINA}`) as HTMLInputElement, { target: { value: '10' } });
+    fireEvent.click(guardarCambios());
+    await waitFor(() => expect(avisos()).toContain('La duración de Cocina profunda es de 15 a 1440 minutos.'));
+    expect(screen.queryByRole('dialog', { name: 'Motivo del cambio' })).not.toBeInTheDocument();
+    expect(escrituras()).toHaveLength(0);
+
+    fireEvent.change(document.getElementById(`gs-dur-${COCINA}`) as HTMLInputElement, { target: { value: '120' } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo();
+    await waitFor(() => expect(peticiones('PUT', `/servicios/${COCINA}`)).toHaveLength(1));
+    expect(peticiones('PUT', `/servicios/${COCINA}`)[0].cuerpo).toMatchObject({ precioCentavos: 150000, duracionMinutos: 120, motivo: MOTIVO });
+  });
+
+  it('dejar de ofrecer un servicio y un adicional, y ofrecer otro adicional, con el mismo motivo', async () => {
+    sesionAdmin('superadmin');
+    api = apiServicios({
+      [`DELETE ${base}/servicios/${CATEGORIA}`]: undefined,
+      [`DELETE ${base}/servicios-adicionales/${PLANCHA}`]: undefined,
+      [`PUT ${base}/servicios-adicionales/${VENTANAS}`]: { idServicioAdicional: VENTANAS, nombre: 'Ventanas', precioCentavos: 25000, activo: true },
+    });
+    abrirGestion('servicios');
+    const interruptores = await screen.findAllByRole('checkbox', { name: 'Lo ofrece' });
+    fireEvent.click(interruptores[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Quitar/ }));
+    // Planchado, recién quitado, también vuelve a ofrecerse: la segunda fila es Ventanas.
+    fireEvent.click(screen.getAllByRole('button', { name: /Ofrecer/ })[1]);
+    fireEvent.change(screen.getByLabelText('Precio de Ventanas'), { target: { value: '250' } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo('Ajuste del catálogo pedido por la empresa');
+    await waitFor(() => expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}?tab=historial`));
+    expect(peticiones('DELETE').map((p) => p.cuerpo)).toEqual([
+      { motivo: 'Ajuste del catálogo pedido por la empresa' },
+      { motivo: 'Ajuste del catálogo pedido por la empresa' },
+    ]);
+    expect(peticiones('PUT', '/servicios-adicionales')[0].cuerpo).toMatchObject({ precioCentavos: 25000, motivo: 'Ajuste del catálogo pedido por la empresa' });
+  });
+});
+
+/* ------------------------------ V12 · cupos ------------------------------ */
+
+describe('M08-V12 · Cupos', () => {
+  const conReservas = { idCupo: uuid(171), inicio: '2027-01-15T14:00:00-04:00', fin: '2027-01-15T17:00:00-04:00', capacidad: 4, ocupados: 2, libres: 2, reservas: 2 };
+  const libre = { idCupo: CUPO, inicio: '2027-01-15T09:00:00-04:00', fin: '2027-01-15T12:00:00-04:00', capacidad: 3, ocupados: 0, libres: 3, reservas: 0 };
+  const lista = (...elementos: Array<Record<string, unknown>>) => ({
+    elementos,
+    pagina: 1,
+    limite: 20,
+    total: elementos.length,
+    desde: '2026-12-18T00:00:00-04:00',
+    hasta: '2026-12-24T23:59:00-04:00',
+  });
+
+  it('un cupo con reservas no se elimina; borrar uno libre espera al guardado y avisa; el borrado lleva el motivo', async () => {
+    sesionAdmin('operaciones');
+    api = apiEmpresa({
+      [`GET ${base}/cupos`]: lista(libre, conReservas),
+      [`DELETE ${base}/cupos/${CUPO}`]: undefined,
+    });
+    abrirGestion('cupos');
+    expect(await screen.findByText('2 reservas')).toBeInTheDocument();
+    const eliminar = screen.getAllByRole('button', { name: 'Eliminar' });
+    expect(eliminar).toHaveLength(1);
+    fireEvent.click(eliminar[0]);
+    expect(avisos()).toContain('El cupo se borra al guardar los cambios.');
+    expect(peticiones('DELETE')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
+
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo('Cierre por feriado');
+    await waitFor(() => expect(peticiones('DELETE', `/cupos/${CUPO}`)).toHaveLength(1));
+    expect(peticiones('DELETE')[0].cuerpo).toEqual({ motivo: 'Cierre por feriado' });
+  });
+
+  it('la capacidad no baja de lo ocupado; el cambio válido manda solo ese cupo', async () => {
+    sesionAdmin('operaciones');
+    api = apiEmpresa({
+      [`GET ${base}/cupos`]: lista(conReservas),
+      [`PATCH ${base}/cupos/${conReservas.idCupo}`]: ejemplo('PATCH', '/admin/empresas/{id}/cupos/{idCupo}'),
+    });
+    abrirGestion('cupos');
+    const capacidad = await screen.findByLabelText(/Capacidad/);
+    fireEvent.change(capacidad, { target: { value: '1' } });
+    fireEvent.click(guardarCambios());
+    await waitFor(() => expect(avisos()).toContain('La capacidad es de 2 a 50.'));
+    expect(screen.queryByRole('dialog', { name: 'Motivo del cambio' })).not.toBeInTheDocument();
+
+    fireEvent.change(capacidad, { target: { value: '6' } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo();
+    await waitFor(() => expect(peticiones('PATCH', '/cupos/')).toHaveLength(1));
+    expect(peticiones('PATCH', '/cupos/')[0].cuerpo).toMatchObject({ capacidad: 6, motivo: MOTIVO });
+  });
+
+  it('un cupo nuevo valida la hora y la capacidad (1 a 50) y avisa si la capacidad supera al personal', async () => {
+    sesionAdmin('operaciones');
+    api = apiEmpresa({
+      [`GET ${base}/cupos`]: lista(),
+      [`POST ${base}/cupos`]: { ...(ejemplo('POST', '/admin/empresas/{id}/cupos') as Record<string, unknown>), advertencia: 'La capacidad (8) supera al personal asignable (3)' },
+    });
+    abrirGestion('cupos');
+    fireEvent.click(await screen.findByRole('button', { name: /Nuevo cupo/ }));
+    expect(guardarCambios()).toBeEnabled();
+    fireEvent.change(screen.getByLabelText(/Capacidad/), { target: { value: '80' } });
+    fireEvent.click(guardarCambios());
+    await waitFor(() => expect(avisos()).toContain('La capacidad es de 1 a 50.'));
+    fireEvent.change(screen.getByLabelText(/Capacidad/), { target: { value: '8' } });
+    fireEvent.change(screen.getByLabelText('Fin'), { target: { value: '07:00' } });
+    fireEvent.click(guardarCambios());
+    await waitFor(() => expect(avisos()).toContain('La hora de fin tiene que ser después de la de inicio.'));
+    expect(escrituras()).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Fin'), { target: { value: '12:00' } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo();
+    await waitFor(() => expect(peticiones('POST', '/cupos')).toHaveLength(1));
+    expect(peticiones('POST', '/cupos')[0].cuerpo).toMatchObject({ capacidad: 8, motivo: MOTIVO });
+    await waitFor(() => expect(avisos()).toContain('La capacidad (8) supera al personal asignable (3)'));
+  });
+
+  it('un rango de más de 31 días no se pide y se explica', async () => {
+    sesionAdmin('operaciones');
+    api = apiEmpresa({ [`GET ${base}/cupos`]: lista() });
+    abrirGestion('cupos');
+    const hasta = await screen.findByLabelText('Hasta');
+    await waitFor(() => expect(peticiones('GET', '/cupos')).toHaveLength(1));
+    fireEvent.change(hasta, { target: { value: '2027-06-30' } });
+    expect(await screen.findByText('Elige un rango de fechas de 1 a 31 días.')).toBeInTheDocument();
+    expect(peticiones('GET', '/cupos')).toHaveLength(1);
+  });
+});
+
+/* ------------------------------ V14 · personal y P08 ------------------------------ */
+
+describe('M08-V14 · Personal y alta (P08)', () => {
+  const persona = (sobre: Record<string, unknown> = {}) => ({
+    idPersonal: ANA,
+    nombres: 'Ana',
+    apellidos: 'Gómez',
+    correo: 'ana@brillante.do',
+    fotoUrl: null,
+    zona: { idZona: ZONA, nombre: 'Naco' },
+    estadoCuenta: 'activa',
+    estadoVerificacion: 'aprobada',
+    estadoDisponibilidad: 'disponible',
+    asignable: true,
+    fechaCreacion: '2026-12-01T10:00:00-04:00',
+    ...sobre,
+  });
+  const detalle = (sobre: Record<string, unknown> = {}) =>
+    ejemplo('GET', '/admin/personal/{id}', { ...persona(), categorias: [CATEGORIA], horarios: [{ dia: 1, horaInicio: '08:00', horaFin: '17:00' }], verificaciones: [], ...sobre });
+  const apiPersonal = (extra: Record<string, Respuesta> = {}) =>
+    apiEmpresa({
+      [`GET ${base}/personal`]: [persona()],
+      [`GET /admin/personal/${ANA}`]: detalle(),
+      'GET /catalogo/categorias': { elementos: [{ idCategoria: CATEGORIA, nombre: 'Limpieza general', descripcion: null, codigo: 'limpieza_general' }] },
+      ...extra,
+    });
+
+  it('guarda solo lo que cambió de la ficha con un motivo; el enlace lleva a la cuenta', async () => {
+    sesionAdmin('operaciones');
+    api = apiPersonal({ [`PATCH /admin/personal/${ANA}`]: detalle({ estadoDisponibilidad: 'vacaciones' }) });
+    abrirGestion('personal');
+    const disponibilidad = await screen.findByLabelText('Disponibilidad');
+    expect(screen.getByRole('link', { name: 'Abrir la cuenta' })).toHaveAttribute('href', `/admin/usuarios/personal/${ANA}`);
+    fireEvent.change(disponibilidad, { target: { value: 'vacaciones' } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo();
+    await waitFor(() => expect(peticiones('PATCH', '/admin/personal')).toHaveLength(1));
+    expect(peticiones('PATCH', '/admin/personal')[0].cuerpo).toEqual({ estadoDisponibilidad: 'vacaciones', motivo: MOTIVO });
+  });
+
+  it('una zona de otra empresa (409 staff_company_change) se explica en palabras simples y no sale de la pantalla', async () => {
+    sesionAdmin('superadmin');
+    api = apiPersonal({
+      [`PATCH /admin/personal/${ANA}`]: new ErrorFalso(409, 'staff_company_change', 'La zona pertenece a otra empresa'),
+      [`GET ${base}`]: ficha({ zonas: [{ idZona: ZONA, zona: 'Naco', provincia: 'Distrito Nacional' }, { idZona: OTRA_ZONA, zona: 'Piantini', provincia: 'Distrito Nacional' }] }),
+    });
+    abrirGestion('personal');
+    fireEvent.change(await screen.findByLabelText('Zona'), { target: { value: OTRA_ZONA } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo();
+    expect(await screen.findByRole('alert')).toHaveTextContent(PERSONAL_OTRA_EMPRESA);
+    expect(peticiones('PATCH')[0].cuerpo).toEqual({ idZona: OTRA_ZONA, motivo: MOTIVO });
+    expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}/gestion/personal`);
+  });
+
+  it('P08: sin contraseña ni documentos; pide servicio, horario válido y motivo; avisa si el correo no salió', async () => {
+    sesionAdmin('operaciones');
+    api = apiPersonal({
+      [`POST ${base}/personal`]: {
+        ...(ejemplo('POST', '/admin/empresas/{id}/personal') as Record<string, unknown>),
+        ...detalle({ idPersonal: uuid(172), nombres: 'Rosa', apellidos: 'Peña', correo: 'rosa@brillante.do' }),
+        correoEnviado: false,
+      },
+    });
+    abrirGestion('personal');
+    fireEvent.click(await screen.findByRole('button', { name: /Dar de alta/ }));
+    const cajon = await screen.findByRole('dialog', { name: 'Dar de alta personal' });
+    expect(within(cajon).queryByLabelText(/Contraseña/)).not.toBeInTheDocument();
+    expect(within(cajon).queryByLabelText(/Cédula/)).not.toBeInTheDocument();
+    fireEvent.change(within(cajon).getByLabelText(/^Nombres/), { target: { value: 'Rosa' } });
+    fireEvent.change(within(cajon).getByLabelText(/^Apellidos/), { target: { value: 'Peña' } });
+    fireEvent.change(within(cajon).getByLabelText(/Correo para la app/), { target: { value: 'rosa@brillante.do' } });
+    fireEvent.change(within(cajon).getByLabelText(/^Zona/), { target: { value: ZONA } });
+    fireEvent.change(within(cajon).getByLabelText(/Motivo/), { target: { value: 'Alta pedida por la empresa' } });
+
+    fireEvent.click(within(cajon).getByRole('button', { name: 'Crear personal' }));
+    await waitFor(() => expect(avisos()).toContain('Elige al menos un servicio.'));
+    fireEvent.click(await within(cajon).findByRole('checkbox', { name: 'Limpieza general' }));
+    fireEvent.change(within(cajon).getByLabelText('Fin'), { target: { value: '07:00' } });
+    fireEvent.click(within(cajon).getByRole('button', { name: 'Crear personal' }));
+    await waitFor(() => expect(within(cajon).getByLabelText('Fin')).toHaveClass('err'));
+    expect(peticiones('POST')).toHaveLength(0);
+
+    fireEvent.change(within(cajon).getByLabelText('Fin'), { target: { value: '17:00' } });
+    fireEvent.click(within(cajon).getByRole('button', { name: 'Crear personal' }));
+    await waitFor(() => expect(peticiones('POST', '/personal')).toHaveLength(1));
+    expect(peticiones('POST', '/personal')[0].cuerpo).toEqual({
+      nombres: 'Rosa',
+      apellidos: 'Peña',
+      correo: 'rosa@brillante.do',
+      versionPolitica: '1.0',
+      idZona: ZONA,
+      categorias: [CATEGORIA],
+      horarios: [{ dia: 1, horaInicio: '08:00', horaFin: '17:00' }],
+      motivo: 'Alta pedida por la empresa',
+    });
+    await waitFor(() => expect(avisos()).toContain('Creamos a Rosa, pero el correo no salió. Pídele que use «Olvidé mi contraseña».'));
+  });
+});
+
+/* ------------------------------ V15 · responsables ------------------------------ */
+
+describe('M08-V15 · Responsables', () => {
+  const responsable = { idResponsable: RESPONSABLE, nombres: 'Laura', apellidos: 'Martínez', correo: 'laura@brillante.do', telefono: '809-555-0101', estado: 'activo', fechaInvitacion: '2026-11-01T10:00:00-04:00', fechaActivacion: '2026-11-02T10:00:00-04:00' };
+  const apiResponsables = (extra: Record<string, Respuesta> = {}) =>
+    apiEmpresa({ [`GET ${base}/responsables`]: [responsable], [`PATCH /admin/responsables/${RESPONSABLE}`]: ejemplo('PATCH', '/admin/responsables/{id}'), ...extra });
+
+  it('editar manda solo lo que cambió; vaciar el teléfono lo borra (null); el correo no se edita aquí', async () => {
+    sesionAdmin('operaciones');
+    api = apiResponsables();
+    abrirGestion('responsables');
+    expect(await screen.findByLabelText(/^Correo/, { selector: `#gr-mail-${RESPONSABLE}` })).toHaveAttribute('readonly');
+    fireEvent.change(screen.getByLabelText(/^Teléfono/, { selector: `#gr-tel-${RESPONSABLE}` }), { target: { value: '' } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo('Ya no usa ese número');
+    await waitFor(() => expect(peticiones('PATCH', '/admin/responsables')).toHaveLength(1));
+    expect(peticiones('PATCH', '/admin/responsables')[0].cuerpo).toMatchObject({ telefono: null, motivo: 'Ya no usa ese número' });
+  });
+
+  it('invitar no pide contraseña, lleva versionPolitica y su propio motivo, y avisa si el correo no salió', async () => {
+    sesionAdmin('superadmin');
+    api = apiResponsables({
+      [`POST ${base}/responsables`]: { ...(ejemplo('POST', '/admin/empresas/{id}/responsables') as Record<string, unknown>), idResponsable: uuid(173), nombres: 'Pedro', apellidos: 'Gómez', correo: 'pedro@brillante.do', correoEnviado: false },
+    });
+    abrirGestion('responsables');
+    const invitar = (await screen.findByText('Invitar responsable')).closest('section') as HTMLElement;
+    expect(within(invitar).queryByLabelText(/Contraseña/)).not.toBeInTheDocument();
+    fireEvent.change(within(invitar).getByLabelText(/^Nombres/), { target: { value: 'Pedro' } });
+    fireEvent.change(within(invitar).getByLabelText(/^Apellidos/), { target: { value: 'Gómez' } });
+    fireEvent.change(within(invitar).getByLabelText(/^Correo/), { target: { value: 'sin-arroba' } });
+    fireEvent.click(within(invitar).getByRole('button', { name: /Enviar invitación|Invitar/ }));
+    await waitFor(() => expect(avisos()).toContain('Escribe nombres, apellidos y un correo válido.'));
+    expect(peticiones('POST')).toHaveLength(0);
+
+    fireEvent.change(within(invitar).getByLabelText(/^Correo/), { target: { value: 'pedro@brillante.do' } });
+    fireEvent.click(within(invitar).getByRole('button', { name: /Enviar invitación|Invitar/ }));
+    await confirmarMotivo('Nuevo encargado de la empresa');
+    await waitFor(() => expect(peticiones('POST', '/responsables')).toHaveLength(1));
+    expect(peticiones('POST', '/responsables')[0].cuerpo).toEqual({
+      nombres: 'Pedro',
+      apellidos: 'Gómez',
+      correo: 'pedro@brillante.do',
+      versionPolitica: '1.0',
+      motivo: 'Nuevo encargado de la empresa',
+    });
+    await waitFor(() => expect(avisos()).toContain(AVISO_CORREO_RESPONSABLE));
+    // La invitación no es un cambio pendiente de «Guardar cambios».
+    expect(guardarCambios()).toBeDisabled();
+  });
+});
+
+/* ------------------------------ La bitácora reconoce las acciones de empresas ------------------------------ */
+
+describe('PW-68 · La auditoría nombra las acciones nuevas y filtra por entidad en el servidor', () => {
+  it('crear_cupo se reconoce y el filtro «Entidad» viaja a la API', async () => {
+    sesionAdmin('superadmin');
+    api = instalarApiFalsa({
+      'GET /admin/bitacora': ejemploPagina('GET', '/admin/bitacora', { accion: 'crear_cupo', entidad: 'cupo', idEntidad: CUPO }),
+    });
+    const router = createMemoryRouter([{ path: '/admin/auditoria', element: <AdminAuditPage /> }], { initialEntries: ['/admin/auditoria'] });
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByText('Abrió un cupo')).toBeInTheDocument();
+    expect(screen.getByText('crear_cupo')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Entidad'), { target: { value: 'cupo' } });
+    await waitFor(() => expect(api!.ultima().consulta.entidad).toBe('cupo'));
+  });
+});

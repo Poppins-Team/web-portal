@@ -11,7 +11,6 @@ import React from 'react';
 import { BookingDetailView } from '@/features/bookings/BookingDetailView';
 import { BookingsListView } from '@/features/bookings/BookingsListView';
 import { DashboardView } from '@/features/dashboard/DashboardView';
-import { AdminCompaniesPage } from '@/features/admin/pages/AdminCompaniesPage';
 import { AdminUsersPage } from '@/features/admin/pages/AdminUsersPage';
 import { AdminBookingsPage } from '@/features/admin/pages/AdminBookingsPage';
 import { AdminDashboardPage } from '@/features/admin/pages/AdminDashboardPage';

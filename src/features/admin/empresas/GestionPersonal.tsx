@@ -17,6 +17,7 @@ import { showToast } from '@/utils/toast';
 import { adminCatalogRepo } from '../services';
 import { usePuede } from '../capacidades';
 import { DISPONIBILIDAD } from '../usuarios/comun';
+import { mensajePersonal } from '@/features/staff/conflictos';
 import { destinoAdmin, type ControlSeccion, type Operacion, type PropsSeccion } from './comun';
 import { PanelAltaPersonal } from './PanelesGestion';
 
@@ -83,7 +84,18 @@ export const GestionPersonal: React.FC<PropsSeccion> = ({ empresa, recargarEmpre
       if (e.zoneId !== b.zoneId) cambios.zoneId = e.zoneId;
       if (e.availability !== b.availability) cambios.availability = e.availability as StaffAvailability;
       if ([...e.categoryIds].sort().join() !== b.categoryIds.join()) cambios.categoryIds = e.categoryIds;
-      return { clave: `personal:${p.id}:${JSON.stringify(cambios)}`, texto: `Guardar la ficha de ${p.name}`, ejecutar: async () => void (await repo.update(p.id, cambios, motivo)) };
+      return {
+        clave: `personal:${p.id}:${JSON.stringify(cambios)}`,
+        texto: `Guardar la ficha de ${p.name}`,
+        ejecutar: async () => {
+          try {
+            await repo.update(p.id, cambios, motivo);
+          } catch (err) {
+            // Una zona de otra empresa (409) o que ya no existe (400) se explican en palabras simples.
+            throw new Error(mensajePersonal(err, 'no se pudo guardar.'));
+          }
+        },
+      };
     });
   };
 
