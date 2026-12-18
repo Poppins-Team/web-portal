@@ -8362,6 +8362,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/reembolsos/{id}/reintentar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reintentar un reembolso agotado; lo vuelve a encolar con estado en_cola. El eventId es el id del evento en la outbox (el mismo que devuelve GET /admin/reembolsos/pendientes). Superadmin y finanzas; aal2 (superadmin y finanzas; aal2) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Correlation-Id"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "motivo": "Error temporal de la pasarela al procesar el reembolso"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MotivoAdministrador"];
+                };
+            };
+            responses: {
+                /** @description Reembolso reintentado */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReembolsoEnCola"];
+                    };
+                };
+                /** @description Datos inválidos o sin motivo (5 a 500 caracteres) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Sin sesión válida */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Nivel no permitido o sesión sin aal2 */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Reembolso pendiente no encontrado (refund_not_found) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description El reembolso no está agotado: ya está en cola o se procesó (refund_not_exhausted) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Cuerpo demasiado grande */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Demasiadas peticiones */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description Error interno */
+                500: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/reembolsos/pendientes": {
         parameters: {
             query?: never;
@@ -13719,6 +13838,9 @@ export interface paths {
             parameters: {
                 query?: {
                     estadoLiquidacion?: "por_liquidar" | "liquidada";
+                    q?: string;
+                    desde?: unknown;
+                    hasta?: unknown;
                     pagina?: number;
                     limite?: number;
                 };
@@ -15254,6 +15376,9 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    calificacion?: number[];
+                    orden?: "fecha" | "calificacion";
+                    direccion?: "asc" | "desc";
                     pagina?: number;
                     limite?: number;
                 };
@@ -15480,11 +15605,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Reservas de la empresa: confirmadas y posteriores (nunca agendadas; sin aceptar ni rechazar) */
+        /** Reservas de la empresa: agendadas (solo consulta, BE-008), confirmadas y posteriores (sin aceptar ni rechazar) */
         get: {
             parameters: {
                 query?: {
-                    estado?: "confirmada" | "en_camino" | "en_ejecucion" | "completada" | "cancelada";
+                    estado?: "agendada" | "confirmada" | "en_camino" | "en_ejecucion" | "completada" | "cancelada";
                     requiereRevision?: "true" | "false";
                     idCategoria?: string;
                     idPersonal?: string;
@@ -15493,6 +15618,7 @@ export interface paths {
                     q?: string;
                     pagina?: number;
                     limite?: number;
+                    sinPersonal?: "true" | "false";
                 };
                 header?: {
                     "X-Correlation-Id"?: string;
@@ -16928,10 +17054,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tickets de la empresa: los propios y los de sus reservas */
+        /** Tickets de la empresa: los propios y los de sus reservas (filtros: estado y búsqueda por código o tipo) */
         get: {
             parameters: {
                 query?: {
+                    estado?: "abierto" | "en_proceso" | "respondido" | "resuelto";
+                    q?: string;
                     pagina?: number;
                     limite?: number;
                 };
@@ -22182,6 +22310,7 @@ export interface paths {
                 query?: {
                     pagina?: number;
                     limite?: number;
+                    leida?: "true" | "false";
                 };
                 header?: {
                     "X-Correlation-Id"?: string;
@@ -25794,6 +25923,7 @@ export interface components {
             verificacionPendiente: boolean;
             calificacionPromedio: number;
             totalResenas: number;
+            totalPersonal: number;
             correoEmpresarial: string;
             telefono: string;
             direccionFiscal: string;
@@ -25814,7 +25944,6 @@ export interface components {
                 correo: string;
                 estado: string;
             }[];
-            totalPersonal: number;
             verificaciones: {
                 /** Format: uuid */
                 idVerificacion: string;
@@ -26551,6 +26680,7 @@ export interface components {
                 accion: string;
                 entidad: string;
                 idEntidad: string | null;
+                etiqueta: string | null;
                 /** @description Fecha ISO 8601 */
                 fecha: string;
                 /** @description Valor de configuración antes del cambio (nulo si la acción no cambia un valor) */
@@ -26616,6 +26746,7 @@ export interface components {
                 verificacionPendiente: boolean;
                 calificacionPromedio: number;
                 totalResenas: number;
+                totalPersonal: number;
             }[];
             pagina: number;
             limite: number;
@@ -26706,6 +26837,13 @@ export interface components {
             pagina: number;
             limite: number;
             total: number;
+            resumen: {
+                brutoCentavos: number;
+                comisionCentavos: number;
+                netoCentavos: number;
+                reembolsadoCentavos: number;
+                cantidad: number;
+            };
         };
         PaginaPagosEmpresa: {
             elementos: {
@@ -26726,6 +26864,9 @@ export interface components {
                 fechaLiquidacion: string | null;
                 fechaTransaccion: string | null;
             }[];
+            resumen: {
+                netoPorLiquidarCentavos: number;
+            };
             pagina: number;
             limite: number;
             total: number;
@@ -26780,6 +26921,10 @@ export interface components {
             pagina: number;
             limite: number;
             total: number;
+            resumen: {
+                promedio: number | null;
+                total: number;
+            };
         };
         PaginaResenasEmpresa: {
             elementos: {
@@ -26796,6 +26941,17 @@ export interface components {
                 /** @description Fecha ISO 8601 */
                 fecha: string;
             }[];
+            resumen: {
+                promedio: number;
+                total: number;
+                porEstrellas: {
+                    1: number;
+                    2: number;
+                    3: number;
+                    4: number;
+                    5: number;
+                };
+            };
             pagina: number;
             limite: number;
             total: number;
@@ -26865,7 +27021,7 @@ export interface components {
                 idReserva: string;
                 codigo: string;
                 /** @enum {string} */
-                estado: "confirmada" | "en_camino" | "en_ejecucion" | "completada" | "cancelada";
+                estado: "agendada" | "confirmada" | "en_camino" | "en_ejecucion" | "completada" | "cancelada";
                 /** @description Fecha ISO 8601 */
                 fechaHora: string;
                 categoria: string;
@@ -26918,6 +27074,11 @@ export interface components {
                 /** @enum {string} */
                 abiertoPor: "hogar" | "empresa";
                 idAdministradorAsignado: string | null;
+                empresa: {
+                    /** Format: uuid */
+                    idEmpresa: string;
+                    nombreComercial: string;
+                } | null;
             }[];
             pagina: number;
             limite: number;
@@ -26940,6 +27101,9 @@ export interface components {
                 /** @description Fecha ISO 8601 */
                 fechaEnvio: string;
                 fechaDecision: string | null;
+                documentos: {
+                    tipo: string;
+                }[];
             }[];
             pagina: number;
             limite: number;
@@ -27057,6 +27221,11 @@ export interface components {
             apellidos: string;
             correo: string;
             telefono: string | null;
+            /**
+             * Format: date-time
+             * @description Fecha de alta de la cuenta ("Miembro desde")
+             */
+            fechaCreacion: string;
             /**
              * @description hogar, personal y administrador: activa o suspendida; responsable: invitado, activo o suspendido
              * @enum {string}
@@ -27213,6 +27382,10 @@ export interface components {
         Reembolso: {
             montoCentavos: number;
             motivo: string;
+        };
+        ReembolsoEnCola: {
+            /** @constant */
+            estado: "en_cola";
         };
         RegistrarDispositivo: {
             /** @description Token nativo de FCM del dispositivo */
@@ -27860,7 +28033,7 @@ export interface components {
             idReserva: string;
             codigo: string;
             /** @enum {string} */
-            estado: "confirmada" | "en_camino" | "en_ejecucion" | "completada" | "cancelada";
+            estado: "agendada" | "confirmada" | "en_camino" | "en_ejecucion" | "completada" | "cancelada";
             /** @description Fecha ISO 8601 */
             fechaHora: string;
             categoria: string;
@@ -27896,6 +28069,7 @@ export interface components {
                 longitud: number | null;
             };
             cantidadHabitaciones: number | null;
+            /** @description BE-008: null mientras la reserva esté agendada */
             notas: string | null;
             desglose: {
                 precioCategoriaCentavos: number;
@@ -27907,6 +28081,7 @@ export interface components {
                 itbisCentavos: number;
                 totalCentavos: number;
             };
+            /** @description BE-008: null mientras la reserva esté agendada */
             pago: {
                 estado: string;
                 montoCobradoCentavos: number;
@@ -27920,6 +28095,12 @@ export interface components {
             horaLlegada: string | null;
             /** @description Hora en que el personal confirmó el inicio de la limpieza */
             horaInicio: string | null;
+            /** @description Fecha de creación de la reserva */
+            fechaCreacion: string;
+            /** @description Fecha del hito en_camino más reciente (si hubo reasignación) */
+            fechaEnCamino: string | null;
+            /** @description Hora de finalización real del servicio */
+            horaFin: string | null;
             motivoCancelacion: string | null;
             /** @description Verificado, activo, disponible, con la categoría, horario compatible y libre */
             personalSugerido: {
@@ -28046,6 +28227,8 @@ export interface components {
             duracionMinutos: number;
             descripcion?: string | null;
             activo?: boolean;
+            precioReferencialCentavos: number | null;
+            duracionReferencialMinutos: number | null;
         };
         ServiciosAdicionales: {
             elementos: {
@@ -28126,6 +28309,11 @@ export interface components {
             /** @enum {string} */
             abiertoPor: "hogar" | "empresa";
             idAdministradorAsignado: string | null;
+            empresa: {
+                /** Format: uuid */
+                idEmpresa: string;
+                nombreComercial: string;
+            } | null;
             idUsuario: string | null;
             idResponsable: string | null;
             resolucion: string | null;
