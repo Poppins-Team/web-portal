@@ -662,4 +662,247 @@ describe('M08-V08/V05 · Reseñas e historial', () => {
   });
 });
 
+/* ------------------------------ V12 a V16 · gestión: lo común (un motivo, cambios sin guardar) ------------------------------ */
+
+const S_PIANTINI = uuid(166);
+const zonasDe = (...extra: Array<Record<string, unknown>>) => [
+  { idZona: ZONA, zona: 'Naco', provincia: 'Distrito Nacional', personal: 0, idSector: S_NACO },
+  ...extra,
+];
+
+/** Lo que pide «Datos, logo y zonas», más lo que cada prueba agregue. */
+function apiDatos(extra: Record<string, Respuesta> = {}, sobreFicha: Record<string, unknown> = {}) {
+  return apiEmpresa(
+    {
+      'GET /catalogo/sectores': {
+        elementos: [
+          { idSector: S_NACO, nombre: 'Naco', provincia: 'Distrito Nacional' },
+          { idSector: S_PIANTINI, nombre: 'Piantini', provincia: 'Distrito Nacional' },
+        ],
+      },
+      [`GET ${base}/zonas`]: zonasDe(),
+      ...extra,
+    },
+    sobreFicha
+  );
+}
+
+const abrirGestion = (seccion: string) => abrir(`/admin/empresas/${EMPRESA}/gestion/${seccion}`);
+const guardarCambios = () => screen.getByRole('button', { name: 'Guardar cambios' });
+
+/** Escribe el motivo en el diálogo único del guardado y confirma. */
+async function confirmarMotivo(motivo = MOTIVO) {
+  const dialogo = await screen.findByRole('dialog', { name: 'Motivo del cambio' });
+  fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: motivo } });
+  fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar con este motivo' }));
+}
+
+describe('M08-V12 a V16 · Gestionar empresa: permisos y un solo motivo', () => {
+  it('sin manage_companies la ruta lleva al perfil y no pide nada de gestión', async () => {
+    sesionAdmin('soporte');
+    api = apiDatos();
+    abrirGestion('datos');
+    await waitFor(() => expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}`));
+    expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument();
+    expect(peticiones('GET', '/zonas')).toHaveLength(0);
+  });
+
+  it('una sección que no existe lleva a «Datos, logo y zonas»', async () => {
+    sesionAdmin('operaciones');
+    api = apiDatos();
+    abrirGestion('inventada');
+    await waitFor(() => expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}/gestion/datos`));
+  });
+
+  it('«Guardar cambios» espera un cambio; un solo motivo (5 a 500) para todo; manda solo lo que cambió y vuelve al perfil', async () => {
+    sesionAdmin('operaciones');
+    api = apiDatos({ [`PATCH ${base}`]: ejemplo('PATCH', '/admin/empresas/{id}') });
+    abrirGestion('datos');
+    const telefono = await screen.findByLabelText(/Teléfono de contacto/);
+    expect(guardarCambios()).toBeDisabled();
+    expect(screen.getByText('Cambios sin guardar')).not.toHaveClass('on');
+
+    fireEvent.change(telefono, { target: { value: '809-555-0199' } });
+    expect(guardarCambios()).toBeEnabled();
+    expect(screen.getByText('Cambios sin guardar')).toHaveClass('on');
+    fireEvent.click(guardarCambios());
+
+    const dialogo = await screen.findByRole('dialog', { name: 'Motivo del cambio' });
+    expect(dialogo).toHaveTextContent('Vas a guardar cambios en «Datos, logo y zonas» de Limpieza Brillante');
+    fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: 'corto' } });
+    fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: 'sí' } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar con este motivo' }));
+    expect(await within(dialogo).findByText(/al menos 5 caracteres/)).toBeInTheDocument();
+    expect(peticiones('PATCH')).toHaveLength(0);
+
+    fireEvent.change(within(dialogo).getByLabelText(/Motivo/), { target: { value: MOTIVO } });
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Guardar con este motivo' }));
+    await waitFor(() => expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}`));
+    expect(peticiones('PATCH')).toHaveLength(1);
+    expect(peticiones('PATCH')[0].cuerpo).toEqual({ telefonoContacto: '809-555-0199', motivo: MOTIVO });
+    expect(avisos()).toContain('Guardamos los cambios de Limpieza Brillante. Quedó en la bitácora.');
+  });
+
+  it('con view_audit_log, al guardar abre el historial', async () => {
+    sesionAdmin('superadmin');
+    api = apiDatos({ [`PATCH ${base}`]: ejemplo('PATCH', '/admin/empresas/{id}') });
+    abrirGestion('datos');
+    fireEvent.change(await screen.findByLabelText(/Dirección fiscal/), { target: { value: 'Calle Nueva 5' } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo();
+    await waitFor(() => expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}?tab=historial`));
+  });
+
+  it('un RNC con 8 dígitos no se envía y se explica; la descripción vacía viaja como null', async () => {
+    sesionAdmin('operaciones');
+    api = apiDatos({ [`PATCH ${base}`]: ejemplo('PATCH', '/admin/empresas/{id}') }, { descripcion: 'Limpiamos casas' });
+    abrirGestion('datos');
+    const rnc = await screen.findByLabelText(/^RNC/);
+    fireEvent.change(rnc, { target: { value: '12345678' } });
+    fireEvent.click(guardarCambios());
+    expect(await screen.findByText('El RNC debe tener 9 u 11 dígitos.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Motivo del cambio' })).not.toBeInTheDocument();
+    expect(peticiones('PATCH')).toHaveLength(0);
+
+    fireEvent.change(rnc, { target: { value: '101234567' } });
+    fireEvent.change(screen.getByLabelText('Descripción'), { target: { value: '' } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo();
+    await waitFor(() => expect(peticiones('PATCH')).toHaveLength(1));
+    expect(peticiones('PATCH')[0].cuerpo).toEqual({ descripcion: null, motivo: MOTIVO });
+  });
+
+  it('salir con cambios pide confirmación: «Seguir editando» se queda y «Descartar cambios» sale sin enviar nada', async () => {
+    sesionAdmin('operaciones');
+    api = apiDatos();
+    abrirGestion('datos');
+    fireEvent.change(await screen.findByLabelText(/Teléfono de contacto/), { target: { value: '809-555-0199' } });
+    fireEvent.click(screen.getByRole('link', { name: /Cancelar/ }));
+    const aviso = await screen.findByRole('dialog', { name: 'Tienes cambios sin guardar' });
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Seguir editando' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tienes cambios sin guardar' })).not.toBeInTheDocument());
+    expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}/gestion/datos`);
+
+    fireEvent.click(screen.getByRole('link', { name: /Cancelar/ }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Tienes cambios sin guardar' })).getByRole('button', { name: 'Descartar cambios' }));
+    await waitFor(() => expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}`));
+    expect(escrituras()).toHaveLength(0);
+  });
+
+  it('sin cambios, Cancelar sale sin preguntar', async () => {
+    sesionAdmin('operaciones');
+    api = apiDatos();
+    abrirGestion('datos');
+    fireEvent.click(await screen.findByRole('link', { name: /Cancelar/ }));
+    await waitFor(() => expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}`));
+  });
+
+  it('si un paso falla a medias, dice cuál y al reintentar no repite el que ya salió', async () => {
+    sesionAdmin('operaciones');
+    let altas = 0;
+    api = apiDatos({
+      [`PATCH ${base}`]: ejemplo('PATCH', '/admin/empresas/{id}'),
+      [`POST ${base}/zonas`]: () => {
+        altas += 1;
+        return altas === 1 ? new ErrorFalso(409, 'duplicate_zone', 'Ya cubre esa zona') : ejemplo('POST', '/admin/empresas/{id}/zonas');
+      },
+    });
+    abrirGestion('datos');
+    fireEvent.change(await screen.findByLabelText(/Teléfono de contacto/), { target: { value: '809-555-0199' } });
+    fireEvent.click(screen.getByRole('button', { name: /Agregar zona/ }));
+    const selectores = screen.getAllByLabelText('Sector');
+    fireEvent.change(selectores[selectores.length - 1], { target: { value: S_PIANTINI } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo();
+    const alerta = await screen.findByRole('alert');
+    expect(alerta).toHaveTextContent('Agregar la zona Piantini');
+    expect(peticiones('PATCH')).toHaveLength(1);
+    expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}/gestion/datos`);
+
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo();
+    await waitFor(() => expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}`));
+    expect(peticiones('PATCH')).toHaveLength(1);
+    expect(peticiones('POST', '/zonas')).toHaveLength(2);
+  });
+});
+
+/* ------------------------------ V13 · zonas, P04 logo y P05 cuenta ------------------------------ */
+
+describe('M08-V13 · Zonas, logo (P04) y cuenta (P05)', () => {
+  it('agrega, cambia y borra zonas con el mismo motivo; la zona con personal no se borra', async () => {
+    sesionAdmin('operaciones');
+    const otra = uuid(167);
+    api = apiDatos({
+      [`GET ${base}/zonas`]: zonasDe({ idZona: otra, zona: 'Piantini', provincia: 'Distrito Nacional', personal: 2, idSector: S_PIANTINI }),
+      [`POST ${base}/zonas`]: ejemplo('POST', '/admin/empresas/{id}/zonas'),
+      [`PATCH ${base}/zonas/${ZONA}`]: ejemplo('PATCH', '/admin/empresas/{id}/zonas/{idZona}'),
+      [`DELETE ${base}/zonas/${ZONA}`]: undefined,
+    });
+    abrirGestion('datos');
+    await screen.findByText('Zona 2');
+    const eliminar = screen.getAllByRole('button', { name: 'Eliminar' });
+    expect(eliminar[0]).toBeEnabled();
+    expect(eliminar[1]).toBeDisabled();
+    fireEvent.click(eliminar[0]);
+    fireEvent.click(screen.getByRole('button', { name: /Agregar zona/ }));
+    // Sin sector elegido no se guarda.
+    fireEvent.click(guardarCambios());
+    await waitFor(() => expect(avisos()).toContain('Elige el sector de cada zona nueva.'));
+    expect(screen.queryByRole('dialog', { name: 'Motivo del cambio' })).not.toBeInTheDocument();
+
+    const selectores = screen.getAllByLabelText('Sector');
+    fireEvent.change(selectores[selectores.length - 1], { target: { value: S_NACO } });
+    fireEvent.click(guardarCambios());
+    await confirmarMotivo();
+    await waitFor(() => expect(urlActual()).toBe(`/admin/empresas/${EMPRESA}`));
+    expect(peticiones('DELETE', '/zonas/').map((p) => p.cuerpo)).toEqual([{ motivo: MOTIVO }]);
+    expect(peticiones('POST', '/zonas')[0].cuerpo).toEqual({ idSector: S_NACO, motivo: MOTIVO });
+  });
+
+  it('P04: pide la imagen y el motivo; rechaza lo que no es JPG o PNG y sube el logo como multipart con el motivo', async () => {
+    sesionAdmin('operaciones');
+    api = apiDatos({ [`PUT ${base}/logo`]: ejemplo('PUT', '/admin/empresas/{id}/logo') });
+    abrirGestion('datos');
+    fireEvent.click(await screen.findByRole('button', { name: /Subir logo/ }));
+    const cajon = await screen.findByRole('dialog', { name: 'Subir logo' });
+    const entrada = cajon.querySelector('input[name="logo"]') as HTMLInputElement;
+    fireEvent.change(within(cajon).getByLabelText(/Motivo/), { target: { value: 'Logo nuevo de la empresa' } });
+    fireEvent.click(within(cajon).getByRole('button', { name: 'Subir' }));
+    await waitFor(() => expect(avisos()).toContain('Elige la imagen.'));
+
+    fireEvent.change(entrada, { target: { files: [new File(['gif'], 'logo.gif', { type: 'image/gif' })] } });
+    fireEvent.click(within(cajon).getByRole('button', { name: 'Subir' }));
+    expect(await within(cajon).findByText('El logo debe ser una imagen JPG o PNG.')).toBeInTheDocument();
+    expect(peticiones('PUT')).toHaveLength(0);
+
+    fireEvent.change(entrada, { target: { files: [new File(['png'], 'logo.png', { type: 'image/png' })] } });
+    fireEvent.click(within(cajon).getByRole('button', { name: 'Subir' }));
+    await waitFor(() => expect(peticiones('PUT', '/logo')).toHaveLength(1));
+    expect(peticiones('PUT', '/logo')[0].formData?.get('motivo')).toBe('Logo nuevo de la empresa');
+    expect(peticiones('PUT', '/logo')[0].formData?.get('logo')).toBeInstanceOf(File);
+    await waitFor(() => expect(avisos()).toContain('Subimos el logo de Limpieza Brillante.'));
+  });
+
+  it('P05: el número se escribe dos veces; viaja completo con el banco y el motivo; el contrato exige 6 a 20 dígitos', async () => {
+    sesionAdmin('operaciones');
+    api = apiDatos({ [`PATCH ${base}`]: ejemplo('PATCH', '/admin/empresas/{id}') });
+    abrirGestion('datos');
+    fireEvent.click(await screen.findByRole('button', { name: /Cambiar cuenta/ }));
+    const cajon = await screen.findByRole('dialog', { name: 'Cambiar cuenta para liquidaciones' });
+    fireEvent.change(within(cajon).getByLabelText(/Banco/), { target: { value: 'Banreservas' } });
+    fireEvent.change(within(cajon).getByLabelText(/Número de cuenta nuevo/), { target: { value: '123456789' } });
+    fireEvent.change(within(cajon).getByLabelText(/Repite el número/), { target: { value: '123456780' } });
+    fireEvent.change(within(cajon).getByLabelText(/Motivo/), { target: { value: 'Cambió de banco' } });
+    fireEvent.click(within(cajon).getByRole('button', { name: 'Guardar cuenta' }));
+    await waitFor(() => expect(avisos()).toContain('Los dos números no coinciden.'));
+    expect(peticiones('PATCH')).toHaveLength(0);
+
+    fireEvent.change(within(cajon).getByLabelText(/Repite el número/), { target: { value: '123456789' } });
+    fireEvent.click(within(cajon).getByRole('button', { name: 'Guardar cuenta' }));
+    await waitFor(() => expect(peticiones('PATCH')).toHaveLength(1));
+    expect(peticiones('PATCH')[0].cuerpo).toEqual({ banco: 'Banreservas', numeroCuenta: '123456789', motivo: 'Cambió de banco' });
+  });
+});
+
 void [CUPO, CATEGORIA, PAGO, DOC, ANA, OTRA_ZONA, PERSONAL_OTRA_EMPRESA];
