@@ -24,6 +24,8 @@ interface DrawerProps {
   motivo?: boolean | string;
   motivoAuto?: string;
   isLoading?: boolean;
+  /** Cambios sin guardar que no son campos del formulario (los días marcados de un calendario): cuentan igual al cerrar. */
+  conCambios?: boolean;
 }
 
 export const Drawer: React.FC<DrawerProps> = ({
@@ -45,6 +47,7 @@ export const Drawer: React.FC<DrawerProps> = ({
   motivo,
   motivoAuto,
   isLoading,
+  conCambios = false,
 }) => {
   const id = React.useId();
   const cuerpoRef = useRef<HTMLDivElement>(null);
@@ -55,16 +58,20 @@ export const Drawer: React.FC<DrawerProps> = ({
   const [showConfirmDirty, setShowConfirmDirty] = useState(false);
   const previousActiveElement = useRef<HTMLElement | null>(null);
 
+  // Solo importa si hay acción de confirmar, no su identidad: un panel con campos controlados crea una función nueva en
+  // cada render y el efecto de apertura (foco, «sin cambios») no debe repetirse por eso.
+  const conConfirmar = Boolean(onConfirm);
+
   const placeholderMotivo = typeof motivo === 'string' ? motivo : 'Ej.: Lo pidió la empresa por el ticket TCK-0418.';
 
   const intentarCerrar = useCallback(() => {
     if (document.querySelector('.dlg-bg')) return;
-    if (sucio && !readOnly) {
+    if ((sucio || conCambios) && !readOnly) {
       setShowConfirmDirty(true);
       return;
     }
     onClose();
-  }, [sucio, readOnly, onClose]);
+  }, [sucio, conCambios, readOnly, onClose]);
 
   const handleConfirmDirty = useCallback((confirmado: boolean) => {
     setShowConfirmDirty(false);
@@ -153,7 +160,7 @@ export const Drawer: React.FC<DrawerProps> = ({
       );
       if (focusable) {
         focusable.focus();
-      } else if (!readOnly && onConfirm) {
+      } else if (!readOnly && conConfirmar) {
         const btn = document.querySelector('[data-drw="si"]') as HTMLElement;
         btn?.focus();
       } else {
@@ -167,7 +174,7 @@ export const Drawer: React.FC<DrawerProps> = ({
       document.body.classList.remove('drw-open');
       previousActiveElement.current?.focus();
     };
-  }, [isOpen, readOnly, onConfirm]);
+  }, [isOpen, readOnly, conConfirmar]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

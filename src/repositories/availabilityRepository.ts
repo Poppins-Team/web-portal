@@ -3,7 +3,7 @@ import { IAvailabilityRepository } from './contracts';
 import { apiClient, construirRuta, RUTAS } from '@/lib/api';
 import type { Peticion, Respuesta } from '@/lib/api/tipos';
 import { refPersonal } from '@/lib/api/mapeo';
-import { fechaSD, horaSD, isoSD } from '@/utils/dates';
+import { addDays, fechaSD, horaSD, isoSD, parseLocalDate, toISODate } from '@/utils/dates';
 import { ConDestino } from './destinoEmpresa';
 
 type ApiAgenda = Respuesta<'/empresa/agenda', 'get'>;
@@ -73,25 +73,53 @@ function mapCupo(c: ApiAgenda['cupos'][number]): AgendaSlot {
   };
 }
 
+/** `GET /empresa/agenda` acepta como máximo 31 días por consulta (400 con un rango mayor). */
+const DIAS_MAXIMOS_POR_CONSULTA = 31;
+
+/** Parte un rango de fechas (YYYY-MM-DD, ambas incluidas) en tramos de 31 días como mucho. */
+export function tramosDeAgenda(from: string, to: string): Array<{ from: string; to: string }> {
+  const tramos: Array<{ from: string; to: string }> = [];
+  const fin = parseLocalDate(to);
+  let inicio = parseLocalDate(from);
+  while (inicio <= fin) {
+    const final = addDays(inicio, DIAS_MAXIMOS_POR_CONSULTA - 1);
+    const hasta = final < fin ? final : fin;
+    tramos.push({ from: toISODate(inicio), to: toISODate(hasta) });
+    inicio = addDays(hasta, 1);
+  }
+  // Un rango al revés se pide tal cual: la API responde con su 400 y la pantalla lo muestra.
+  return tramos.length ? tramos : [{ from, to }];
+}
+
 /**
  * Agenda y cupos de la empresa (`/empresa/agenda`, `/empresa/cupos`). Los instantes se envían con el
  * desplazamiento de Santo Domingo (el contrato exige zona horaria).
  */
 export class AvailabilityRepository extends ConDestino implements IAvailabilityRepository {
+  /**
+   * La agenda del rango pedido. Un rango de más de 31 días (la cuadrícula de seis semanas de la vista Mes) se pide en
+   * tramos y se junta: la API rechaza un rango mayor.
+   */
   async getAgenda(range: { from: string; to: string; view: 'dia' | 'semana' | 'mes' }): Promise<Agenda> {
-    const res = await apiClient.get<ApiAgenda>(construirRuta(RUTAS.empresaAgenda), {
-      query: {
-        desde: isoSD(range.from, '00:00'),
-        hasta: isoSD(range.to, '23:59'),
-        vista: range.view,
-      },
-    });
+    const respuestas = await Promise.all(
+      tramosDeAgenda(range.from, range.to).map((tramo) =>
+        apiClient.get<ApiAgenda>(construirRuta(RUTAS.empresaAgenda), {
+          query: {
+            desde: isoSD(tramo.from, '00:00'),
+            hasta: isoSD(tramo.to, '23:59'),
+            vista: range.view,
+          },
+        })
+      )
+    );
+    const primera = respuestas[0];
+    const ultima = respuestas[respuestas.length - 1];
     return {
-      from: res.desde,
-      to: res.hasta,
-      view: res.vista,
-      slots: res.cupos.map(mapCupo),
-      unassigned: res.sinAsignar.map(mapReservaAgenda),
+      from: primera.desde,
+      to: ultima.hasta,
+      view: primera.vista,
+      slots: respuestas.flatMap((r) => r.cupos.map(mapCupo)),
+      unassigned: respuestas.flatMap((r) => r.sinAsignar.map(mapReservaAgenda)),
     };
   }
 

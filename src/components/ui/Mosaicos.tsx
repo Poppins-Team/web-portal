@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
-type ColorTile = 'wine' | 'ok' | 'warn' | 'bad' | 'info' | 'tang';
+type ColorTile = 'wine' | 'ok' | 'warn' | 'bad' | 'info' | 'tang' | 'neu';
 
 interface ItemMosaico {
   icono: React.ReactNode;
