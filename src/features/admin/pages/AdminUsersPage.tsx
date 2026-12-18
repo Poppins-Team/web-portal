@@ -47,7 +47,7 @@ const ORDEN: Array<[string, string]> = [
 /**
  * M07-V01 · Usuarios (`/admin/usuarios`): las cuentas de los cuatro roles, con los filtros del servidor en la URL (rol, estado, nivel, empresa,
  * alta desde, búsqueda `q` y orden). El número de cada chip es el `total` real con los demás filtros. Cada fila lleva «Ver» (el perfil es una
- * página: `/admin/usuarios/:rol/:id`), «Suspender o Reactivar» (`manage_accounts`) y «Eliminar» (`manage_admins`, como antes). «Nuevo hogar»
+ * página: `/admin/usuarios/:rol/:id`), «Suspender o Reactivar» (`manage_accounts`) y «Eliminar» (`manage_accounts`, como en el backend: superadmin y operaciones; las cuentas de administrador solo las elimina el superadmin). «Nuevo hogar»
  * (`manage_households`) y «Nuevo administrador» (`manage_admins`) abren sus paneles. `?id=rol.id` (el panel lateral de antes) lleva al perfil.
  */
 export const AdminUsersPage: React.FC = () => {
@@ -115,7 +115,8 @@ export const AdminUsersPage: React.FC = () => {
   const limpiar = () => url.set({ rol: undefined, estado: undefined, q: undefined, nivel: undefined, idEmpresa: undefined, desde: undefined, hasta: undefined, orden: undefined, direccion: undefined });
 
   const puedeSuspender = puede('manage_accounts');
-  const puedeEliminar = puede('manage_admins');
+  const puedeEliminar = puede('manage_accounts');
+  const puedeSobreAdmins = puede('manage_admins');
 
   const columnas: ColumnaTabla<UserAccount>[] = [
     {
@@ -181,7 +182,7 @@ export const AdminUsersPage: React.FC = () => {
                 {suspendida ? 'Reactivar' : 'Suspender'}
               </button>
             )}
-            {puedeEliminar && (
+            {puedeEliminar && (!esAdmin || puedeSobreAdmins) && (
               <button
                 type="button"
                 className="btn sm dg"

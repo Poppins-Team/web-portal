@@ -13,7 +13,8 @@ import { AVISO_CORREO_NO_ENVIADO } from '@/features/admin/hogares/comun';
 import { useUIStore } from '@/store/uiStore';
 import { instalarApiFalsa, ErrorFalso, type PeticionRegistrada } from './apiFalsa';
 import { ejemplo, ejemploPagina, uuid } from './contrato';
-import { sesionAdmin } from './sesiones';
+import { PERMISOS_NIVEL } from '@/features/admin/usuarios/comun';
+import { CAPACIDADES_SIMULADAS, sesionAdmin } from './sesiones';
 
 const HOGAR = uuid(120);
 const NUEVO = uuid(121);
@@ -217,7 +218,7 @@ describe('M07-V01 · Lista de usuarios', () => {
     expect(await screen.findByRole('heading', { name: 'Ana Pérez' })).toBeInTheDocument();
   });
 
-  it('cada nivel ve solo lo que puede hacer: soporte nada, operaciones suspende y crea hogares, superadmin todo', async () => {
+  it('cada nivel ve solo lo que puede hacer: soporte nada, operaciones suspende, elimina y crea hogares, superadmin todo', async () => {
     sesionAdmin('soporte');
     api = apiLista();
     abrir('/admin/usuarios');
@@ -232,8 +233,9 @@ describe('M07-V01 · Lista de usuarios', () => {
     await screen.findByText('Ana Pérez');
     expect(screen.getByRole('button', { name: 'Nuevo hogar' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Suspender' })).toBeInTheDocument();
+    // Eliminar usa el mismo permiso que suspender (`manage_accounts`: superadmin y operaciones).
+    expect(screen.getByRole('button', { name: 'Eliminar' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Nuevo administrador' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
     cleanup();
     api.restaurar();
 
@@ -253,6 +255,51 @@ describe('M07-V01 · Lista de usuarios', () => {
     await screen.findByText('Sara Mejía');
     expect(screen.getByRole('button', { name: 'Suspender' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
+  });
+});
+
+describe('M07-V01 · Eliminar cuentas (manage_accounts)', () => {
+  it('operaciones elimina cuentas de hogar, responsable y personal, pero no las de administrador', async () => {
+    sesionAdmin('operaciones');
+    api = instalarApiFalsa({
+      'GET /admin/cuentas': ejemploPagina('GET', '/admin/cuentas', { id: HOGAR, rol: 'hogar', nombres: 'Ana', apellidos: 'Pérez', estado: 'activa', nivel: null }),
+      [`DELETE /admin/cuentas/hogar/${HOGAR}`]: { resultado: 'eliminado' },
+    });
+    abrir('/admin/usuarios');
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    const d = await dialogo('¿Eliminar la cuenta de Ana Pérez?');
+    fireEvent.click(within(d).getByRole('button', { name: 'Sí, eliminar cuenta' }));
+    await waitFor(() => expect(peticiones('DELETE')).toHaveLength(1));
+    expect(peticiones('DELETE')[0].ruta).toBe(`/admin/cuentas/hogar/${HOGAR}`);
+    expect(avisos()).toContain('Cuenta eliminada correctamente.');
+    cleanup();
+    api.restaurar();
+
+    // La jerarquía del backend (`canManageAccount`): operaciones no toca administradores.
+    api = instalarApiFalsa({
+      'GET /admin/cuentas': ejemploPagina('GET', '/admin/cuentas', { id: ADMIN, rol: 'administrador', nombres: 'Luis', apellidos: 'Gómez', estado: null, nivel: 'soporte' }),
+    });
+    abrir('/admin/usuarios');
+    await screen.findByText('Luis Gómez');
+    expect(screen.queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
+  });
+
+  it('en el perfil, operaciones ve «Eliminar» y lo usa; soporte no lo ve', async () => {
+    sesionAdmin('operaciones');
+    api = instalarApiFalsa({ ...apiHogar(), [`DELETE /admin/cuentas/hogar/${HOGAR}`]: { resultado: 'eliminado' } });
+    abrir(`/admin/usuarios/hogar/${HOGAR}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Eliminar' }));
+    fireEvent.click(within(await dialogo('¿Eliminar la cuenta de Ana Pérez?')).getByRole('button', { name: 'Sí, eliminar cuenta' }));
+    await waitFor(() => expect(screen.getByTestId('url')).toHaveTextContent(/^\/admin\/usuarios$/));
+    expect(peticiones('DELETE')).toHaveLength(1);
+    cleanup();
+    api.restaurar();
+
+    sesionAdmin('soporte');
+    api = instalarApiFalsa(apiHogar());
+    abrir(`/admin/usuarios/hogar/${HOGAR}`);
+    await screen.findByRole('heading', { name: 'Ana Pérez' });
+    expect(screen.queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
   });
 });
 
@@ -352,9 +399,8 @@ describe('M07-V06 · Perfil del hogar', () => {
     abrir(`/admin/usuarios/hogar/${HOGAR}`);
     expect(await screen.findByRole('heading', { name: 'Ana Pérez' })).toBeInTheDocument();
     expect(screen.getByText('Volver a Usuarios')).toBeInTheDocument();
-    for (const nombre of ['Editar datos del hogar', 'Suspender cuenta']) expect(screen.getByRole('button', { name: nombre })).toBeInTheDocument();
+    for (const nombre of ['Editar datos del hogar', 'Suspender cuenta', 'Eliminar']) expect(screen.getByRole('button', { name: nombre })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver sus reservas' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Eliminar' })).not.toBeInTheDocument();
     for (const t of [/Información general/, /Direcciones/, /Teléfonos/, /Métodos de pago/, /Reservas/, /Tickets/, /Incidencias/, /Credenciales/]) {
       expect(await screen.findByRole('tab', { name: t })).toBeInTheDocument();
     }
@@ -638,6 +684,55 @@ describe('M07-P07 · Editar ficha del personal', () => {
     await waitFor(() => expect(peticiones('PATCH')).toHaveLength(1));
     expect(peticiones('PATCH')[0].cuerpo).toEqual({ apellidos: 'Díaz Peña', motivo: 'Corrige el apellido' });
     expect(avisos()).toContain('Guardamos la ficha. Quedó en la bitácora.');
+  });
+});
+
+/* ------------------------------ V05 · permisos del nivel ------------------------------ */
+
+/**
+ * Cómo se lee cada chip de «Permisos del nivel» en términos de capacidades del backend (`ADMIN_CAPABILITIES`): el chip sale si el nivel tiene
+ * todas las de `si` y ninguna de `no`. `CAPACIDADES_SIMULADAS` es la copia de esa tabla (backend c21f7e0).
+ */
+const CHIPS: Array<[string, string[], string[]?]> = [
+  ['Empresas', ['manage_companies', 'certify_companies']],
+  ['Empresas (lectura)', ['view_companies'], ['manage_companies']],
+  ['Verificaciones', ['view_verification_documents']],
+  ['Reservas', ['manage_bookings']],
+  ['Reservas (lectura)', ['view_bookings'], ['manage_bookings']],
+  ['Usuarios', ['manage_accounts', 'manage_households']],
+  ['Usuarios (lectura)', ['view_accounts'], ['manage_accounts']],
+  ['Personal de empresas', ['manage_staff']],
+  ['Catálogo y sectores', ['manage_catalog', 'manage_sectors']],
+  ['Soporte', ['support_operations']],
+  ['Avisos', ['send_notifications']],
+  ['Pagos y finanzas', ['finance_operations']],
+  ['Comisiones', ['finance_operations']],
+  ['Cargos y abonos', ['finance_adjustments']],
+  ['Pagos (lectura)', ['view_payments'], ['finance_operations']],
+  ['Reportes', ['view_reports']],
+  ['Configuración (lectura)', ['view_settings'], ['edit_settings']],
+];
+
+describe('M07-V05 · Permisos del nivel', () => {
+  it('la lista fija coincide con las capacidades de cada nivel en el backend', () => {
+    const todas = new Set(Object.values(CAPACIDADES_SIMULADAS).flat());
+    expect(new Set(CAPACIDADES_SIMULADAS.superadmin)).toEqual(todas);
+    expect(CAPACIDADES_SIMULADAS.superadmin).toContain('manage_admins');
+    expect(PERMISOS_NIVEL.superadmin).toEqual(['Todo el backoffice', 'Crear administradores', 'Cambiar niveles']);
+    for (const nivel of ['operaciones', 'soporte', 'finanzas'] as const) {
+      const tiene = new Set(CAPACIDADES_SIMULADAS[nivel]);
+      const esperado = CHIPS.filter(([, si, no = []]) => si.every((c) => tiene.has(c)) && !no.some((c) => tiene.has(c))).map(([etiqueta]) => etiqueta);
+      expect(PERMISOS_NIVEL[nivel], nivel).toEqual(esperado);
+    }
+  });
+
+  it('el perfil de un administrador de operaciones muestra esos permisos', async () => {
+    sesionAdmin('superadmin');
+    api = instalarApiFalsa({ [`GET /admin/cuentas/administrador/${ADMIN}`]: cuenta('administrador', ADMIN, { nombres: 'Daniela', apellidos: 'Rosario', estado: null, nivel: 'operaciones' }), 'GET /admin/bitacora': () => ejemploPagina('GET', '/admin/bitacora', {}, 2) });
+    abrir(`/admin/usuarios/administrador/${ADMIN}`);
+    await screen.findByRole('heading', { name: 'Daniela Rosario' });
+    const tarjeta = screen.getByText('Permisos del nivel').closest('section') as HTMLElement;
+    for (const chip of PERMISOS_NIVEL.operaciones) expect(within(tarjeta).getByText(chip)).toBeInTheDocument();
   });
 });
 

@@ -72,12 +72,17 @@ export const DESCRIPCION_NIVEL: Array<[Exclude<AdminRole, 'superadmin'>, string]
   ['finanzas', 'Pagos, liquidaciones, comisiones y reportes'],
 ];
 
-/** «Permisos del nivel»: lista descriptiva del prototipo; no sale de la API (la API solo dice las capacidades de quien inició sesión). */
+/**
+ * «Permisos del nivel»: lista descriptiva de lo que puede hacer cada nivel. No sale de la API (`GET /yo` solo dice las capacidades de quien
+ * inició sesión, no las de la cuenta que se mira), así que se escribe aquí. Se contrastó con `ADMIN_CAPABILITIES` del backend
+ * (`src/domain/identity/authorization.ts`, rama `feature/poppins-backend-update`, c21f7e0) y la prueba `M07-V05` la vuelve a comparar con la
+ * copia de esa tabla que usan las pruebas (`CAPACIDADES_SIMULADAS`): si el backend cambia un nivel, hay que actualizar las dos.
+ */
 export const PERMISOS_NIVEL: Record<AdminRole, string[]> = {
   superadmin: ['Todo el backoffice', 'Crear administradores', 'Cambiar niveles'],
-  operaciones: ['Empresas', 'Reservas', 'Usuarios', 'Verificaciones'],
-  finanzas: ['Pagos y finanzas', 'Comisiones', 'Reportes'],
-  soporte: ['Soporte', 'Usuarios (lectura)', 'Reservas (lectura)'],
+  operaciones: ['Empresas', 'Verificaciones', 'Reservas', 'Usuarios', 'Personal de empresas', 'Catálogo y sectores', 'Soporte', 'Avisos', 'Pagos (lectura)', 'Reportes', 'Configuración (lectura)'],
+  soporte: ['Empresas (lectura)', 'Reservas (lectura)', 'Usuarios (lectura)', 'Soporte', 'Avisos', 'Pagos (lectura)', 'Reportes', 'Configuración (lectura)'],
+  finanzas: ['Empresas (lectura)', 'Reservas (lectura)', 'Pagos y finanzas', 'Comisiones', 'Cargos y abonos', 'Reportes', 'Configuración (lectura)'],
 };
 
 /** Entidad con la que la bitácora anota cada rol (`entityOf` del backend). */

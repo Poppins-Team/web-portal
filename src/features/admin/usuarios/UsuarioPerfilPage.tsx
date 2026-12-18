@@ -87,7 +87,7 @@ const PerfilCargado: React.FC<{ cuenta: UserAccountDetail; recargar: () => void 
   const puedeCredenciales = puede('manage_accounts') && (!esAdmin || puede('manage_admins'));
   const puedeEditar = esHogar ? puede('manage_households') : rol === 'responsable' ? puede('manage_companies') : esPersonal ? puede('manage_staff') : false;
   const puedeSuspender = puede('manage_accounts');
-  const puedeEliminar = puede('manage_admins');
+  const puedeEliminar = puede('manage_accounts') && (!esAdmin || puede('manage_admins'));
 
   const acciones = useAccionesCuenta((hecho) => (hecho === 'eliminar' ? navigate('/admin/usuarios', { replace: true }) : recargar()));
 
