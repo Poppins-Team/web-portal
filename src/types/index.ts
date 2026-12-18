@@ -210,6 +210,9 @@ export interface CatalogService {
   /** RD$; `null` si la empresa no la ofrece. */
   price: number | null;
   durationMinutes: number | null;
+  /** Referencia de Poppins para la categoría (BE-005): RD$ y minutos, o `null` si el catálogo no los define. */
+  referencePrice: number | null;
+  referenceMinutes: number | null;
 }
 
 /** Cambios a la oferta de una categoría (`PUT /empresa/servicios/{id}`). Al ofrecerla, precio y duración son obligatorios. */
