@@ -42,7 +42,7 @@ import { AdminSupportPage } from '@/features/admin/pages/AdminSupportPage';
 import { AdminReviewsPage } from '@/features/admin/pages/AdminReviewsPage';
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
 import { AdminReportsPage } from '@/features/admin/pages/AdminReportsPage';
-import { AdminConfigPage } from '@/features/admin/pages/AdminConfigPage';
+import { AdminConfiguracionPage } from '@/features/admin/configuracion/AdminConfiguracionPage';
 import { AdminFinancesPage } from '@/features/admin/pages/AdminFinancesPage';
 
 // Avisos y Mi cuenta, comunes a los dos portales (X3)
@@ -119,7 +119,7 @@ export const router = createBrowserRouter([
       { path: 'resenas', element: <AdminReviewsPage /> }, // A09
       { path: 'auditoria', element: <AdminAuditPage /> }, // A10
       { path: 'reportes', element: <AdminReportsPage /> }, // A11
-      { path: 'configuracion', element: <AdminConfigPage /> }, // A12
+      { path: 'configuracion', element: <AdminConfiguracionPage /> }, // A12 · M15-V01/V02/V03
       { path: 'avisos', element: <AvisosAdminPage /> },
       { path: 'cuenta', element: <CuentaAdminPage /> },
       { path: '*', element: <NotFound /> },

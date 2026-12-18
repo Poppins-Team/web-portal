@@ -20,7 +20,7 @@ import { AdminBookingsPage } from '@/features/admin/pages/AdminBookingsPage';
 import { AdminSupportPage } from '@/features/admin/pages/AdminSupportPage';
 import { AdminFinancesPage } from '@/features/admin/pages/AdminFinancesPage';
 import { AdminReportsPage } from '@/features/admin/pages/AdminReportsPage';
-import { AdminConfigPage } from '@/features/admin/pages/AdminConfigPage';
+import { AdminConfiguracionPage } from '@/features/admin/configuracion/AdminConfiguracionPage';
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
 import { AdminCatalogPage } from '@/features/admin/pages/AdminCatalogPage';
 import type { AdminRole } from '@/features/admin/types';
@@ -52,6 +52,7 @@ const fila = (superadmin: Acceso, operaciones: Acceso, soporte: Acceso, finanzas
 /** El Anexo A de la ORDEN-ALAN-WEB-5, tal cual (la fila de personal y de pagos se lee por separado abajo). */
 const ANEXO_A = {
   'Sectores y catálogo': fila('Todo', 'Todo', 'Ver', 'Ver'),
+  Sectores: fila('Todo', 'Todo', 'Ver', 'Ver'),
   Hogares: fila('Todo', 'Todo', 'Ver', '—'),
   'Empresas, responsables, personal': fila('Todo', 'Todo', 'Ver', 'Ver'), // finanzas: solo empresas
   'Verificaciones y certificación': fila('Todo', 'Todo', '—', '—'),
@@ -72,6 +73,8 @@ const ANEXO_A = {
 const DESVIACIONES: Partial<Record<keyof typeof ANEXO_A, Partial<Record<AdminRole, Acceso>>>> = {
   // El backend lee sectores con `manage_sectors` y el catálogo con `manage_catalog`: solo superadmin y operaciones.
   'Sectores y catálogo': { soporte: '—', finanzas: '—' },
+  // La pestaña Sectores de Configuración se oculta sin `manage_sectors`: la pantalla se ve (`view_settings`) pero sin «Nuevo sector».
+  // (Antes los sectores estaban en Catálogo, que pide `manage_catalog`.)
   // `view_settings` es de los cuatro niveles: leen la configuración en solo lectura.
   Configuración: { operaciones: 'Ver', soporte: 'Ver', finanzas: 'Ver' },
   // `GET /admin/cuentas` pide `view_accounts` sea cual sea el `rol`: operaciones y soporte también listan a los
@@ -88,7 +91,9 @@ interface Pantalla {
 }
 
 const PANTALLAS: Pantalla[] = [
-  { area: 'Sectores y catálogo', ruta: '/admin/servicios?vista=sectores', pagina: <AdminCatalogPage />, escritura: [/\+ Nuevo sector/] },
+  { area: 'Sectores y catálogo', ruta: '/admin/servicios', pagina: <AdminCatalogPage />, escritura: [/Nueva categoría/] },
+  // M15: los sectores pasaron a Configuración; sin `manage_sectors` la pestaña no aparece y la pantalla queda en solo lectura.
+  { area: 'Sectores', ruta: '/admin/configuracion?tab=sectores', pagina: <AdminConfiguracionPage />, escritura: [/Nuevo sector/] },
   { area: 'Hogares', ruta: '/admin/usuarios', pagina: <AdminUsersPage />, escritura: [/Nuevo hogar/] },
   { area: 'Empresas, responsables, personal', ruta: '/admin/empresas', pagina: <AdminCompaniesPage />, escritura: [/Nueva empresa/] },
   { area: 'Verificaciones y certificación', ruta: '/admin/verificaciones', pagina: <AdminVerificationsPage />, escritura: [] },
@@ -108,7 +113,7 @@ const PANTALLAS: Pantalla[] = [
   },
   { area: 'Reportes', ruta: '/admin/reportes', pagina: <AdminReportsPage />, escritura: [] },
   { area: 'Administradores', ruta: '/admin/usuarios', pagina: <AdminUsersPage />, escritura: [/Nuevo administrador/] },
-  { area: 'Configuración', ruta: '/admin/configuracion', pagina: <AdminConfigPage />, escritura: [/Guardar configuración/] },
+  { area: 'Configuración', ruta: '/admin/configuracion', pagina: <AdminConfiguracionPage />, escritura: [/Guardar cambios/] },
   { area: 'Bitácora', ruta: '/admin/auditoria', pagina: <AdminAuditPage />, escritura: [] },
 ];
 

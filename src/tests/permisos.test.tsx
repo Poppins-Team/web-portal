@@ -9,7 +9,7 @@ import React from 'react';
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { AdminLayout } from '@/features/admin/AdminLayout';
-import { AdminConfigPage } from '@/features/admin/pages/AdminConfigPage';
+import { AdminConfiguracionPage } from '@/features/admin/configuracion/AdminConfiguracionPage';
 import type { AdminRole } from '@/features/admin/types';
 import { instalarApiFalsa } from './apiFalsa';
 import { ejemplo } from './contrato';
@@ -69,14 +69,14 @@ describe('PW-36 · Menú, rutas y botones según las capacidades de GET /yo', ()
   it('el botón de guardar la configuración solo aparece con edit_settings', async () => {
     api = instalarApiFalsa({ 'GET /admin/configuracion': ejemplo('GET', '/admin/configuracion') });
     sesionAdmin('superadmin');
-    const { unmount } = backoffice('/admin/configuracion', <AdminConfigPage />);
-    expect(await screen.findByRole('button', { name: 'Guardar configuración' })).toBeInTheDocument();
+    const { unmount } = backoffice('/admin/configuracion', <AdminConfiguracionPage />);
+    expect(await screen.findByRole('button', { name: 'Guardar cambios' })).toBeInTheDocument();
     unmount();
 
     sesionAdmin('operaciones');
-    backoffice('/admin/configuracion', <AdminConfigPage />);
+    backoffice('/admin/configuracion', <AdminConfiguracionPage />);
     expect(await screen.findByText('Solo lectura')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Guardar configuración' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument();
   });
 
   it('no queda matriz local de permisos en src/ (regla 1)', () => {
