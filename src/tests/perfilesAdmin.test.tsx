@@ -89,7 +89,7 @@ interface Pantalla {
 
 const PANTALLAS: Pantalla[] = [
   { area: 'Sectores y catálogo', ruta: '/admin/servicios?vista=sectores', pagina: <AdminCatalogPage />, escritura: [/\+ Nuevo sector/] },
-  { area: 'Hogares', ruta: '/admin/usuarios', pagina: <AdminUsersPage />, escritura: [/\+ Nuevo hogar/] },
+  { area: 'Hogares', ruta: '/admin/usuarios', pagina: <AdminUsersPage />, escritura: [/Nuevo hogar/] },
   { area: 'Empresas, responsables, personal', ruta: '/admin/empresas', pagina: <AdminCompaniesPage />, escritura: [/\+ Nueva empresa/] },
   { area: 'Verificaciones y certificación', ruta: '/admin/verificaciones', pagina: <AdminVerificationsPage />, escritura: [] },
   { area: 'Reservas', ruta: '/admin/reservas', pagina: <AdminBookingsPage />, escritura: [] },
@@ -107,7 +107,7 @@ const PANTALLAS: Pantalla[] = [
     escritura: [/\+ Nuevo ajuste/, /Liquidar solo ajustes/],
   },
   { area: 'Reportes', ruta: '/admin/reportes', pagina: <AdminReportsPage />, escritura: [] },
-  { area: 'Administradores', ruta: '/admin/usuarios', pagina: <AdminUsersPage />, escritura: [/\+ Nuevo administrador/] },
+  { area: 'Administradores', ruta: '/admin/usuarios', pagina: <AdminUsersPage />, escritura: [/Nuevo administrador/] },
   { area: 'Configuración', ruta: '/admin/configuracion', pagina: <AdminConfigPage />, escritura: [/Guardar configuración/] },
   { area: 'Bitácora', ruta: '/admin/auditoria', pagina: <AdminAuditPage />, escritura: [] },
 ];

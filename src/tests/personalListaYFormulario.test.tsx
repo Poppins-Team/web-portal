@@ -186,7 +186,12 @@ describe('M06-V01 · Lista del personal', () => {
 
   it('si la API falla muestra el error con «Reintentar»', async () => {
     sesion();
-    abrirLista({ 'GET /empresa/personal': () => Promise.reject(new Error('x')) as never });
+    // El manejador lanza: el fetch falso rechaza y el cliente lo informa como error de red. (Un `Promise.reject` suelto, que nadie espera, salía como «Unhandled Rejection».)
+    abrirLista({
+      'GET /empresa/personal': (() => {
+        throw new Error('x');
+      }) as never,
+    });
     // Un error de red del fetch falso se informa igual que uno de la API.
     expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
   });
