@@ -70,6 +70,6 @@ Comparación lado a lado (fragmento a la izquierda, portal a la derecha) en [`do
 
 La API no ofrece asignar en lote ni filtrar la agenda por personal; «Asignar todo» hace una llamada por reserva (consulta, sugerencia y asignación), de una en una.
 
-## Pendiente
+## Prueba de humo
 
-Prueba de humo con la API real y con sesión de empresa (sección 1.1, punto 9 de `docs/prueba-de-humo.md`), de Randy. Hasta entonces el estado es «Implementado; pendiente prueba de humo con API real». No se hizo push.
+**Aprobada** (18-dic-2026): la prueba de humo de M04 con la API real y sesión de empresa (sección 1.1, punto 9 de `docs/prueba-de-humo.md`) se hizo sin observaciones. Las 14 filas `M04-*` de la matriz de cobertura pasan a «Implementado y verificado».
