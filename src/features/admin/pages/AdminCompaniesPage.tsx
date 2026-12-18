@@ -1,484 +1,251 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { adminCompanyRepo, adminVerificationRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { usePuede } from '../capacidades';
-import type { AdminCompanyDetail, CertificationStatus } from '../types';
-import { useListaServidor, useParamsUrl } from '../hooks';
-import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
-import { CampoBusqueda, RangoFechas, SelectorOrden } from '../components/Filtros';
-import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
-import { ReservasEnConflicto } from '../components/ReservasEnConflicto';
-import { reservasDelConflicto, type ReservaAsignada } from '@/features/staff/conflictos';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { useNavigate } from 'react-router-dom';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import React, { useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Building2, Eye } from 'lucide-react';
+import { PageHead } from '@/components/ui/PageHead';
+import { Conteos } from '@/components/ui/Mosaicos';
+import { Buscador } from '@/components/ui/Buscador';
+import { FiltrosEstado, type OpcionEstado } from '@/components/ui/FiltrosEstado';
+import { BotonLimpiar, CampoFiltro, FechaFiltro, SelectFiltro, TarjetaFiltros } from '@/components/ui/TarjetaFiltros';
+import { Tabla, type ColumnaTabla } from '@/components/ui/Tabla';
+import { Badge } from '@/components/ui/Badge';
+import { Avatar, Resaltado } from '@/components/ui/Persona';
+import { Estrellas } from '@/components/ui/Estrellas';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { getErrorMessage } from '@/lib/api';
+import { Paginador } from '@/components/ui/Paginador';
+import { TarjetaTablaEsqueleto } from '@/components/ui/EsqueletoPagina';
+import { ESTADO_EMPRESA } from '@/components/ui/estadosInsignia';
+import { useConsulta } from '@/hooks/useConsulta';
+import { useContadoresEstado } from '@/hooks/useContadoresEstado';
 import { showToast } from '@/utils/toast';
-import { formatDateShort, formatDateTime } from '@/utils/format';
+import { fechaLarga } from '@/utils/formato';
 import { fechaSD } from '@/utils/dates';
-import { BotonNuevo } from '../gestion/BotonNuevo';
-import { NuevaEmpresa } from '../empresas/NuevaEmpresa';
-import { GestionEmpresa } from '../empresas/GestionEmpresa';
-import { AVISO_CORREO_NO_ENVIADO } from '../hogares/comun';
+import { adminCompanyRepo, TAMANO_PAGINA_ADMIN } from '../services';
+import { usePuede } from '../capacidades';
+import { mensajeError } from '../components/Lista';
+import { useListaServidor, useParamsUrl } from '../hooks';
+import type { AdminCompany, CertificationStatus } from '../types';
+import { colorEmpresa, AVISO_CORREO_RESPONSABLE } from '../empresas/comun';
+import { PanelNuevaEmpresa } from '../empresas/PanelNuevaEmpresa';
 
-const ETIQUETA: Record<CertificationStatus, string> = {
-  pendiente: 'Pendiente',
-  certificada: 'Certificada',
-  suspendida: 'Suspendida',
-};
-
-const BADGE: Record<CertificationStatus, string> = {
-  pendiente: 'b-warn',
-  certificada: 'b-ok',
-  suspendida: 'b-wine',
-};
-
-const FILTROS: { valor: '' | CertificationStatus; etiqueta: string }[] = [
-  { valor: '', etiqueta: 'Todas' },
-  { valor: 'pendiente', etiqueta: 'Pendientes' },
-  { valor: 'certificada', etiqueta: 'Certificadas' },
-  { valor: 'suspendida', etiqueta: 'Suspendidas' },
+const ESTADOS: CertificationStatus[] = ['pendiente', 'certificada', 'suspendida'];
+const CHIPS: Array<[string, string]> = [
+  ['pendiente', 'Pendientes'],
+  ['certificada', 'Certificadas'],
+  ['suspendida', 'Suspendidas'],
 ];
 
-const ORDEN = [
-  { valor: 'fechaCreacion', etiqueta: 'Fecha de alta' },
-  { valor: 'nombreComercial', etiqueta: 'Nombre comercial' },
-  { valor: 'calificacion', etiqueta: 'Calificación' },
+const ORDEN: Array<[string, string]> = [
+  ['', 'Fecha de alta'],
+  ['nombreComercial', 'Nombre comercial'],
+  ['calificacion', 'Calificación'],
 ];
 
 /**
- * A04 · Certificación de empresas (/admin/empresas). Estado, búsqueda (`q`: nombre, razón social,
- * RNC o correo), rango de alta, orden y página van al servidor y quedan en la URL. El detalle se abre
- * en un panel lateral (`?id=`) con sus acciones y el historial de la bitácora. Al rechazar, la empresa
- * permanece en `pendiente`.
+ * M08-V01 · Empresas (`/admin/empresas`). Estado, búsqueda `q` (nombre, razón social, RNC o correo), alta desde, orden y página van al servidor y
+ * quedan en la URL; el número de cada chip es el `total` real con los demás filtros. La columna «Personal» sale de `totalPersonal` (BE-002). «Nueva
+ * empresa» (`manage_companies`) abre el alta asistida. El perfil es una página (`/admin/empresas/:id`); `?id=` del panel de antes lleva a ella.
  *
- * Y4 (BACKEND-3 G4): "+ Nueva empresa" (alta asistida, `manage_companies`) y, en el detalle, la gestión de la empresa
- * con las pantallas del portal (datos, logo, documentos, zonas, servicios, cupos y responsables), siempre con motivo.
+ * La API no manda la comisión de cada empresa en la lista (solo en el detalle), así que la columna «Comisión» del prototipo no se muestra aquí.
  */
 export const AdminCompaniesPage: React.FC = () => {
   const puede = usePuede();
   const url = useParamsUrl();
   const navigate = useNavigate();
+
   const estado = url.get('estado') as '' | CertificationStatus;
   const q = url.get('q');
   const desde = url.get('desde');
   const hasta = url.get('hasta');
   const orden = url.get('orden');
   const direccion = url.get('direccion');
-
-  const lista = useListaServidor(
-    () =>
-      adminCompanyRepo.list({
-        estado: estado || undefined,
-        q,
-        desde,
-        hasta,
-        orden: (orden || undefined) as 'fechaCreacion' | undefined,
-        direccion: (direccion || undefined) as 'asc' | undefined,
-        pagina: url.pagina,
-        limite: TAMANO_PAGINA_ADMIN,
-      }),
-    `${estado}|${q}|${desde}|${hasta}|${orden}|${direccion}|${url.pagina}`
-  );
-
-  const selectedId = url.abierto;
-  const [detail, setDetail] = useState<AdminCompanyDetail | null>(null);
-  const [detailError, setDetailError] = useState<unknown>(null);
-  const [note, setNote] = useState('');
-  const [commissionInput, setCommissionInput] = useState('');
-  const [saving, setSaving] = useState(false);
-  /** DEC-04: reservas activas que devolvió el 409 al suspender; abre el diálogo para elegir la política. */
-  const [activas, setActivas] = useState<ReservaAsignada[] | null>(null);
-  const [politica, setPolitica] = useState<'' | 'mantener' | 'cancelar'>('');
-  const [errorPolitica, setErrorPolitica] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
-  /** Empresa recién creada cuyo correo al responsable no salió (`correoEnviado: false`). */
-  const [sinCorreo, setSinCorreo] = useState<string | null>(null);
 
-  const canCertify = puede('certify_companies');
-  const canEditCommission = puede('finance_operations');
+  const pedir = (e: '' | CertificationStatus, pagina: number, limite: number) =>
+    adminCompanyRepo.list({
+      estado: e || undefined,
+      q,
+      desde,
+      hasta,
+      orden: (orden || undefined) as 'nombreComercial' | undefined,
+      direccion: (direccion || undefined) as 'asc' | undefined,
+      pagina,
+      limite,
+    });
 
-  const loadDetail = useCallback(async (id: string) => {
-    if (!id) {
-      setDetail(null);
-      return;
-    }
-    try {
-      setDetailError(null);
-      const d = await adminCompanyRepo.getById(id);
-      setDetail(d);
-      setCommissionInput(d.commissionRate === null ? '' : String(d.commissionRate));
-    } catch (err) {
-      setDetailError(err);
-    }
-  }, []);
+  const filtrosClave = [q, desde, hasta, orden, direccion].join('|');
+  const lista = useListaServidor(() => pedir(estado, url.pagina, TAMANO_PAGINA_ADMIN), [estado, filtrosClave, url.pagina].join('|'), true);
 
-  useEffect(() => {
-    void loadDetail(selectedId);
-  }, [selectedId, loadDetail]);
+  const { contadores } = useContadoresEstado({
+    estados: ['', ...ESTADOS],
+    clave: `admin-empresas|${filtrosClave}`,
+    consultar: async (e) => (await pedir(e as '' | CertificationStatus, 1, 1)).total,
+  });
+  const opciones: OpcionEstado[] = [
+    { valor: '', etiqueta: 'Todas', contador: contadores[''] ?? null },
+    ...CHIPS.map(([valor, etiqueta]) => ({ valor, etiqueta, contador: contadores[valor] ?? null })),
+  ];
 
-  const runAction = async (action: 'certify' | 'reject' | 'suspend' | 'reactivate') => {
-    if (!detail) return;
-    setSaving(true);
-    try {
-      if (action === 'certify') {
-        await adminCompanyRepo.certify(detail.id);
-        showToast(`${detail.name} certificada.`, 'success');
-      } else if (action === 'reject') {
-        await adminCompanyRepo.reject(detail.id, note);
-        showToast(`Observaciones enviadas. ${detail.name} permanece pendiente.`, 'info');
-      } else if (action === 'suspend') {
-        await adminCompanyRepo.suspend(detail.id, note);
-        showToast(`${detail.name} suspendida.`, 'warning');
-      } else {
-        await adminCompanyRepo.reactivate(detail.id);
-        showToast(`${detail.name} reactivada.`, 'success');
-      }
-      setNote('');
-      await Promise.all([lista.recargar(), loadDetail(detail.id)]);
-    } catch (err) {
-      const reservas = action === 'suspend' ? reservasDelConflicto(err, 'company_has_active_bookings') : null;
-      if (reservas) {
-        setPolitica('');
-        setErrorPolitica(null);
-        setActivas(reservas);
-      } else {
-        showToast(getErrorMessage(err, 'No se pudo completar la acción.'), 'error');
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
+  // Los cuatro números de arriba y el subtítulo cuentan todas las empresas, sin los filtros de la pantalla.
+  const totales = useConsulta(async () => {
+    const [todas, ...porEstado] = await Promise.all([undefined, ...ESTADOS].map((e) => adminCompanyRepo.list({ estado: e, pagina: 1, limite: 1 })));
+    return { todas: todas.total, porEstado: porEstado.map((p) => p.total) };
+  });
 
-  /** Segunda vuelta de la suspensión, con la política que eligió el administrador. */
-  const suspenderConPolitica = async () => {
-    if (!detail) return;
-    if (!politica) {
-      setErrorPolitica('Elige qué pasa con las reservas activas.');
-      return;
-    }
-    setSaving(true);
-    try {
-      await adminCompanyRepo.suspend(detail.id, note, politica);
-      showToast(
-        politica === 'cancelar'
-          ? `${detail.name} suspendida. Sus reservas confirmadas se cancelaron y se reembolsan.`
-          : `${detail.name} suspendida. Sus reservas activas se mantienen.`,
-        'warning'
-      );
-      setActivas(null);
-      setNote('');
-      await Promise.all([lista.recargar(), loadDetail(detail.id)]);
-    } catch (err) {
-      setErrorPolitica(getErrorMessage(err, 'No se pudo suspender la empresa.'));
-    } finally {
-      setSaving(false);
-    }
-  };
+  // El panel lateral de antes (`?id=`) pasó a la página del perfil.
+  if (url.abierto) return <Navigate to={`/admin/empresas/${url.abierto}`} replace />;
 
-  const handleSaveCommission = async (restablecer: boolean) => {
-    if (!detail) return;
-    let tasa: number | null = null;
-    if (!restablecer) {
-      tasa = Number(commissionInput);
-      if (commissionInput.trim() === '' || !Number.isFinite(tasa) || tasa < 0 || tasa > 100) {
-        showToast('Indica un porcentaje de comisión entre 0 y 100.', 'warning');
-        return;
-      }
-    }
-    setSaving(true);
-    try {
-      await adminCompanyRepo.updateCommission(detail.id, tasa);
-      showToast(
-        tasa === null
-          ? `${detail.name} vuelve a la comisión general.`
-          : `Comisión de ${detail.name} actualizada a ${tasa}%.`,
-        'success'
-      );
-      await loadDetail(detail.id);
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo actualizar la comisión.'), 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const hayFiltros = Boolean(estado || q || desde || hasta || orden);
+  const limpiar = () => url.set({ estado: undefined, q: undefined, desde: undefined, hasta: undefined, orden: undefined, direccion: undefined });
 
-  const openDocument = async (docId: string) => {
-    try {
-      const link = await adminVerificationRepo.getDocumentUrl('empresa', docId);
-      window.open(link, '_blank', 'noopener,noreferrer');
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo abrir el documento.'), 'error');
-    }
-  };
+  const columnas: ColumnaTabla<AdminCompany>[] = [
+    {
+      clave: 'empresa',
+      titulo: 'Empresa',
+      sinEtiqueta: true,
+      celda: (c) => (
+        <div className="person">
+          <Avatar nombre={c.name} color={colorEmpresa(c.id)} redondeo={9} />
+          <div>
+            <div className="n">
+              <Resaltado texto={c.name} buscado={q} />
+            </div>
+            <div className="e">
+              <Resaltado texto={c.legalName} buscado={q} />
+            </div>
+          </div>
+        </div>
+      ),
+    },
+    { clave: 'rnc', titulo: 'RNC', celda: (c) => <span className="mono"><Resaltado texto={c.rnc} buscado={q} /></span> },
+    {
+      clave: 'estado',
+      titulo: 'Estado',
+      celda: (c) => (
+        <>
+          <Badge tono={ESTADO_EMPRESA[c.status][1]}>{ESTADO_EMPRESA[c.status][0]}</Badge>
+          {c.pendingVerification && (
+            <>
+              {' '}
+              <Badge tono="info" sinPunto>
+                Documentos por revisar
+              </Badge>
+            </>
+          )}
+        </>
+      ),
+    },
+    {
+      clave: 'calificacion',
+      titulo: 'Calificación',
+      celda: (c) =>
+        c.totalReviews > 0 ? (
+          <>
+            <Estrellas valor={c.rating} /> <span className="muted">{c.rating.toFixed(1)} ({c.totalReviews})</span>
+          </>
+        ) : (
+          <span className="faint">Sin reseñas</span>
+        ),
+    },
+    { clave: 'personal', titulo: 'Personal', num: true, celda: (c) => c.staffCount },
+    { clave: 'alta', titulo: 'Alta', celda: (c) => fechaLarga(fechaSD(c.createdAt)) },
+    {
+      clave: 'acciones',
+      titulo: '',
+      num: true,
+      sinEtiqueta: true,
+      celda: (c) => (
+        <Link className="btn sm" to={`/admin/empresas/${c.id}`}>
+          <Eye className="i14" />
+          Ver perfil
+        </Link>
+      ),
+    },
+  ];
+
+  const totalGeneral = totales.dato?.todas;
+  const items = lista.data?.items ?? [];
 
   return (
-    <div className="proto-pane">
-      <div className="filterbar">
-        <Chips opciones={FILTROS} valor={estado} onCambiar={(v) => url.set({ estado: v || undefined })} />
-      </div>
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        <CampoBusqueda valor={q} onCambiar={(v) => url.set({ q: v })} placeholder="Nombre, razón social, RNC o correo…" etiqueta="Buscar empresas" />
-        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
-        <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
-      </div>
+    <>
+      <PageHead titulo="Empresas" subtitulo={totalGeneral === undefined ? undefined : `${totalGeneral} ${totalGeneral === 1 ? 'empresa registrada' : 'empresas registradas'}`}>
+        {puede('manage_companies') && (
+          <button type="button" className="btn pri" onClick={() => setCreando(true)}>
+            <Building2 className="i14" />
+            Nueva empresa
+          </button>
+        )}
+      </PageHead>
 
-      <div>
-        <div className="proto-card">
-          <div className="cardhead">
-            <div className="t">Empresas {lista.data ? `(${lista.data.total})` : ''}</div>
-            <BotonNuevo capacidad="manage_companies" etiqueta="Nueva empresa" onClick={() => setCreando(true)} />
-          </div>
-          <EstadoLista
-            data={lista.data}
-            loading={lista.loading}
-            error={lista.error}
-            onRetry={lista.recargar}
-            fallback="No se pudieron cargar las empresas."
-            vacio="No hay empresas con este estado."
-            onPagina={url.setPagina}
-          >
-            {(items) =>
-              items.map((c) => (
-                <div
-                  key={c.id}
-                  className="vitem"
-                  onClick={() => url.abrir(c.id)}
-                  style={{
-                    cursor: 'pointer',
-                    borderColor: selectedId === c.id ? 'var(--wine)' : undefined,
-                    background: selectedId === c.id ? '#fdf6f2' : '#fff',
-                  }}
-                >
-                  <div className="info">
-                    <div className="nm">{c.name}</div>
-                    <div className="proto-muted">
-                      RNC {c.rnc} · {c.totalReviews > 0 ? `${c.rating.toFixed(1)} ★ (${c.totalReviews})` : 'Sin reseñas'}
-                      {c.pendingVerification ? ' · Verificación pendiente' : ''}
-                    </div>
-                  </div>
-                  <span className={`proto-badge ${BADGE[c.status]}`}>{ETIQUETA[c.status]}</span>
-                </div>
-              ))
-            }
-          </EstadoLista>
-        </div>
+      {totales.dato && (
+        <Conteos
+          items={[
+            { valor: totales.dato.todas, etiqueta: 'Empresas', tono: 'wine' },
+            { valor: totales.dato.porEstado[1], etiqueta: 'Certificadas', tono: 'ok' },
+            { valor: totales.dato.porEstado[0], etiqueta: 'Pendientes', tono: 'warn' },
+            { valor: totales.dato.porEstado[2], etiqueta: 'Suspendidas', tono: 'bad' },
+          ]}
+        />
+      )}
 
-        <PanelDetalle abierto={Boolean(selectedId)} onCerrar={url.cerrar} titulo={detail?.name ?? 'Empresa'} descripcion="Detalle de la empresa">
-          {detailError ? (
-            <ErrorState message={mensajeError(detailError, 'No se pudo cargar la empresa.')} onRetry={() => loadDetail(selectedId)} />
-          ) : !detail || detail.id !== selectedId ? (
-            <LoadingSkeleton rows={4} />
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {sinCorreo === detail.id && (
-                <p role="alert" style={{ margin: 0, padding: '8px 10px', borderRadius: 8, background: '#fff4e5', color: '#8a4b00', fontSize: 12.5 }}>
-                  {AVISO_CORREO_NO_ENVIADO}
-                </p>
-              )}
-              <div className="cardhead" style={{ marginBottom: 0 }}>
-                <div>
-                  <div className="t">{detail.legalName}</div>
-                  <div className="proto-muted">RNC {detail.rnc}</div>
-                </div>
-                <span className={`proto-badge ${BADGE[detail.status]}`}>{ETIQUETA[detail.status]}</span>
-              </div>
+      <TarjetaFiltros
+        campos={
+          <>
+            <CampoFiltro etiqueta="Buscar" ancho2>
+              <Buscador valor={q} onBuscar={(texto) => url.set({ q: texto })} etiqueta="Buscar empresas" placeholder="Nombre, razón social, RNC o correo…" ocupado={lista.loading && Boolean(q)} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Alta desde">
+              <FechaFiltro valor={desde} etiquetaAria="Alta desde" onCambiar={(v) => url.set({ desde: v })} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Orden">
+              <SelectFiltro
+                valor={orden}
+                etiquetaAria="Orden"
+                opciones={ORDEN}
+                onCambiar={(v) => url.set({ orden: v, direccion: v === 'nombreComercial' ? 'asc' : v === 'calificacion' ? 'desc' : undefined })}
+              />
+            </CampoFiltro>
+          </>
+        }
+        fila2={
+          <>
+            <FiltrosEstado opciones={opciones} valor={estado} onCambiar={(v) => url.set({ estado: v })} />
+            <span className="sp" />
+            <BotonLimpiar onClick={limpiar} />
+          </>
+        }
+      />
 
-              <div className="proto-muted" style={{ fontSize: 12, lineHeight: 1.7 }}>
-                {detail.email} · {detail.phone}
-                <br />
-                {detail.address}
-                <br />
-                Alta: {formatDateShort(fechaSD(detail.createdAt))}
-                {detail.certifiedAt ? ` · Certificada: ${formatDateShort(fechaSD(detail.certifiedAt))}` : ''} · Personal:{' '}
-                {detail.staffCount}
-              </div>
-
-              {detail.description && <div style={{ fontSize: 12.5 }}>{detail.description}</div>}
-
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Zonas de cobertura</div>
-                {detail.zones.length === 0 ? (
-                  <span className="proto-muted">Sin zonas registradas.</span>
-                ) : (
-                  detail.zones.map((z) => (
-                    <span key={z.id} className="proto-badge b-info" style={{ marginRight: 6 }}>
-                      {z.zone} · {z.province}
-                    </span>
-                  ))
-                )}
-              </div>
-
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Responsables</div>
-                {detail.responsibles.map((r) => (
-                  <div key={r.id} className="proto-muted" style={{ fontSize: 12 }}>
-                    {r.name} · {r.email} · {r.status}
-                  </div>
-                ))}
-              </div>
-
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Expediente de verificación</div>
-                {detail.verifications.length === 0 ? (
-                  <span className="proto-muted">Sin envíos de documentos.</span>
-                ) : (
-                  detail.verifications.map((v) => (
-                    <div key={v.id} style={{ fontSize: 12, marginBottom: 6 }}>
-                      <b>{v.status}</b> · enviado {formatDateTime(v.submittedAt)}
-                      {v.decidedAt ? ` · decidido ${formatDateTime(v.decidedAt)}` : ''}
-                      {v.observations ? <div className="proto-muted">Observaciones: {v.observations}</div> : null}
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-                        {v.documents.map((d) => (
-                          <button key={d.id} className="tbtn" onClick={() => openDocument(d.id)}>
-                            Ver {d.type}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <button className="tbtn" style={{ alignSelf: 'flex-start' }} onClick={() => navigate(`/admin/reservas?idEmpresa=${detail.id}`)}>
-                Ver reservas de esta empresa →
-              </button>
-
-              <EspacioAcciones>
-              {canCertify && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <textarea
-                    rows={2}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Observaciones o motivo (obligatorio para rechazar o suspender)…"
-                    style={estiloCampo}
-                  />
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {detail.status === 'pendiente' && (
-                      <>
-                        <button className="tbtn pri" disabled={saving} onClick={() => runAction('certify')}>
-                          ✓ Certificar empresa
-                        </button>
-                        <button className="tbtn dg" disabled={saving} onClick={() => runAction('reject')}>
-                          Rechazar (permanece pendiente)
-                        </button>
-                      </>
-                    )}
-                    {detail.status === 'certificada' && (
-                      <button className="tbtn dg" disabled={saving} onClick={() => runAction('suspend')}>
-                        Suspender empresa
-                      </button>
-                    )}
-                    {detail.status === 'suspendida' && (
-                      <button className="tbtn pri" disabled={saving} onClick={() => runAction('reactivate')}>
-                        Reactivar empresa
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {canEditCommission && (
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 12, fontWeight: 600 }}>Comisión propia (%):</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={0.5}
-                      value={commissionInput}
-                      onChange={(e) => setCommissionInput(e.target.value)}
-                      placeholder="General"
-                      aria-label="Comisión propia en porcentaje"
-                      style={{ ...estiloCampo, width: 90 }}
-                    />
-                    <button className="tbtn pri" disabled={saving} onClick={() => handleSaveCommission(false)}>
-                      Guardar comisión
-                    </button>
-                    {detail.commissionRate !== null && (
-                      <button className="tbtn" disabled={saving} onClick={() => handleSaveCommission(true)}>
-                        Usar la comisión general
-                      </button>
-                    )}
-                  </div>
-                  <div className="proto-muted" style={{ marginTop: 4 }}>
-                    {detail.commissionRate === null
-                      ? 'Esta empresa usa la comisión general de la plataforma.'
-                      : `Tasa propia vigente: ${detail.commissionRate}%.`}
-                  </div>
-                </div>
-              )}
-              </EspacioAcciones>
-
-              <GestionEmpresa key={detail.id} idEmpresa={detail.id} />
-
-              <HistorialBitacora entidad="empresa" idEntidad={detail.id} />
-            </div>
-          )}
-        </PanelDetalle>
-      </div>
-
-      <PanelDetalle
-        abierto={creando}
-        onCerrar={() => setCreando(false)}
-        titulo="Nueva empresa"
-        descripcion="La empresa nace pendiente. El responsable principal no lleva contraseña: le llega un correo para fijarla."
-      >
-        {creando && (
-          <NuevaEmpresa
-            onCreada={(empresa, correoEnviado) => {
-              setCreando(false);
-              setSinCorreo(correoEnviado ? null : empresa.idEmpresa);
-              showToast(`Creamos la empresa ${empresa.nombre}.`, 'success');
-              void lista.recargar();
-              url.abrir(empresa.idEmpresa);
-            }}
-            onCancelar={() => setCreando(false)}
+      <section className="card">
+        {lista.loading && !lista.data ? (
+          <TarjetaTablaEsqueleto filas={8} />
+        ) : lista.error || !lista.data ? (
+          <ErrorState message={mensajeError(lista.error, 'No se pudieron cargar las empresas.')} onRetry={() => void lista.recargar()} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title="No hay empresas con este estado"
+            description={hayFiltros ? 'Cambia el filtro o borra la búsqueda.' : 'Cuando se registre una empresa, aparecerá aquí.'}
           />
+        ) : (
+          <>
+            <Tabla columnas={columnas} filas={items} idFila={(c) => c.id} alAbrir={(c) => navigate(`/admin/empresas/${c.id}`)} />
+            <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="empresas" onCambiar={url.setPagina} />
+          </>
         )}
-      </PanelDetalle>
+      </section>
 
-      <ConfirmDialog
-        isOpen={activas !== null}
-        title="La empresa tiene reservas activas"
-        description="Para suspenderla, decide qué pasa con las reservas que ya tiene. La suspensión no se aplicó todavía."
-        confirmLabel="Suspender empresa"
-        cancelLabel="Volver"
-        variant="danger"
-        isLoading={saving}
-        onConfirm={() => void suspenderConPolitica()}
-        onCancel={() => setActivas(null)}
-      >
-        {activas && (
-          <ReservasEnConflicto
-            reservas={activas}
-            titulo={activas.length === 1 ? 'Tiene 1 reserva activa:' : `Tiene ${activas.length} reservas activas:`}
-          />
-        )}
-        <fieldset style={{ border: 'none', padding: 0, margin: '10px 0 0', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5 }}>
-          <legend style={{ fontWeight: 600, marginBottom: 4 }}>¿Qué pasa con estas reservas?</legend>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-            <input type="radio" name="politicaReservas" value="mantener" checked={politica === 'mantener'} onChange={() => setPolitica('mantener')} />
-            <span>
-              <b>Mantener</b>: la empresa atiende las reservas ya hechas, pero no recibe nuevas.
-            </span>
-          </label>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-            <input type="radio" name="politicaReservas" value="cancelar" checked={politica === 'cancelar'} onChange={() => setPolitica('cancelar')} />
-            <span>
-              <b>Cancelarlas y reembolsar</b>: se cancelan las confirmadas y el hogar recibe su reembolso.
-            </span>
-          </label>
-        </fieldset>
-        {errorPolitica && (
-          <div role="alert" style={{ marginTop: 8, color: '#a8071a', fontSize: 12.5 }}>
-            {errorPolitica}
-          </div>
-        )}
-      </ConfirmDialog>
-    </div>
+      {creando && (
+        <PanelNuevaEmpresa
+          alCerrar={() => setCreando(false)}
+          alCrear={(empresa, correoEnviado) => {
+            setCreando(false);
+            if (correoEnviado) showToast(`Creamos ${empresa.nombre}. Queda pendiente hasta que suba sus documentos y la certifiques.`, 'success');
+            else showToast(`Creamos ${empresa.nombre}. ${AVISO_CORREO_RESPONSABLE}.`, 'warning');
+            navigate(`/admin/empresas/${empresa.idEmpresa}`);
+          }}
+        />
+      )}
+    </>
   );
 };
 

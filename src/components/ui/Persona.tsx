@@ -5,11 +5,13 @@ interface AvatarProps {
   nombre: string;
   color?: string;
   tamano?: number;
+  /** Esquinas redondeadas en px (las empresas llevan un cuadro de 9 px; sin esto, el círculo de las personas). */
+  redondeo?: number;
 }
 
-export const Avatar: React.FC<AvatarProps> = ({ nombre, color = '#720026', tamano = 32 }) => {
+export const Avatar: React.FC<AvatarProps> = ({ nombre, color = '#720026', tamano = 32, redondeo }) => {
   return (
-    <span className="pav" style={{ background: color, width: tamano, height: tamano }}>
+    <span className="pav" style={{ background: color, width: tamano, height: tamano, ...(redondeo !== undefined ? { borderRadius: redondeo } : {}) }}>
       {iniciales(nombre)}
     </span>
   );

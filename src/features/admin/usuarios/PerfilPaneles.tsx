@@ -439,7 +439,7 @@ export const PestanaCredenciales: React.FC<{ cuenta: UserAccountDetail; alCambia
   );
 };
 
-const iconoAccion = (accion: string) =>
+export const iconoAccion = (accion: string) =>
   /certificar|aprobar/.test(accion) ? BadgeCheck : /suspender|rechazar/.test(accion) ? CircleX : /comision/.test(accion) ? Percent : /crear/.test(accion) ? CirclePlus : /responder/.test(accion) ? MessageSquare : Pencil;
 
 /** M07-V04 · Historial (bitácora): `GET /admin/bitacora?entidad&idEntidad`, solo para quien tiene `view_audit_log`. */
