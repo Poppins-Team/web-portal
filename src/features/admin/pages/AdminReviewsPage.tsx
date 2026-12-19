@@ -60,6 +60,20 @@ interface Cambio {
   nuevo: 'visible' | 'oculta';
 }
 
+/**
+ * Lo que hace el backend al moderar (M-004): el promedio y el total de la empresa cuentan lo que no está oculto, el perfil público
+ * muestra visibles y reportadas, el motivo del reporte se conserva y solo se puede reportar una reseña visible.
+ */
+function efecto({ review, nuevo }: Cambio): string {
+  if (nuevo === 'oculta') {
+    const recalculo = 'El promedio y el total de la empresa se recalculan sin ella';
+    return review.status === 'reportada' ? `${recalculo} y el reporte queda cerrado.` : `${recalculo}.`;
+  }
+  return review.status === 'reportada'
+    ? 'Se cierra el reporte: sigue en el perfil público y en el promedio, y la empresa puede volver a reportarla.'
+    : 'Vuelve al perfil público y a contar en el promedio y el total de la empresa.';
+}
+
 const Botones: React.FC<{ review: AdminReview; alElegir: (c: Cambio) => void }> = ({ review, alElegir }) => (
   <>
     {review.status !== 'oculta' && (
@@ -303,6 +317,7 @@ export const AdminReviewsPage: React.FC = () => {
               : `Vas a dejar visible la reseña de ${cambio.review.companyName}`
             : ''
         }
+        efecto={cambio ? efecto(cambio) : undefined}
         onGuardar={(motivo) => void guardar(motivo)}
         onCancelar={() => setCambio(null)}
       />

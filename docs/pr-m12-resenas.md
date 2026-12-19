@@ -25,14 +25,14 @@ Sin cambios de contrato: BE-012 y BE-013 ya estaban en `contrato/openapi.yaml`.
 |---|---|---|
 | `npx tsc -b` | 0 errores | 0 errores |
 | `npm run lint` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npm test` | 49 archivos, 910 pruebas | 50 archivos, 921 pruebas |
+| `npm test` | 49 archivos, 910 pruebas | 50 archivos, 925 pruebas |
 | `npm run build` | correcto | correcto |
 
-`resenas.test.tsx` (nuevo, 11). Se ajustaron dos pruebas antiguas al texto y al diálogo del fragmento (`backoffice.test.tsx`, `soporteAdmin.test.tsx`).
+`resenas.test.tsx` (nuevo, 15). Se ajustaron dos pruebas antiguas al texto y al diálogo del fragmento (`backoffice.test.tsx`, `soporteAdmin.test.tsx`).
 
 ## Comparación visual (1440 y 390 px, Edge sin interfaz, datos del prototipo)
 
-Capturas lado a lado en `docs/m12-comparacion/`. Diferencia de píxeles a 1440 y 390 px: V01 7,8 % y 20,5 %; V02 0,5 % y 2,9 %; P01 7,1 % y 16,0 %; P02 9,9 % y 19,8 %; P03 5,7 % y 13,1 %. V02 es prácticamente idéntica. En V01 la diferencia sale de «Ver reserva» en lugar del código (a 390 px dos nombres largos pasan a otra línea y lo de abajo se desplaza). En los diálogos, el fragmento los dibuja en un contenedor más angosto.
+Capturas lado a lado en `docs/m12-comparacion/`. Diferencia de píxeles a 1440 y 390 px: V01 7,8 % y 20,5 %; V02 0,5 % y 2,9 %; P01 7,1 % y 16,0 %; P02 9,9 % y 19,8 %; P03 5,7 % y 13,1 %. V02 es prácticamente idéntica. En V01 la diferencia sale de «Ver reserva» en lugar del código (a 390 px dos nombres largos pasan a otra línea y lo de abajo se desplaza). En los diálogos, el fragmento los dibuja en un contenedor más angosto. Las capturas P02 y P03 son anteriores a la línea de efecto.
 
 ## Diferencias con el prototipo
 
@@ -40,6 +40,7 @@ Capturas lado a lado en `docs/m12-comparacion/`. Diferencia de píxeles a 1440 y
 2. El motivo del reporte se valida con el mínimo del contrato (3 caracteres; el prototipo pide 5).
 3. La reseña oculta de la empresa lleva la insignia «Oculta» (el prototipo solo dibuja «Reportada»).
 4. El pie del paginador solo sale con más de una página.
+5. El diálogo de moderación agrega una línea con el efecto (consulta resuelta 4).
 
 ## Funciones que ya existían y el diseño no muestra
 
@@ -47,12 +48,14 @@ Capturas lado a lado en `docs/m12-comparacion/`. Diferencia de píxeles a 1440 y
 - El código de la reserva de la empresa sigue enlazando a la reserva (se ve igual que en el fragmento).
 - `hasta` y `direccion` ya no tienen control, pero se respetan si llegan en la URL.
 
-## Consultas para Randy
+## Consultas resueltas
 
-1. ¿Se agrega `codigoReserva` a `GET /admin/resenas` en el backend?
-2. ¿Se conserva el panel de detalle al tocar la reseña o se quita?
-3. ¿Se necesitan de vuelta los controles «Hasta» y dirección del orden en el administrador?
-4. El diálogo anterior de moderación decía qué iba a pasar («se descarta el reporte de la empresa…»); ahora usa el texto del fragmento. ¿Conforme?
+1. **Código de la reserva en el administrador:** se queda «Ver reserva» por ahora; el backend no se toca en esta rama.
+2. **Panel de detalle con el historial:** se conserva.
+3. **«Hasta» y dirección del orden:** aprobado que queden solo por URL.
+4. **Diálogo de moderación:** texto del fragmento más una línea aparte con el efecto, según el caso. Verificado en el backend (`0e25bcb`): moderar solo cambia `estado_moderacion` y lo anota en la bitácora; el promedio y el total de la empresa cuentan lo no oculto (M-004); el perfil público muestra visibles y reportadas; el motivo del reporte se conserva; solo se puede reportar una reseña visible. La línea usa la propiedad nueva y opcional `efecto` de `PedirMotivo`.
+
+Observación: el «Promedio general» del administrador (BE-013) promedia todas las reseñas del filtro, **incluidas las ocultas**, así que ocultar una no lo cambia (sí cambia el de la empresa). Coincide con el prototipo.
 
 ## Prueba de humo
 

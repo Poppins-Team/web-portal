@@ -257,6 +257,19 @@ describe('M12-V01 · Moderación del administrador', () => {
     expect(pedidas('POST', `/admin/resenas/${ID}/moderar`)[0].cuerpo).toEqual({ estado: 'visible', motivo: 'El reporte no procede' });
   });
 
+  it.each([
+    ['reportada', 'Ocultar', 'El promedio y el total de la empresa se recalculan sin ella y el reporte queda cerrado.'],
+    ['visible', 'Ocultar', 'El promedio y el total de la empresa se recalculan sin ella.'],
+    ['reportada', 'Dejar visible', 'Se cierra el reporte: sigue en el perfil público y en el promedio, y la empresa puede volver a reportarla.'],
+    ['oculta', 'Dejar visible', 'Vuelve al perfil público y a contar en el promedio y el total de la empresa.'],
+  ])('el diálogo explica el efecto: %s → «%s»', async (estadoModeracion, boton, linea) => {
+    sesionAdmin('soporte');
+    apiAdmin({ 'GET /admin/resenas': resenasAdmin(1, { estadoModeracion }) });
+    abrir(<AdminReviewsPage />, '/admin/resenas');
+    fireEvent.click(await screen.findByRole('button', { name: boton }));
+    expect(within(screen.getByRole('dialog', { name: 'Motivo del cambio' })).getByText(linea)).toBeInTheDocument();
+  });
+
   it('tocar la reseña abre su detalle; los botones no', async () => {
     sesionAdmin('soporte');
     apiAdmin();
