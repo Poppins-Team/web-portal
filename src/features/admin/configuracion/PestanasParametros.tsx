@@ -3,7 +3,7 @@ import { AlarmClock, Ban, CircleAlert, Percent, Save, Timer } from 'lucide-react
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
-import { formatDateTime } from '@/utils/format';
+import { fechaHoraDeReserva } from '@/features/reservas/formato';
 import { cn } from '@/utils/cn';
 import { adminConfigRepo } from '../services';
 import type { AdminConfigParams } from '../types';
@@ -65,7 +65,7 @@ const PieConfiguracion: React.FC<{ actualizado: string | null; sucio: boolean; e
   <div className="cfgfoot">
     {actualizado && (
       <span className="muted" style={{ fontSize: 11.5, marginRight: 'auto' }}>
-        Última actualización: {formatDateTime(actualizado)}
+        Última actualización: {fechaHoraDeReserva(actualizado)}
       </span>
     )}
     {soloLectura ? (
