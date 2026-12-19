@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Button } from './Button';
-import { TriangleAlert, Info, Loader2 } from 'lucide-react';
+import { TriangleAlert, Info } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
 interface ConfirmDialogProps {
@@ -99,10 +99,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           <Button
             variant={danger ? 'wine' : 'primary'}
             onClick={onConfirm}
-            disabled={isLoading}
+            isLoading={isLoading}
             style={danger ? { background: 'var(--bad)', borderColor: 'var(--bad)' } : undefined}
           >
-            {isLoading && <Loader2 className="i14 animate-spin" />}
             {confirmLabel}
           </Button>
         </div>

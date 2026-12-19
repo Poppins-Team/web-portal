@@ -6,6 +6,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import React from 'react';
 import { render, screen, waitFor, fireEvent, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { AvisosAdminPage, AvisosEmpresaPage, CuentaAdminPage, CuentaEmpresaPage } from '@/features/cuenta-portal/paginas';
 import { useAuthStore, mapYoToCompanyUser } from '@/store/authStore';
 import { useAdminAuthStore } from '@/features/admin/store';
@@ -369,6 +370,14 @@ describe('M16-P01 y P02 · Cerrar sesión en otros dispositivos', () => {
     await waitFor(() => expect(avisos()).toContain('Cerramos tu sesión en los demás dispositivos. Esta sigue abierta.'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('mientras trabaja, el botón del diálogo muestra el indicador en línea junto al texto (no apilado) y se desactiva', () => {
+    render(<ConfirmDialog isOpen title="Cerrar sesión" description="x" confirmLabel="Cerrar las otras sesiones" variant="danger" isLoading onConfirm={() => {}} onCancel={() => {}} />);
+    const boton = screen.getByRole('button', { name: 'Cerrar las otras sesiones' });
+    expect(boton).toBeDisabled();
+    expect(boton.querySelector(':scope > svg.animate-spin')).not.toBeNull();
+    expect(boton.querySelector('span svg')).toBeNull();
   });
 
   it('un error al cerrar las otras sesiones se ve y el diálogo sigue abierto', async () => {

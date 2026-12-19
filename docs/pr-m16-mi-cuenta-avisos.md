@@ -19,6 +19,8 @@ Rama `ui/poppins-cuenta-avisos`, creada el 18-dic-2026 desde `origin/dev` (`4a05
 - **Sesiones** (A03 y A07, `POST /yo/cerrar-sesiones`): «Esta sesión · {navegador} en {sistema}» y «Cerrar sesión en otros dispositivos». **P01 (empresa) y P02 (administrador)**: diálogo «Cerrar sesión en otros dispositivos» con «Cerrar las otras sesiones» (envía `alcance: otras`; esta sesión sigue abierta).
 - Los usuarios de sesión (`CompanyAuthUser` y `AdminUser`) guardan ahora `fechaCreacion` y `estadoCuenta` de `GET /yo`, así que la pantalla no hace una petición más.
 
+**Arreglo en el diálogo compartido:** mientras el diálogo trabaja («Cerrar las otras sesiones»), el indicador de carga se veía apilado sobre el texto; `ConfirmDialog` lo ponía dentro del texto del botón y el reinicio de estilos lo volvía un bloque. Ahora usa el `isLoading` de `Button`, que lo pinta en línea y desactiva el botón; aplica a todos los diálogos de confirmación (prueba incluida).
+
 **Archivos:** `src/features/cuenta-portal/` (`MiCuenta.tsx` y `BandejaAvisos.tsx` rehechos; `servicios.ts` con el filtro `leida`; `paginas.tsx`), `src/store/authStore.ts`, `src/features/admin/store.ts` y `types.ts` (dos campos opcionales; toca archivos compartidos solo para BE-001). Sin cambios de rutas ni de menú.
 
 ## Contrato y línea base
@@ -31,10 +33,10 @@ Sin cambios de contrato: `contrato/openapi.yaml` (backend `main` `0e25bcb`) ya t
 |---|---|---|
 | `npx tsc -b` | 0 errores | 0 errores |
 | `npx eslint src` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npx vitest run` | 44 archivos, 825 pruebas | 45 archivos, 843 pruebas |
+| `npx vitest run` | 44 archivos, 825 pruebas | 45 archivos, 844 pruebas |
 | `npm run build` | correcto | correcto |
 
-`miCuentaAvisos.test.tsx` (nuevo, 18 pruebas) cubre los chips con números reales y el filtro en la URL y en la API, marcar uno y todos, el vacío y el error con reintento, el administrador por nivel, el encabezado con «Miembro desde», las pestañas en la URL, guardar datos (teléfono mal escrito, vacío, rechazo del servidor), correo (inválido, igual, cambio y refresco), reglas de contraseña en vivo, cancelar y confirmar los dos diálogos y el error al cerrar sesiones. `cuenta.test.tsx` se ajustó al diseño nuevo (pestañas, etiquetas con asterisco, botón de contraseña desactivado hasta cumplir las reglas, diálogo antes de cambiarla y el tipo del aviso como `title` del ícono).
+`miCuentaAvisos.test.tsx` (nuevo, 19 pruebas) cubre los chips con números reales y el filtro en la URL y en la API, marcar uno y todos, el vacío y el error con reintento, el administrador por nivel, el encabezado con «Miembro desde», las pestañas en la URL, guardar datos (teléfono mal escrito, vacío, rechazo del servidor), correo (inválido, igual, cambio y refresco), reglas de contraseña en vivo, cancelar y confirmar los dos diálogos y el error al cerrar sesiones. `cuenta.test.tsx` se ajustó al diseño nuevo (pestañas, etiquetas con asterisco, botón de contraseña desactivado hasta cumplir las reglas, diálogo antes de cambiarla y el tipo del aviso como `title` del ícono).
 
 La suite completa pasó 3 veces seguidas con el código final, con una excepción: en una corrida completa `operaciones.test.ts` falló al cargar el módulo bajo carga paralela (23 pruebas en 2 a 5 ms cada una); sola pasó (23 de 23) y las dos corridas completas siguientes pasaron (843 de 843). **Falla intermitente no reproducida**, vinculada a la de M08 (`ajustesAdmin.test.tsx`, mismo síntoma: el módulo no carga bajo carga paralela). Por decisión de Randy se revisará aparte, al cerrar todos los módulos.
 
