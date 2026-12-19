@@ -12,6 +12,8 @@ Rama `ui/poppins-auditoria`, creada el 19-dic-2026 desde `origin/dev` (`dabf844`
 - Los textos de las acciones salen de un solo diccionario en pasado («Cambió la comisión»), compartido por la tabla, el filtro «Acción» y los historiales.
 - Las claves de «Antes y después» se muestran con etiquetas legibles (`telefono` → «Teléfono»); una clave desconocida se muestra tal cual.
 - Los campos terminados en «Centavos» se muestran en RD$ y los estados conocidos con su nombre; los identificadores, tal cual.
+- Verdadero/falso se lee «Sí»/«No», las fechas usan el formato del portal y los códigos conocidos (tipo de teléfono, de ticket, de incidencia, de pago y de ajuste, prioridad, rol, destino, documentos) salen con su nombre; lo desconocido, tal cual.
+- El «Historial (bitácora)» de los paneles de reserva, pago, reseña, incidencia y ticket usa el mismo formato.
 
 ## Contrato y línea base
 
@@ -21,14 +23,14 @@ Sin cambios de contrato: `etiqueta` ya estaba publicada. Sin cambios de permisos
 |---|---|---|
 | `npx tsc --noEmit` | 0 errores | 0 errores |
 | `npm run lint` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npm test` | 51 archivos, 948 pruebas | 52 archivos, 960 pruebas |
+| `npm test` | 51 archivos, 948 pruebas | 52 archivos, 963 pruebas |
 | `npm run build` (completo) | correcto (`dabf844`, instalación limpia) | correcto |
 
-`auditoria.test.tsx` es nuevo (12): tabla, dinero y estados, historiales, textos legibles, filtros, ID a medias, una sola página de administradores, «Más filtros», vacío y error, y acceso por nivel. La prueba PW-68 de `empresasAdmin` se adaptó a los textos nuevos.
+`auditoria.test.tsx` es nuevo (15): tabla, dinero y estados, historiales, textos legibles, filtros, ID a medias, una sola página de administradores, «Más filtros», vacío y error, y acceso por nivel. La prueba PW-68 de `empresasAdmin` se adaptó a los textos nuevos.
 
 ## Comparación visual (1440 y 390 px, Edge sin interfaz, datos falsos)
 
-Capturas en `docs/m14-comparacion/`. Las `historial-*` son del componente de historial dentro de su tarjeta, no de la página completa del perfil. Revisión a ojo, sin diferencia de píxeles: los datos no son los del prototipo.
+Capturas en `docs/m14-comparacion/`. Las `historial-*` son del componente de historial dentro de su tarjeta, no de la página completa del perfil; `historial-panel-*` es el bloque que comparten los cinco paneles. Revisión a ojo, sin diferencia de píxeles: los datos no son los del prototipo.
 
 ## Diferencias con el prototipo
 
@@ -48,8 +50,8 @@ Capturas en `docs/m14-comparacion/`. Las `historial-*` son del componente de his
 ## Límites conocidos
 
 - El selector «Administrador» trae una sola página de hasta 50 cuentas (máximo de la API). Si hay más, las restantes no se pueden elegir ahí.
-- De los valores solo se traducen el dinero y los estados: tipos, prioridades, verdadero/falso y fechas se ven como los guarda la bitácora.
-- El «Historial (bitácora)» de los paneles de reserva, pago, reseña, incidencia y ticket conserva «Antes» y «Después» con el texto guardado.
+- La marca de una tarjeta y el texto libre se muestran como se guardan.
+- Las listas de objetos (los horarios del personal) se ven como texto JSON.
 
 ## Cierre
 

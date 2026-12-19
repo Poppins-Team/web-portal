@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ACCIONES_RESALTADAS, etiquetaAccion } from './acciones';
+import { DiffBitacora } from './DiffBitacora';
 import { Drawer } from '@/components/ui/Drawer';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -112,10 +113,8 @@ export function HistorialBitacora({ entidad, idEntidad }: HistorialProps) {
                 </div>
               )}
               {(e.before || e.after) && (
-                <div className="proto-muted" style={{ fontSize: 11 }}>
-                  {e.before ? `Antes: ${e.before}` : ''}
-                  {e.before && e.after ? ' · ' : ''}
-                  {e.after ? `Después: ${e.after}` : ''}
+                <div>
+                  <DiffBitacora antes={e.before} despues={e.after} />
                 </div>
               )}
             </li>

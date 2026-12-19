@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
 import { ACCIONES_BITACORA, etiquetaAccion } from '@/features/admin/components/acciones';
 import { LineaBitacora } from '@/features/admin/components/LineaBitacora';
+import { DiffBitacora } from '@/features/admin/components/DiffBitacora';
+import { HistorialBitacora } from '@/features/admin/components/Detalle';
 import { puedeEntrar } from '@/features/admin/capacidades';
 import { instalarApiFalsa, ErrorFalso, type Respuesta } from './apiFalsa';
 import { ejemploPagina, uuid } from './contrato';
@@ -97,6 +99,36 @@ describe('M14-V01 · Textos legibles', () => {
       />
     );
     expect(container.querySelector('.tl .diff')).toHaveTextContent('Precio: RD$1,000.00 RD$1,200.00');
+    expect(container.textContent).not.toMatch(/Antes:|Después:|\{/);
+  });
+
+  it('booleanos como Sí/No, fechas del portal y códigos con su nombre; lo desconocido, tal cual', () => {
+    const antes = '{"principal":false,"tipo":"movil","prioridad":"media","fechaHora":"2026-12-14T18:22:00.000Z","documentos":["rnc","otro_papel"],"nombre":"casa","marca":"visa"}';
+    const despues = '{"principal":true,"tipo":"cobro_incorrecto","prioridad":"alta","fechaHora":"2026-12-15","documentos":[],"nombre":"movil","marca":"visa"}';
+    const { container } = render(<DiffBitacora antes={antes} despues={despues} />);
+    const renglones = Array.from(container.querySelectorAll('.diff > div'), (d) => d.textContent!.replace(/\s+/g, ' '));
+    expect(renglones).toEqual([
+      'Principal: No Sí',
+      'Tipo: Móvil Cobro incorrecto',
+      'Prioridad: Media Alta',
+      'Fecha y hora: 14 dic 2026, 02:22 p. m. 15 dic 2026',
+      'Documentos: RNC, otro_papel vacío',
+      'Nombre: casa movil',
+      'Marca: visa visa',
+    ]);
+  });
+
+  it('un valor suelto también se lee: Sí/No y fecha', () => {
+    const { container } = render(<DiffBitacora antes="false" despues="2026-12-14" />);
+    expect(container).toHaveTextContent('No 14 dic 2026');
+  });
+
+  it('el historial de los paneles (reserva, pago, reseña, incidencia y ticket) usa el mismo «Antes y después»', async () => {
+    sesionAdmin('superadmin');
+    api = instalarApiFalsa({ 'GET /admin/bitacora': evento({ accion: 'editar_ticket', valorAnterior: '{"prioridad":"baja"}', valorNuevo: '{"prioridad":"alta"}' }) });
+    const { container } = render(<HistorialBitacora entidad="ticket_soporte" idEntidad={EMPRESA} />);
+    await screen.findByText('Cambió el tipo o la prioridad del ticket');
+    expect(container.querySelector('.diff')).toHaveTextContent('Prioridad: Baja Alta');
     expect(container.textContent).not.toMatch(/Antes:|Después:|\{/);
   });
 

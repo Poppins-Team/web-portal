@@ -1,9 +1,13 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { ESTADO_EMPRESA, ESTADO_RESERVA, ESTADO_TICKET, LIQUIDACION, MODERACION, VERIFICACION } from '@/components/ui/estadosInsignia';
-import { dineroRD } from '@/utils/formato';
+import { dineroRD, fechaHoraSD, fechaLarga } from '@/utils/formato';
+import { TICKET_PRIORITY_LABELS, TICKET_TYPE_LABELS } from '@/utils/metrics';
+import { DOCUMENTO_EMPRESA } from '../empresas/comun';
+import { TIPO_METODO_PAGO } from '../hogares/comun';
+import { TIPO_INCIDENCIA } from '../soporte/comun';
 import { ESTADO_PAGO } from '../finanzas/comun';
-import { DISPONIBILIDAD, ESTADO_CUENTA, ESTADO_INCIDENCIA } from '../usuarios/comun';
+import { DISPONIBILIDAD, ESTADO_CUENTA, ESTADO_INCIDENCIA, ROL_ETIQUETA, TIPO_TEL } from '../usuarios/comun';
 
 /** Nombre legible de cada campo que el backend guarda en «antes» y «después»; el que falte se muestra tal cual. */
 const CAMPOS: Record<string, string> = {
@@ -104,14 +108,42 @@ const ESTADOS = new Map<string, string>([
   ['suspendido', 'Suspendido'],
 ]);
 
-/** El valor de un campo como se lee: dinero en RD$ (la bitácora guarda centavos) y estados con su nombre. */
+/** Valores con código propio de cada campo; se miran por campo para no tocar texto libre (un nombre «casa»). */
+const VALORES: Record<string, Record<string, string>> = {
+  tipo: {
+    ...Object.fromEntries(TIPO_TEL),
+    ...TICKET_TYPE_LABELS,
+    ...TIPO_INCIDENCIA,
+    ...TIPO_METODO_PAGO,
+    cargo: 'Cargo',
+    abono: 'Abono',
+  },
+  prioridad: TICKET_PRIORITY_LABELS,
+  rol: ROL_ETIQUETA,
+  destino: { usuario: 'Hogar', responsable: 'Responsable', personal: 'Personal', empresa: 'Empresa', rol: 'Rol' },
+  accion: { completar: 'Completar', cancelar: 'Cancelar' },
+  documentos: { ...DOCUMENTO_EMPRESA, cedula: 'Cédula de identidad', antecedentes_penales: 'Antecedentes penales' },
+};
+
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+const INSTANTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** El valor de un campo como se lee: Sí/No, fechas del portal, dinero en RD$ (se guarda en centavos) y códigos con su nombre. */
 function texto(clave: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return 'vacío';
-  if (typeof v === 'object') return JSON.stringify(v);
+  if (typeof v === 'boolean') return v ? 'Sí' : 'No';
   if (typeof v === 'number' && /centavos$/i.test(clave)) return dineroRD(v / 100);
-  if (typeof v === 'string' && clave.startsWith('estado')) return ESTADOS.get(v) ?? v;
-  return String(v);
+  if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return v.length ? v.map((x) => texto(clave, x)).join(', ') : 'vacío';
+  if (typeof v === 'object') return JSON.stringify(v);
+  if (typeof v !== 'string') return String(v);
+  if (INSTANTE.test(v) && !Number.isNaN(Date.parse(v))) return fechaHoraSD(v);
+  if (FECHA.test(v)) return fechaLarga(v);
+  if (clave.startsWith('estado')) return ESTADOS.get(v) ?? v;
+  return VALORES[clave]?.[v] ?? v;
 }
+
+/** Un valor suelto, sin campos (los parámetros generales). */
+const suelto = (v: string | null): string => (!v ? '—' : v === 'true' ? 'Sí' : v === 'false' ? 'No' : texto('', v));
 
 /** M14 · «Antes y después»: un renglón por campo cambiado; lo que no trae campos se muestra como «antes → después». */
 export const DiffBitacora: React.FC<{ antes: string | null; despues: string | null }> = ({ antes, despues }) => {
@@ -120,7 +152,7 @@ export const DiffBitacora: React.FC<{ antes: string | null; despues: string | nu
   if (!a || !d) {
     return (
       <>
-        {antes || '—'} <ArrowRight className="i14" style={{ display: 'inline', verticalAlign: '-2px' }} /> {despues || '—'}
+        {suelto(antes)} <ArrowRight className="i14" style={{ display: 'inline', verticalAlign: '-2px' }} /> {suelto(despues)}
       </>
     );
   }
