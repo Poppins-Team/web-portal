@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Building2, CircleAlert, Search, X } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
+import { ESTADO_EMPRESA } from '@/components/ui/estadosInsignia';
 import { getErrorMessage } from '@/lib/api';
 import { cn } from '@/utils/cn';
 import { adminCompanyRepo } from '../services';
@@ -12,6 +14,7 @@ const ESPERA_MS = 300;
 interface Empresa {
   id: string;
   name: string;
+  status?: CertificationStatus;
 }
 
 interface BuscadorEmpresaProps {
@@ -21,6 +24,8 @@ interface BuscadorEmpresaProps {
   onCambiar: (idEmpresa: string, nombre?: string) => void;
   /** Limita las sugerencias a ese estado de certificación. */
   estado?: CertificationStatus;
+  /** La sugerencia de una empresa que no está certificada lleva su estado. */
+  conEstado?: boolean;
   /** Nombre de la empresa escogida si ya viene en los datos de la pantalla. */
   nombreConocido?: string;
   /** Mientras esos datos cargan no se consulta la empresa. */
@@ -38,7 +43,7 @@ interface BuscadorEmpresaProps {
  * dos en curso. Si la empresa llega por la URL, su nombre sale de `nombreConocido` y, solo si no viene, de
  * `GET /admin/empresas/{id}`. Teclado: flechas, Enter, Escape y `/`.
  */
-export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos, atajo = true, id, required, estado }) => {
+export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos, atajo = true, id, required, estado, conEstado }) => {
   /** Lo que se está escribiendo; `null` = el campo muestra la empresa escogida. */
   const [texto, setTexto] = useState<string | null>(null);
   const [abierto, setAbierto] = useState(false);
@@ -192,6 +197,9 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
       >
         <Building2 className="i14" />
         {empresa.name}
+        {conEstado && empresa.status && empresa.status !== 'certificada' && (
+          <Badge tono={ESTADO_EMPRESA[empresa.status][1]}>{ESTADO_EMPRESA[empresa.status][0]}</Badge>
+        )}
       </a>
     ));
   };

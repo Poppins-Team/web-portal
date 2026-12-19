@@ -291,6 +291,64 @@ describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y t
   });
 });
 
+describe('M03-V01 · Filtro «Empresa» con búsqueda', () => {
+  const datos = (extra: Record<string, Respuesta> = {}) => {
+    const una = (idEmpresa: string, nombreComercial: string, estado: string) =>
+      ejemploPagina('GET', '/admin/empresas', { idEmpresa, nombreComercial, estado }).elementos[0];
+    const empresas = [una(EMPRESA, 'Limpieza Brillante', 'certificada'), una(uuid(940), 'Limpio Suspendido', 'suspendida'), una(uuid(941), 'Limpio Nuevo', 'pendiente')];
+    return instalarApiFalsa({
+      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', { idEmpresa: EMPRESA, empresa: 'Limpieza Brillante' }),
+      'GET /catalogo/categorias': ejemplo('GET', '/catalogo/categorias'),
+      'GET /admin/empresas': { ...ejemploPagina('GET', '/admin/empresas'), elementos: empresas, total: 3 },
+      ...extra,
+    });
+  };
+  const campo = () => screen.getByRole('combobox', { name: 'Buscar empresa' });
+
+  it('no pide empresas al entrar; busca entre todas, marca las no certificadas y filtra por la escogida', async () => {
+    sesionAdmin('operaciones');
+    api = datos();
+    abrir(<AdminBookingsPage />, '/admin/reservas');
+    await waitFor(() => expect(peticiones('GET', '/admin/reservas').length).toBeGreaterThan(0));
+    expect(peticiones('GET', '/admin/empresas')).toHaveLength(0);
+
+    fireEvent.change(campo(), { target: { value: 'Lim' } });
+    const suspendida = await screen.findByRole('option', { name: /Limpio Suspendido/ });
+    expect(suspendida).toHaveTextContent('Suspendida');
+    expect(screen.getByRole('option', { name: /Limpio Nuevo/ })).toHaveTextContent('Pendiente');
+    expect(screen.getByRole('option', { name: /Limpieza Brillante/ })).not.toHaveTextContent('Certificada');
+    // Sin filtro de estado.
+    expect(peticiones('GET', '/admin/empresas').map((p) => p.consulta)).toEqual([{ q: 'Lim', pagina: '1', limite: '8' }]);
+
+    fireEvent.mouseDown(suspendida);
+    await waitFor(() => expect(peticiones('GET', '/admin/reservas').some((p) => p.consulta.idEmpresa === uuid(940))).toBe(true));
+    expect(campo()).toHaveValue('Limpio Suspendido');
+
+    fireEvent.click(within(campo().closest('.search') as HTMLElement).getByRole('button', { name: 'Limpiar búsqueda' }));
+    await waitFor(() => expect(campo()).toHaveValue(''));
+  });
+
+  it('con idEmpresa en la URL la barra muestra el nombre que viene en las reservas, sin pedir empresas', async () => {
+    sesionAdmin('operaciones');
+    api = datos();
+    abrir(<AdminBookingsPage />, '/admin/reservas?idEmpresa=' + EMPRESA);
+    await waitFor(() => expect(campo()).toHaveValue('Limpieza Brillante'));
+    expect(peticiones('GET', '/admin/reservas')[0].consulta).toMatchObject({ idEmpresa: EMPRESA });
+    expect(peticiones('GET', '/admin/empresas')).toHaveLength(0);
+  });
+
+  it('si no hay reservas de esa empresa, pide solo su nombre', async () => {
+    sesionAdmin('operaciones');
+    api = datos({
+      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', {}, 0),
+      [`GET /admin/empresas/${EMPRESA}`]: ejemplo('GET', '/admin/empresas/{id}', { idEmpresa: EMPRESA, nombreComercial: 'Limpieza Brillante' }),
+    });
+    abrir(<AdminBookingsPage />, '/admin/reservas?idEmpresa=' + EMPRESA);
+    await waitFor(() => expect(campo()).toHaveValue('Limpieza Brillante'));
+    expect(peticiones('GET', '/admin/empresas').map((p) => p.ruta)).toEqual([expect.stringContaining(EMPRESA)]);
+  });
+});
+
 describe('PW-74 · Reprogramar desde la reserva (con un ticket relacionado) y desde el ticket, con el aviso de la asignación perdida', () => {
   it('en el detalle: cupo de la misma empresa y ticket de la reserva; envía idCupo, idTicket y motivo', async () => {
     sesionAdmin('operaciones');
