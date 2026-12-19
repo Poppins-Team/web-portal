@@ -37,12 +37,12 @@ Sin cambios de contrato: ambas rutas ya traen `formato=csv` (`/admin/reportes/{t
 
 ## Comparación visual (1440 y 390 px, navegador sin interfaz, datos del prototipo)
 
-Capturas lado a lado en `docs/m11-comparacion/`. Diferencia de píxeles: V05 1,2 % y 3,2 %; V01 3,0 % y 10,5 %; V02 0,9 % y 3,3 %; V03 1,3 % y 4,1 %; V04 1,3 % y 6,1 % (1440 y 390 px). Las diferencias de altura vienen de dos cosas que no son defectos: el prototipo recorta tablas con «filas más de ejemplo omitidas» (mis datos tienen la fila de diciembre y el sexto estado), y la nota de la categoría congelada de V01 (consulta 1). Sin errores ni avisos en consola.
+Capturas lado a lado en `docs/m11-comparacion/`. Diferencia de píxeles: V05 6,5 % y 9,9 % (recapturada con la tolerancia); V01 3,0 % y 10,5 %; V02 0,9 % y 3,3 %; V03 1,3 % y 4,1 %; V04 1,3 % y 6,1 % (1440 y 390 px). Las diferencias de altura vienen de dos cosas que no son defectos: el prototipo recorta tablas con «filas más de ejemplo omitidas» (mis datos tienen la fila de diciembre y el sexto estado), y la nota de la categoría congelada de V01 (consulta 1). Sin errores ni avisos en consola.
 
 ## Diferencias con el prototipo
 
 1. Conservé, sin que el HTML los muestre, la nota de la categoría congelada (descripción de «Por categoría»), «Por método de pago» (solo si la API lo trae) y «Reembolsado: …» bajo el ingreso bruto (solo si hubo reembolsos). Aprobado (consultas 1 a 3).
-2. Bajo el mosaico de puntualidad va una nota pequeña «Tolerancia: N min» con el valor real de la API (consulta 4). No están los enlaces «Catálogo» y «Reseñas» de las tarjetas (consulta 5).
+2. Bajo el mosaico de puntualidad va una nota pequeña «Tolerancia: N min» con el valor real de la API (consulta 4). **Por esa línea, el mosaico (y con él la página, 15 px) queda una línea más alto que en el prototipo: es decisión de Randy y se acepta como diferencia.** No están los enlaces «Catálogo» y «Reseñas» de las tarjetas (consulta 5).
 3. Las fechas de Reportes son `<input type="date">` del navegador, como en el HTML.
 
 ## Alcance del cambio a dos decimales
