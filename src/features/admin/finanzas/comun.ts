@@ -1,10 +1,18 @@
 /**
  * Piezas comunes de los ajustes de dinero y de la liquidación (ORDEN-ALAN-WEB-5 Y7.4, BACKEND-3 G8).
  */
-import type { AdjustmentKind, AdminAdjustment, AdminPayment } from '../types';
-import { formatCurrencyRD } from '@/utils/format';
+import type { AdjustmentKind, AdminAdjustment, AdminPayment, PaymentStatus } from '../types';
+import { dineroRD } from '@/utils/formato';
 
 export const TIPO_AJUSTE: Record<AdjustmentKind, string> = { cargo: 'Cargo', abono: 'Abono' };
+
+/** Estado de un pago: etiqueta y tono de la insignia (el mismo en Pagos y finanzas y en el perfil de la empresa). */
+export const ESTADO_PAGO: Record<PaymentStatus, readonly [string, 'ok' | 'warn' | 'bad' | 'tang']> = {
+  aprobado: ['Aprobado', 'ok'],
+  pendiente: ['Pendiente', 'warn'],
+  rechazado: ['Rechazado', 'bad'],
+  reembolsado: ['Reembolsado', 'tang'],
+};
 
 /** Qué hace cada tipo, leído desde la empresa (decisión 47 del backend). */
 export const EFECTO_AJUSTE: Record<AdjustmentKind, string> = {
@@ -83,5 +91,9 @@ export function agruparAjustesPendientes(ajustes: AdminAdjustment[]): PrevistoEm
   });
 }
 
+/** Una línea con lo que hace un ajuste: «Abono de RD$135.00 (reserva POP-2113): motivo». */
+export const lineaAjuste = (a: AdminAdjustment) =>
+  `${TIPO_AJUSTE[a.kind]} de ${dineroRD(a.amountRD)}${a.bookingCode ? ` (reserva ${a.bookingCode})` : ''}: ${a.reason}`;
+
 /** La advertencia que pide Randy cuando el total de una empresa sale negativo. */
-export const avisoSaldoNegativo = (totalRD: number) => `Poppins debe cobrar ${formatCurrencyRD(-totalRD)} a la empresa.`;
+export const avisoSaldoNegativo = (totalRD: number) => `Poppins debe cobrar ${dineroRD(-totalRD)} a la empresa.`;
