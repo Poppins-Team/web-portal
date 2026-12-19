@@ -84,4 +84,4 @@ Pueden haber quedado sin uso otras piezas que usaban `AdminConfigPage` (`Formula
 
 ## Prueba de humo
 
-Pendiente con la API real (pasos en la sección 1, punto 8, y la sección 2.3, punto 11, de `docs/prueba-de-humo.md`). Las filas `M15-*` de la matriz quedan en «Implementado; pendiente prueba de humo con API real», salvo P04, P05, A07 y A08 (brecha). No se declara el módulo al 100 % hasta que se apruebe.
+**Aprobada** el 18-dic-2026, con la API real y sin observaciones (pasos en la sección 1, punto 8, y la sección 2.3, punto 11, de `docs/prueba-de-humo.md`). Las 24 filas `M15-*` implementadas pasaron a «Implementado y verificado»; P04, P05, A07 y A08 quedan «Pendiente» por la brecha de cobertura (la API de la empresa no entrega la URL de sus documentos).
