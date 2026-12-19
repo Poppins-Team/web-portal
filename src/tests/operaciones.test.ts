@@ -270,7 +270,7 @@ describe('PW-23 · Portal de empresa: cada operación cumple el contrato', () =>
     expect((await financeRepository.listPayments({ settlement: 'por_liquidar' })).items.length).toBeGreaterThan(0);
     expect((await financeRepository.getMetrics({ from: '2026-03-01', to: '2026-03-31' })).paidBookings).toBeGreaterThan(0);
     expect((await reviewRepository.list()).items.length).toBeGreaterThan(0);
-    await reviewRepository.report(ID);
+    await reviewRepository.report(ID, 'No corresponde al servicio');
     expect((await companyTicketRepository.list()).items.length).toBeGreaterThan(0);
     await companyTicketRepository.create({ tipo: 'otro', descripcion: 'Necesito ayuda con un cobro', idReserva: ID2 });
     await companyTicketRepository.getById(ID);

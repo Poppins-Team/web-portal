@@ -39,15 +39,16 @@ export function clampPageLimit(limite?: number): number {
   return Math.min(Math.floor(limite), MAX_PAGE_LIMIT);
 }
 
-/** Construye query string omitiendo valores vacíos o indefinidos. */
+/** Construye query string omitiendo valores vacíos o indefinidos. Un arreglo repite el parámetro (`calificacion=1&calificacion=2`). */
 export function buildQueryString(
-  params?: Record<string, string | number | boolean | undefined | null>
+  params?: Record<string, string | number | boolean | readonly number[] | undefined | null>
 ): string {
   if (!params) return '';
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value === undefined || value === null || value === '') return;
-    search.set(key, String(value));
+    if (Array.isArray(value)) value.forEach((v) => search.append(key, String(v)));
+    else search.set(key, String(value));
   });
   const qs = search.toString();
   return qs ? `?${qs}` : '';

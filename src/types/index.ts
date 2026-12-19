@@ -316,6 +316,13 @@ export interface ReviewItem {
   status: 'visible' | 'reportada' | 'oculta';
 }
 
+/** Resumen de las reseñas no ocultas de la empresa (BE-012), sin importar el filtro ni la página. */
+export interface ReviewSummary {
+  average: number;
+  total: number;
+  byStars: Record<1 | 2 | 3 | 4 | 5, number>;
+}
+
 export interface FinanceTransaction {
   id: string;
   bookingId: string;

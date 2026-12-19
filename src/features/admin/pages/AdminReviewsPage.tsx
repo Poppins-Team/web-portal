@@ -1,76 +1,89 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Eye, EyeOff, Flag } from 'lucide-react';
+import { PageHead } from '@/components/ui/PageHead';
+import { Conteos } from '@/components/ui/Mosaicos';
+import { Estrellas } from '@/components/ui/Estrellas';
+import { Badge } from '@/components/ui/Badge';
+import { FiltrosEstado, type OpcionEstado } from '@/components/ui/FiltrosEstado';
+import { BotonLimpiar, CampoFiltro, FechaFiltro, SelectFiltro, TarjetaFiltros } from '@/components/ui/TarjetaFiltros';
+import { PedirMotivo } from '@/components/ui/PedirMotivo';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Paginador } from '@/components/ui/Paginador';
+import { TarjetaTablaEsqueleto } from '@/components/ui/EsqueletoPagina';
+import type { TonoInsignia } from '@/components/ui/estadosInsignia';
+import { useConsulta } from '@/hooks/useConsulta';
+import { useContadoresEstado } from '@/hooks/useContadoresEstado';
+import { getErrorMessage } from '@/lib/api';
+import { fechaLarga } from '@/utils/formato';
+import { fechaSD } from '@/utils/dates';
+import { formatDateTime } from '@/utils/format';
+import { showToast } from '@/utils/toast';
 import { adminReviewRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
 import type { AdminReview, ReviewModerationStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
-import { Chips, EstadoLista } from '../components/Lista';
-import { FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
+import { mensajeError } from '../components/Lista';
 import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
-import { formatDateShort, formatDateTime } from '@/utils/format';
-import { fechaSD } from '@/utils/dates';
-import { AccionAdministrativa } from '../gestion/AccionAdministrativa';
+import { useEmpresas } from '../finanzas/useEmpresas';
 
-const ETIQUETA: Record<ReviewModerationStatus, string> = {
-  visible: 'Visible',
-  reportada: 'Reportada',
-  oculta: 'Oculta',
+const ESTADO: Record<ReviewModerationStatus, [string, TonoInsignia]> = {
+  visible: ['Visible', 'ok'],
+  reportada: ['Reportada', 'warn'],
+  oculta: ['Oculta', 'neu'],
 };
 
-const BADGE: Record<ReviewModerationStatus, string> = {
-  visible: 'b-ok',
-  reportada: 'b-warn',
-  oculta: 'b-wine',
-};
-
-const FILTROS: { valor: '' | ReviewModerationStatus; etiqueta: string }[] = [
-  { valor: '', etiqueta: 'Todas' },
-  { valor: 'reportada', etiqueta: 'Reportadas' },
-  { valor: 'visible', etiqueta: 'Visibles' },
-  { valor: 'oculta', etiqueta: 'Ocultas' },
+const ESTADOS: ReviewModerationStatus[] = ['reportada', 'visible', 'oculta'];
+const CHIPS: Array<[ReviewModerationStatus, string]> = [
+  ['reportada', 'Reportadas'],
+  ['visible', 'Visibles'],
+  ['oculta', 'Ocultas'],
 ];
 
-const ORDEN = [
-  { valor: 'fechaCreacion', etiqueta: 'Fecha' },
-  { valor: 'calificacion', etiqueta: 'Calificación' },
+const CALIFICACIONES: Array<[string, string]> = [
+  ['', 'Cualquiera'],
+  ['5', '5 estrellas'],
+  ['4', '4 estrellas'],
+  ['3', '3 estrellas'],
+  ['2', '2 estrellas'],
+  ['1', '1 estrella'],
 ];
 
-const CALIFICACIONES = [5, 4, 3, 2, 1].map((n) => ({ valor: String(n), etiqueta: `${n} ★` }));
+const ORDEN: Array<[string, string]> = [
+  ['', 'Fecha'],
+  ['calificacion', 'Calificación'],
+];
 
-/**
- * A09 · Moderación de reseñas (/admin/resenas). Estado, calificación, empresa, fechas, orden y página
- * van al servidor y quedan en la URL. Cada reseña reportada muestra el motivo que escribió la empresa
- * (BE-008). El detalle se abre en un panel lateral (`?id=`) con el historial de la bitácora; el
- * contrato no tiene `GET` de una reseña, así que el panel usa la fila de la página actual.
- * Moderar envía `{ estado: 'visible' | 'oculta', motivo }` (G7: el motivo es obligatorio y queda en la bitácora con el
- * estado anterior y el nuevo). El contrato no trae el autor.
- */
-const Moderar: React.FC<{ review: AdminReview; nuevo: 'visible' | 'oculta'; etiqueta: string; onHecho: () => void }> = ({
-  review,
-  nuevo,
-  etiqueta,
-  onHecho,
-}) => (
-  <AccionAdministrativa
-    capacidad="support_operations"
-    etiqueta={etiqueta}
-    titulo={nuevo === 'oculta' ? `Ocultar la reseña de ${review.companyName}` : `Dejar visible la reseña de ${review.companyName}`}
-    peligrosa={nuevo === 'oculta'}
-    consecuencias={
-      nuevo === 'oculta'
-        ? ['Los hogares dejan de ver la reseña en el perfil de la empresa.', 'La bitácora guarda el estado anterior y el nuevo.']
-        : [
-            review.status === 'reportada'
-              ? 'Se descarta el reporte de la empresa y la reseña sigue a la vista de los hogares.'
-              : 'Los hogares vuelven a ver la reseña en el perfil de la empresa.',
-            'La bitácora guarda el estado anterior y el nuevo.',
-          ]
-    }
-    ejecutar={(motivo) => adminReviewRepo.moderate(review.id, nuevo, motivo)}
-    exito={`Reseña actualizada a ${ETIQUETA[nuevo].toLowerCase()}.`}
-    onHecho={onHecho}
-  />
+interface Cambio {
+  review: AdminReview;
+  nuevo: 'visible' | 'oculta';
+}
+
+const Botones: React.FC<{ review: AdminReview; alElegir: (c: Cambio) => void }> = ({ review, alElegir }) => (
+  <>
+    {review.status !== 'oculta' && (
+      <button type="button" className="btn sm dg" onClick={() => alElegir({ review, nuevo: 'oculta' })}>
+        <EyeOff className="i14" />
+        Ocultar
+      </button>
+    )}
+    {review.status !== 'visible' && (
+      <button type="button" className="btn sm" onClick={() => alElegir({ review, nuevo: 'visible' })}>
+        <Eye className="i14" />
+        Dejar visible
+      </button>
+    )}
+  </>
 );
 
+/**
+ * M12-V01 · Moderación de reseñas (`/admin/resenas`). Estado, empresa, calificación, desde, orden y página van al servidor y quedan
+ * en la URL (`hasta` y `direccion` se siguen respetando si llegan en el enlace). Los cuatro números de arriba cuentan todas las
+ * reseñas, con el promedio de BE-013; el de cada chip es el `total` real con los demás filtros. El listado no trae el código de la
+ * reserva: se enlaza con «Ver reserva». El detalle con el historial de la bitácora (`?id=`) se abre tocando la reseña. Moderar pide
+ * motivo (5 a 500) y queda en la bitácora.
+ */
 export const AdminReviewsPage: React.FC = () => {
   const puede = usePuede();
   const url = useParamsUrl();
@@ -81,102 +94,171 @@ export const AdminReviewsPage: React.FC = () => {
   const hasta = url.get('hasta');
   const orden = url.get('orden');
   const direccion = url.get('direccion');
-  const canModerate = puede('support_operations');
+  const moderar = puede('support_operations');
+  const verReservas = puede('view_bookings');
+  const [cambio, setCambio] = useState<Cambio | null>(null);
+  const [enviando, setEnviando] = useState(false);
 
-  const lista = useListaServidor(
-    () =>
-      adminReviewRepo.list({
-        estadoModeracion: estado || undefined,
-        calificacion: calificacion ? Number(calificacion) : undefined,
-        idEmpresa,
-        desde,
-        hasta,
-        orden: (orden || undefined) as 'calificacion' | undefined,
-        direccion: (direccion || undefined) as 'asc' | undefined,
-        pagina: url.pagina,
-        limite: TAMANO_PAGINA_ADMIN,
-      }),
-    [estado, calificacion, idEmpresa, desde, hasta, orden, direccion, url.pagina].join('|')
-  );
-  const abierta = lista.data?.items.find((r) => r.id === url.abierto) ?? null;
+  const pedir = (e: '' | ReviewModerationStatus, pagina: number, limite: number) =>
+    adminReviewRepo.list({
+      estadoModeracion: e || undefined,
+      calificacion: calificacion ? Number(calificacion) : undefined,
+      idEmpresa,
+      desde,
+      hasta,
+      orden: (orden || undefined) as 'calificacion' | undefined,
+      direccion: (direccion || undefined) as 'asc' | undefined,
+      pagina,
+      limite,
+    });
 
-  const recargar = () => void lista.recargar();
+  const filtrosClave = [calificacion, idEmpresa, desde, hasta].join('|');
+  const lista = useListaServidor(() => pedir(estado, url.pagina, TAMANO_PAGINA_ADMIN), [estado, filtrosClave, orden, direccion, url.pagina].join('|'));
+
+  const { contadores, recargar: recargarContadores } = useContadoresEstado({
+    estados: ['', ...ESTADOS],
+    clave: `admin-resenas|${filtrosClave}`,
+    consultar: async (e) => (await pedir(e as '' | ReviewModerationStatus, 1, 1)).total,
+  });
+  const opciones: OpcionEstado[] = [
+    { valor: '', etiqueta: 'Todas', contador: contadores[''] ?? null },
+    ...CHIPS.map(([valor, etiqueta]) => ({ valor, etiqueta, contador: contadores[valor] ?? null })),
+  ];
+
+  const totales = useConsulta(async () => {
+    const [todas, reportadas, ocultas] = await Promise.all(
+      ([undefined, 'reportada', 'oculta'] as const).map((e) => adminReviewRepo.list({ estadoModeracion: e, pagina: 1, limite: 1 }))
+    );
+    return { todas: todas.total, promedio: todas.average, reportadas: reportadas.total, ocultas: ocultas.total };
+  });
+  const empresas = useEmpresas(puede('view_companies'));
+
+  const items = lista.data?.items ?? [];
+  const abierta = items.find((r) => r.id === url.abierto) ?? null;
+  const limpiar = () =>
+    url.set({ estadoModeracion: undefined, calificacion: undefined, idEmpresa: undefined, desde: undefined, hasta: undefined, orden: undefined, direccion: undefined });
+
+  const guardar = async (motivo: string) => {
+    if (!cambio || enviando) return;
+    const { review, nuevo } = cambio;
+    setCambio(null);
+    setEnviando(true);
+    try {
+      await adminReviewRepo.moderate(review.id, nuevo, motivo);
+      if (nuevo === 'oculta') showToast('Ocultamos la reseña.', 'warning');
+      else showToast('La reseña queda visible.', 'success');
+      void lista.recargar();
+      recargarContadores();
+      totales.recargar();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'No se pudo moderar la reseña.'), 'error');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  /** Tocar la reseña abre su detalle, salvo que se haya tocado un botón o un enlace. */
+  const abrir = (e: React.MouseEvent, id: string) => {
+    if (!(e.target as HTMLElement).closest('button, a')) url.abrir(id);
+  };
+
+  const t = totales.dato;
 
   return (
-    <div className="proto-pane">
-      <div className="filterbar">
-        <Chips opciones={FILTROS} valor={estado} onCambiar={(v) => url.set({ estadoModeracion: v || undefined })} />
-      </div>
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        <FiltroSelect etiqueta="Calificación" valor={calificacion} opciones={CALIFICACIONES} onCambiar={(v) => url.set({ calificacion: v })} todos="Todas" />
-        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
-        <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
-        {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
-      </div>
+    <>
+      <PageHead titulo="Reseñas" subtitulo="Moderación de las reseñas que dejan los hogares" />
 
-      <div className="proto-card" style={{ padding: '8px 10px', overflowX: 'auto' }}>
-        <EstadoLista
-          data={lista.data}
-          loading={lista.loading}
-          error={lista.error}
-          onRetry={lista.recargar}
-          fallback="No se pudieron cargar las reseñas."
-          vacio="No hay reseñas con este estado."
-          onPagina={url.setPagina}
-        >
-          {(items) => (
-            <table className="proto-table">
-              <thead>
-                <tr>
-                  <th>Empresa</th>
-                  <th>Fecha</th>
-                  <th>Calificación</th>
-                  <th>Comentario</th>
-                  <th>Estado</th>
-                  {canModerate && <th>Moderación</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((r) => (
-                  <tr key={r.id} className="clickable" onClick={() => url.abrir(r.id)}>
-                    <td>
-                      <b>{r.companyName}</b>
-                    </td>
-                    <td>{formatDateShort(fechaSD(r.createdAt))}</td>
-                    <td>
-                      <span className="proto-rating" aria-label={`${r.rating} de 5 estrellas`}>
-                        {'★'.repeat(r.rating)}
-                      </span>
-                    </td>
-                    <td style={{ maxWidth: 320 }}>
-                      <div>{r.comment ?? <span className="proto-muted">Sin comentario</span>}</div>
-                      {r.tags.length > 0 && (
-                        <div className="proto-muted" style={{ fontSize: 11 }}>
-                          {r.tags.join(' · ')}
-                        </div>
-                      )}
-                      {r.reportReason && (
-                        <div style={{ fontSize: 11, color: 'var(--red)', marginTop: 4 }}>Motivo del reporte: {r.reportReason}</div>
-                      )}
-                    </td>
-                    <td>
-                      <span className={`proto-badge ${BADGE[r.status]}`}>{ETIQUETA[r.status]}</span>
-                    </td>
-                    {canModerate && (
-                      <td onClick={(e) => e.stopPropagation()}>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          {r.status !== 'oculta' && <Moderar review={r} nuevo="oculta" etiqueta="Ocultar" onHecho={recargar} />}
-                          {r.status !== 'visible' && <Moderar review={r} nuevo="visible" etiqueta="Dejar visible" onHecho={recargar} />}
-                        </div>
-                      </td>
+      {totales.error ? (
+        <section className="card" style={{ marginBottom: 16 }}>
+          <ErrorState message={mensajeError(totales.error, 'No se pudieron cargar los totales.')} onRetry={totales.recargar} />
+        </section>
+      ) : (
+        t && (
+          <Conteos
+            items={[
+              { valor: t.todas, etiqueta: 'Reseñas', tono: 'wine' },
+              { valor: t.reportadas, etiqueta: 'Reportadas por empresas', tono: 'warn' },
+              { valor: t.ocultas, etiqueta: 'Ocultas', tono: 'neu' },
+              { valor: t.promedio === null ? '—' : t.promedio.toFixed(1), etiqueta: 'Promedio general', tono: 'tang' },
+            ]}
+          />
+        )
+      )}
+
+      <TarjetaFiltros
+        campos={
+          <>
+            <CampoFiltro etiqueta="Empresa">
+              <SelectFiltro valor={idEmpresa} etiquetaAria="Empresa" opciones={[['', 'Todas las empresas'], ...empresas.opciones]} onCambiar={(v) => url.set({ idEmpresa: v })} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Calificación">
+              <SelectFiltro valor={calificacion} etiquetaAria="Calificación" opciones={CALIFICACIONES} onCambiar={(v) => url.set({ calificacion: v })} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Desde">
+              <FechaFiltro valor={desde} etiquetaAria="Desde" onCambiar={(v) => url.set({ desde: v })} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Orden">
+              <SelectFiltro valor={orden} etiquetaAria="Orden" opciones={ORDEN} onCambiar={(v) => url.set({ orden: v, direccion: v ? 'asc' : undefined })} />
+            </CampoFiltro>
+          </>
+        }
+        fila2={
+          <>
+            <FiltrosEstado opciones={opciones} valor={estado} onCambiar={(v) => url.set({ estadoModeracion: v })} />
+            <span className="sp" />
+            <BotonLimpiar onClick={limpiar} />
+          </>
+        }
+      />
+
+      <section className="card">
+        {lista.loading && !lista.data ? (
+          <TarjetaTablaEsqueleto filas={7} />
+        ) : lista.error || !lista.data ? (
+          <ErrorState message={mensajeError(lista.error, 'No se pudieron cargar las reseñas.')} onRetry={() => void lista.recargar()} />
+        ) : items.length === 0 ? (
+          <EmptyState title="Sin reseñas con estos filtros" description="" />
+        ) : (
+          <>
+            {items.map((r) => (
+              <div key={r.id} className="review" style={{ cursor: 'pointer' }} onClick={(e) => abrir(e, r.id)}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Estrellas valor={r.rating} />
+                    <b>{r.companyName}</b>
+                    {verReservas && (
+                      <Link className="muted" style={{ fontSize: 11.5 }} to={`/admin/reservas/${r.bookingId}`}>
+                        Ver reserva
+                      </Link>
                     )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </EstadoLista>
-      </div>
+                    <span className="muted" style={{ fontSize: 11.5 }}>
+                      {fechaLarga(fechaSD(r.createdAt))}
+                    </span>
+                    <Badge tono={ESTADO[r.status][1]}>{ESTADO[r.status][0]}</Badge>
+                  </div>
+                  {moderar && (
+                    <div className="rowacts">
+                      <Botones review={r} alElegir={setCambio} />
+                    </div>
+                  )}
+                </div>
+                <p style={{ margin: '8px 0 0' }}>{r.comment ? r.comment : <span className="faint">Sin comentario</span>}</p>
+                {r.reportReason && (
+                  <p className="note" style={{ margin: '8px 0 0', color: 'var(--warn)' }}>
+                    <Flag />
+                    <span>
+                      <b>Motivo del reporte de la empresa:</b> {r.reportReason}
+                    </span>
+                  </p>
+                )}
+              </div>
+            ))}
+            {lista.data.total > lista.data.limit && (
+              <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="reseñas" onCambiar={url.setPagina} />
+            )}
+          </>
+        )}
+      </section>
 
       <PanelDetalle abierto={Boolean(url.abierto)} onCerrar={url.cerrar} titulo={abierta ? `Reseña de ${abierta.companyName}` : 'Reseña'} descripcion="Detalle de la reseña">
         {!abierta ? (
@@ -184,8 +266,7 @@ export const AdminReviewsPage: React.FC = () => {
         ) : (
           <>
             <div style={{ fontSize: 12.5, lineHeight: 1.7 }}>
-              <span className={`proto-badge ${BADGE[abierta.status]}`}>{ETIQUETA[abierta.status]}</span>{' '}
-              <span className="proto-rating">{'★'.repeat(abierta.rating)}</span> · {formatDateTime(abierta.createdAt)}
+              <Badge tono={ESTADO[abierta.status][1]}>{ESTADO[abierta.status][0]}</Badge> <Estrellas valor={abierta.rating} /> · {formatDateTime(abierta.createdAt)}
               <div>{abierta.comment ?? <span className="proto-muted">Sin comentario</span>}</div>
               {abierta.tags.length > 0 && <div className="proto-muted">{abierta.tags.join(' · ')}</div>}
             </div>
@@ -196,14 +277,36 @@ export const AdminReviewsPage: React.FC = () => {
               </div>
             )}
             <EspacioAcciones>
-              {canModerate && abierta.status !== 'oculta' && <Moderar review={abierta} nuevo="oculta" etiqueta="Ocultar reseña" onHecho={recargar} />}
-              {canModerate && abierta.status !== 'visible' && <Moderar review={abierta} nuevo="visible" etiqueta="Dejar visible" onHecho={recargar} />}
+              {moderar && (
+                <div className="rowacts" style={{ justifyContent: 'flex-start' }}>
+                  <Botones
+                    review={abierta}
+                    alElegir={(c) => {
+                      url.cerrar();
+                      setCambio(c);
+                    }}
+                  />
+                </div>
+              )}
             </EspacioAcciones>
             <HistorialBitacora entidad="resena" idEntidad={abierta.id} />
           </>
         )}
       </PanelDetalle>
-    </div>
+
+      <PedirMotivo
+        isOpen={Boolean(cambio)}
+        accion={
+          cambio
+            ? cambio.nuevo === 'oculta'
+              ? `Vas a ocultar la reseña de ${cambio.review.companyName}: sale de la reputación y del perfil público`
+              : `Vas a dejar visible la reseña de ${cambio.review.companyName}`
+            : ''
+        }
+        onGuardar={(motivo) => void guardar(motivo)}
+        onCancelar={() => setCambio(null)}
+      />
+    </>
   );
 };
 

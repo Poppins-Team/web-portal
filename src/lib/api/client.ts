@@ -6,7 +6,7 @@ import { buildQueryString } from './mappers';
 export const TIEMPO_MAXIMO_MS = 20_000;
 
 export interface RequestOptions {
-  query?: Record<string, string | number | boolean | undefined | null>;
+  query?: Record<string, string | number | boolean | readonly number[] | undefined | null>;
   headers?: Record<string, string>;
   /** Si es true genera un UUID automáticamente; si es string usa ese valor. */
   idempotencyKey?: boolean | string;

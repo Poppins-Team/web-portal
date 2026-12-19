@@ -1073,10 +1073,11 @@ function mapResena(r: ApiResena): AdminReview {
 export const adminReviewRepo = {
   async list(
     filters: Filtros<Consulta<'/admin/resenas', 'get'>> & { estadoModeracion?: ReviewModerationStatus } = {}
-  ): Promise<Page<AdminReview>> {
+  ): Promise<Page<AdminReview> & { average: number | null }> {
     const query = armarConsulta<Consulta<'/admin/resenas', 'get'>>(filters);
     const res = await apiClient.get<Respuesta<'/admin/resenas', 'get'>>(construirRuta(RUTAS.adminResenas), { query });
-    return pagina(res, res.elementos.map(mapResena));
+    // BE-013: el promedio es el de todo el filtro, no el de la página.
+    return { ...pagina(res, res.elementos.map(mapResena)), average: res.resumen.promedio };
   },
 
   /** G7: moderar pide motivo (5 a 500) y queda en la bitácora con el estado anterior y el nuevo. */

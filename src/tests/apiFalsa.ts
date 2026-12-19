@@ -13,6 +13,8 @@ export interface PeticionRegistrada {
   metodo: string;
   ruta: string;
   consulta: Record<string, string>;
+  /** Todos los valores de cada parámetro de la consulta (para los que se repiten, como `calificacion`). */
+  valores: Record<string, string[]>;
   cuerpo: unknown;
   formData: FormData | null;
   cabeceras: Record<string, string>;
@@ -60,7 +62,8 @@ export function instalarApiFalsa(respuestas: Record<string, Respuesta>, opciones
     const formData = init?.body instanceof FormData ? init.body : null;
     const cuerpo = typeof init?.body === 'string' ? jsonDe(init.body) : undefined;
     const consulta = Object.fromEntries(url.searchParams);
-    const peticion: PeticionRegistrada = { metodo, ruta, consulta, cuerpo, formData, cabeceras };
+    const valores = Object.fromEntries([...url.searchParams.keys()].map((k) => [k, url.searchParams.getAll(k)]));
+    const peticion: PeticionRegistrada = { metodo, ruta, consulta, valores, cuerpo, formData, cabeceras };
     peticiones.push(peticion);
 
     // La clave se busca por la ruta concreta y, si no, por la plantilla.
