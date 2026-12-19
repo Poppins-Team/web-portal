@@ -55,4 +55,6 @@ Capturas en `docs/m14-comparacion/`. Las `historial-*` son del componente de his
 
 ## Cierre
 
-Pendiente de la prueba de humo con la API real. Las filas `M14-*` de la matriz quedan en «Implementado; pendiente prueba de humo con API real».
+Prueba de humo con la API real aprobada (19-dic-2026), sin observaciones. Las 2 filas `M14-*` de la matriz de cobertura pasan a «Implementado y verificado».
+
+«Módulo Auditoría (administrador) actualizado al 100%. Puede continuar con el siguiente módulo»
