@@ -20,14 +20,13 @@ import { showToast } from '@/utils/toast';
 import { adminFinanceRepo, adminReportRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
 import { mensajeError } from '../components/Lista';
-import { FiltroActivo } from '../components/Filtros';
+import { BuscadorEmpresa } from '../components/BuscadorEmpresa';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import type { AdminPayment, PaymentStatus, SettlementResult, SettlementStatus } from '../types';
 import { DetallePago } from './DetallePago';
 import { DialogoReembolso } from './DialogoReembolso';
 import { LiquidarPagos, ResultadoLiquidacion } from './LiquidarPagos';
 import { ESTADO_PAGO } from './comun';
-import { useEmpresas } from './useEmpresas';
 
 const ESTADOS: PaymentStatus[] = ['aprobado', 'pendiente', 'rechazado', 'reembolsado'];
 const CHIPS: Array<[string, string]> = [
@@ -131,10 +130,6 @@ export const PagosTab: React.FC<{ pendientes: number | null; alCambiarPendientes
     ...CHIPS.map(([valor, etiqueta]) => ({ valor, etiqueta, contador: contadores[valor] ?? null })),
   ];
 
-  const empresas = useEmpresas();
-  const opcionesEmpresa: Array<[string, string]> = [['', 'Todas las empresas'], ...empresas.opciones];
-  if (idEmpresa && !opcionesEmpresa.some(([v]) => v === idEmpresa)) opcionesEmpresa.push([idEmpresa, 'Empresa filtrada']);
-
   const [seleccion, setSeleccion] = useState<Map<string, AdminPayment>>(new Map());
   const [liquidando, setLiquidando] = useState(false);
   const [liquidacion, setLiquidacion] = useState<{ resultado: SettlementResult; nombres: Record<string, string> } | null>(null);
@@ -236,8 +231,14 @@ export const PagosTab: React.FC<{ pendientes: number | null; alCambiarPendientes
             <CampoFiltro etiqueta="Código de reserva" ancho2>
               <Buscador valor={codigo} onBuscar={(texto) => url.set({ codigo: texto })} etiqueta="Buscar pagos por código de reserva" placeholder="POP-…" ocupado={lista.loading && Boolean(codigo)} />
             </CampoFiltro>
-            <CampoFiltro etiqueta="Empresa">
-              <SelectFiltro valor={idEmpresa} etiquetaAria="Empresa" opciones={opcionesEmpresa} onCambiar={(v) => url.set({ idEmpresa: v })} />
+            <CampoFiltro etiqueta="Empresa" ancho2>
+              <BuscadorEmpresa
+                valor={idEmpresa}
+                onCambiar={(v) => url.set({ idEmpresa: v })}
+                nombreConocido={lista.data?.items.find((p) => p.companyId === idEmpresa)?.companyName}
+                cargandoDatos={lista.loading}
+                atajo={false}
+              />
             </CampoFiltro>
             <CampoFiltro etiqueta="Liquidación">
               <SelectFiltro valor={estadoLiquidacion} etiquetaAria="Liquidación" opciones={LIQUIDACIONES} onCambiar={(v) => url.set({ estadoLiquidacion: v })} />
@@ -253,7 +254,6 @@ export const PagosTab: React.FC<{ pendientes: number | null; alCambiarPendientes
         fila2={
           <>
             <FiltrosEstado opciones={opciones} valor={estado} onCambiar={(v) => url.set({ estado: v })} etiquetaAria="Filtrar por estado" />
-            {idEmpresa && empresas.opciones.length === 0 && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
             <span className="sp" />
             <BotonLimpiar onClick={limpiar} />
           </>

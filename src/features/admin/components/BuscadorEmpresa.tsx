@@ -21,6 +21,11 @@ interface BuscadorEmpresaProps {
   nombreConocido?: string;
   /** Mientras esos datos cargan no se consulta la empresa. */
   cargandoDatos?: boolean;
+  /** El atajo `/` enfoca esta barra. Se apaga donde la pantalla ya tiene otro buscador o dentro de un panel. */
+  atajo?: boolean;
+  /** Para un formulario: el panel marca el campo si no hay empresa escogida. */
+  id?: string;
+  required?: boolean;
 }
 
 /**
@@ -29,7 +34,7 @@ interface BuscadorEmpresaProps {
  * dos en curso. Si la empresa llega por la URL, su nombre sale de `nombreConocido` y, solo si no viene, de
  * `GET /admin/empresas/{id}`. Teclado: flechas, Enter, Escape y `/`.
  */
-export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos }) => {
+export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos, atajo = true, id, required }) => {
   /** Lo que se está escribiendo; `null` = el campo muestra la empresa escogida. */
   const [texto, setTexto] = useState<string | null>(null);
   const [abierto, setAbierto] = useState(false);
@@ -98,6 +103,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
   }, [q, desplegado, intento]);
 
   useEffect(() => {
+    if (!atajo) return;
     const alPulsar = (e: KeyboardEvent) => {
       const activo = document.activeElement;
       const escribiendo = activo instanceof HTMLInputElement || activo instanceof HTMLTextAreaElement || activo instanceof HTMLSelectElement;
@@ -108,7 +114,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
     };
     document.addEventListener('keydown', alPulsar);
     return () => document.removeEventListener('keydown', alPulsar);
-  }, []);
+  }, [atajo]);
 
   const cerrar = () => {
     setTexto(null);
@@ -140,6 +146,8 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
       if (items[indice]) escoger(items[indice]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
+      // Con algo que deshacer, Escape no llega al panel que contenga la barra.
+      if (texto !== null) e.stopPropagation();
       cerrar();
     }
   };
@@ -190,6 +198,8 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
         <Search className="i14" />
         <input
           ref={inputRef}
+          id={id}
+          required={required}
           type="search"
           role="combobox"
           aria-label="Buscar empresa"
@@ -210,7 +220,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
           onKeyDown={alTeclear}
         />
         <span className="busy" />
-        <span className="kbd">/</span>
+        {atajo && <span className="kbd">/</span>}
         <button type="button" className="clear" aria-label="Limpiar búsqueda" onClick={limpiar}>
           <X className="i14" />
         </button>

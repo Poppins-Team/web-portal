@@ -67,13 +67,19 @@ const paginaPagos = (elementos: unknown[]) => ({
   resumen: { brutoCentavos: 0, comisionCentavos: 0, netoCentavos: 0, reembolsadoCentavos: 0, cantidad: elementos.length },
 });
 
-/** Lo que la pantalla pide aparte de lo que cada prueba trae: mosaicos del periodo, empresas del selector y el contador de «Reembolsos pendientes». */
+/** Lo que la pantalla pide aparte de lo que cada prueba trae: mosaicos del periodo, sugerencias de empresa y el contador de «Reembolsos pendientes». */
 const base = (extra: Record<string, Respuesta> = {}) => ({
   'GET /admin/reportes/ingresos': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'ingresos' }),
   'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', { idEmpresa: EMPRESA, nombreComercial: 'Limpieza Brillante' }),
   'GET /admin/reembolsos/pendientes': ejemploPagina('GET', '/admin/reembolsos/pendientes', {}, 0),
   ...extra,
 });
+
+/** Escribe en la barra del panel y escoge la sugerencia. */
+async function escogerEmpresa(panel: HTMLElement) {
+  fireEvent.change(within(panel).getByRole('combobox', { name: 'Buscar empresa' }), { target: { value: 'Limp' } });
+  fireEvent.mouseDown(await within(panel).findByRole('option', { name: 'Limpieza Brillante' }));
+}
 
 function dialogo(titulo: string | RegExp) {
   return screen.getByRole('dialog', { name: titulo });
@@ -108,13 +114,15 @@ describe('PW-83 · Ajustes: solo con finance_adjustments; crear un cargo con mot
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo ajuste' }));
     const panel = screen.getByRole('dialog', { name: 'Nuevo ajuste' });
     expect(within(panel).getByRole('radio', { name: /Cargo/ })).toBeChecked();
+    // Ni al entrar ni al abrir el panel se piden empresas.
+    expect(peticiones('GET', '/admin/empresas')).toHaveLength(0);
     // Sin empresa, monto ni motivo no sale nada.
     fireEvent.click(within(panel).getByRole('button', { name: 'Crear ajuste' }));
     expect(await within(panel).findByText('Escribe el motivo: al menos 5 caracteres.')).toBeInTheDocument();
+    expect(within(panel).getByRole('combobox', { name: 'Buscar empresa' })).toHaveClass('err');
     expect(peticiones('POST')).toHaveLength(0);
 
-    await within(panel).findByRole('option', { name: 'Limpieza Brillante' });
-    fireEvent.change(within(panel).getByLabelText('Empresa'), { target: { value: EMPRESA } });
+    await escogerEmpresa(panel);
     const reserva = within(panel).getByLabelText(/Reserva/);
     await within(reserva).findByRole('option', { name: /POP-88/ });
     expect(peticiones('GET', '/admin/reservas')[0].consulta).toMatchObject({ idEmpresa: EMPRESA, estado: 'completada' });
@@ -151,8 +159,7 @@ describe('PW-83 · Ajustes: solo con finance_adjustments; crear un cargo con mot
     abrir('/admin/pagos?tab=ajustes');
     fireEvent.click(await screen.findByRole('button', { name: 'Nuevo ajuste' }));
     const panel = screen.getByRole('dialog', { name: 'Nuevo ajuste' });
-    await within(panel).findByRole('option', { name: 'Limpieza Brillante' });
-    fireEvent.change(within(panel).getByLabelText('Empresa'), { target: { value: EMPRESA } });
+    await escogerEmpresa(panel);
     fireEvent.click(within(panel).getByRole('radio', { name: /Abono/ }));
     fireEvent.change(within(panel).getByLabelText('Monto (RD$)'), { target: { value: '10.5' } });
     fireEvent.change(within(panel).getByPlaceholderText(/Diferencia de comisión/), { target: { value: MOTIVO } });
@@ -160,6 +167,31 @@ describe('PW-83 · Ajustes: solo con finance_adjustments; crear un cargo con mot
     expect(await within(panel).findByText('No encontramos lo que buscas o ya no está disponible.')).toBeInTheDocument();
     expect(peticiones('POST', '/admin/ajustes')[0].cuerpo).toMatchObject({ tipo: 'abono', montoCentavos: 1050 });
     expect(screen.getByRole('dialog', { name: 'Nuevo ajuste' })).toBeInTheDocument();
+  });
+});
+
+describe('«Nuevo ajuste» · búsqueda de empresa', () => {
+  it('Escape cierra primero las sugerencias y deja el panel; sin escoger empresa no se crea nada', async () => {
+    sesionAdmin('superadmin');
+    api = instalarApiFalsa(base({ 'GET /admin/ajustes': () => pagina([]) }));
+    abrir('/admin/pagos?tab=ajustes');
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo ajuste' }));
+    const panel = screen.getByRole('dialog', { name: 'Nuevo ajuste' });
+    const campo = within(panel).getByRole('combobox', { name: 'Buscar empresa' });
+    fireEvent.change(campo, { target: { value: 'Limp' } });
+    await within(panel).findByRole('option', { name: 'Limpieza Brillante' });
+    expect(peticiones('GET', '/admin/empresas').map((p) => p.consulta)).toEqual([{ q: 'Limp', pagina: '1', limite: '8' }]);
+
+    fireEvent.keyDown(campo, { key: 'Escape' });
+    expect(within(panel).queryByRole('option', { name: 'Limpieza Brillante' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Tienes cambios sin guardar')).not.toBeInTheDocument();
+    expect(campo).toHaveValue('');
+
+    fireEvent.change(within(panel).getByLabelText('Monto (RD$)'), { target: { value: '500' } });
+    fireEvent.change(within(panel).getByPlaceholderText(/Diferencia de comisión/), { target: { value: MOTIVO } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Crear ajuste' }));
+    expect(campo).toHaveClass('err');
+    expect(peticiones('POST')).toHaveLength(0);
   });
 });
 
