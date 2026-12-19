@@ -98,7 +98,7 @@ const PANTALLAS: Pantalla[] = [
   { area: 'Empresas, responsables, personal', ruta: '/admin/empresas', pagina: <AdminCompaniesPage />, escritura: [/Nueva empresa/] },
   { area: 'Verificaciones y certificación', ruta: '/admin/verificaciones', pagina: <AdminVerificationsPage />, escritura: [] },
   { area: 'Reservas', ruta: '/admin/reservas', pagina: <AdminBookingsPage />, escritura: [] },
-  { area: 'Tickets, incidencias, reseñas, avisos', ruta: '/admin/soporte', pagina: <AdminSupportPage />, escritura: [/Enviar aviso/, /\+ Nuevo ticket/] },
+  { area: 'Tickets, incidencias, reseñas, avisos', ruta: '/admin/soporte', pagina: <AdminSupportPage />, escritura: [/Enviar aviso/, /Nuevo ticket/] },
   {
     area: 'Pagos, reembolsos, conciliación, liquidaciones, comisiones, ajustes',
     ruta: '/admin/pagos',

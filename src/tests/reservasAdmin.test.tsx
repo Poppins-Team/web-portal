@@ -136,7 +136,7 @@ const peticiones = (metodo: string, parte = '') => api!.peticiones.filter((p) =>
 
 async function panelTicket() {
   abrir(<AdminSupportPage />, `/admin/soporte?id=${TICKET}`);
-  await screen.findByText(/TK-100 ·/);
+  await screen.findByRole('heading', { name: /TK-100 ·/ });
   return screen.getByRole('region', { name: 'Acciones' });
 }
 

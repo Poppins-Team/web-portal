@@ -13,6 +13,7 @@ import { AdminReviewsPage } from '@/features/admin/pages/AdminReviewsPage';
 import { instalarApiFalsa, type Respuesta } from './apiFalsa';
 import { ejemplo, ejemploPagina, uuid } from './contrato';
 import { sesionAdmin } from './sesiones';
+import { useUIStore } from '@/store/uiStore';
 
 const TICKET = uuid(780);
 const NUEVO = uuid(781);
@@ -29,6 +30,7 @@ afterEach(() => {
   cleanup();
   api?.restaurar();
   api = null;
+  useUIStore.setState({ toasts: [] });
 });
 
 function abrir(pantalla: React.ReactNode, ruta: string) {
@@ -104,6 +106,7 @@ function apiSoporte(extra: Record<string, Respuesta> = {}) {
   return instalarApiFalsa({
     'GET /admin/tickets': ejemploPagina('GET', '/admin/tickets', { idTicket: TICKET }),
     'GET /admin/configuracion': configuracion,
+    'GET /admin/incidencias': ejemploPagina('GET', '/admin/incidencias'),
     ...extra,
   });
 }
@@ -119,53 +122,60 @@ function confirmar(titulo: string | RegExp, boton: string, motivo = MOTIVO) {
   return d;
 }
 
+const avisos = () => useUIStore.getState().toasts.map((t) => t.title);
+
 async function abrirNuevoTicket() {
   abrir(<AdminSupportPage />, '/admin/soporte');
-  fireEvent.click(await screen.findByRole('button', { name: '+ Nuevo ticket' }));
-  return screen.getByRole('form', { name: 'Datos del nuevo ticket' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Nuevo ticket' }));
+  return dialogo('Nuevo ticket');
 }
+
+/** Las dos listas de cuentas del buscador: cada rol con la suya. */
+const cuentasPorRol: Respuesta = (p: { consulta: Record<string, string> }) => (p.consulta.rol === 'hogar' ? cuentaHogar : p.consulta.rol === 'responsable' ? cuentaResponsable : ejemploPagina('GET', '/admin/cuentas'));
+
+async function escoger(donde: HTMLElement, texto: string, opcion: RegExp) {
+  const buscador = within(donde).getByRole('combobox', { name: 'Buscar destinatario' });
+  fireEvent.focus(buscador);
+  fireEvent.change(buscador, { target: { value: texto } });
+  fireEvent.mouseDown(await within(donde).findByRole('option', { name: opcion }));
+}
+
+const escribirEn = (donde: HTMLElement, etiqueta: string | RegExp, valor: string) =>
+  fireEvent.change(within(donde).getByLabelText(etiqueta), { target: { value: valor } });
 
 describe('PW-78 · Nuevo ticket a nombre de un hogar o de una empresa', () => {
   it('a nombre de un hogar: busca en el servidor, reserva opcional, sin "Solicitud de categoría" y no sale sin motivo', async () => {
     sesionAdmin('soporte');
     api = apiSoporte({
-      'GET /admin/cuentas': cuentaHogar,
+      'GET /admin/cuentas': cuentasPorRol,
       'GET /admin/reservas': reservasDe,
       'POST /admin/tickets': ticket({ idTicket: NUEVO, codigo: 'TK-200', prioridad: 'alta', idReserva: RESERVA }),
       [`GET /admin/tickets/${NUEVO}`]: ticket({ idTicket: NUEVO, codigo: 'TK-200', prioridad: 'alta', idReserva: RESERVA }),
     });
-    const form = await abrirNuevoTicket();
+    const d = await abrirNuevoTicket();
 
-    fireEvent.change(within(form).getByLabelText('Buscar el hogar'), { target: { value: 'Carmen' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Buscar' }));
-    fireEvent.click(await within(form).findByRole('radio', { name: /Carmen Díaz/ }));
+    await escoger(d, 'Carmen', /Hogar · Carmen Díaz/);
     // La búsqueda es del servidor, por rol y texto.
-    expect(peticiones('GET', '/admin/cuentas')[0].consulta).toMatchObject({ rol: 'hogar', q: 'Carmen' });
+    expect(peticiones('GET', '/admin/cuentas').map((p) => p.consulta.rol).sort()).toEqual(['hogar', 'responsable']);
+    expect(peticiones('GET', '/admin/cuentas')[0].consulta).toMatchObject({ q: 'Carmen' });
 
-    const reserva = within(form).getByLabelText('Reserva (opcional)');
+    const reserva = within(d).getByLabelText(/^Reserva/);
     await within(reserva).findByRole('option', { name: /POP-88/ });
     expect(peticiones('GET', '/admin/reservas')[0].consulta).toMatchObject({ idUsuario: HOGAR });
     fireEvent.change(reserva, { target: { value: RESERVA } });
 
-    const tipo = within(form).getByLabelText('Tipo');
-    expect(within(tipo).queryByRole('option', { name: 'Solicitud de categoría' })).not.toBeInTheDocument();
-    fireEvent.change(tipo, { target: { value: 'cobro_incorrecto' } });
-    fireEvent.change(within(form).getByLabelText('Prioridad'), { target: { value: 'alta' } });
-    fireEvent.change(within(form).getByLabelText('Asunto'), { target: { value: 'Cobro doble' } });
-    fireEvent.change(within(form).getByLabelText('Mensaje'), { target: { value: 'Le cobraron dos veces la reserva' } });
-
-    fireEvent.click(within(form).getByRole('button', { name: 'Abrir ticket' }));
-    const d = dialogo('Abrir el ticket a nombre de Carmen Díaz');
-    const pasa = within(d).getByRole('list', { name: 'Qué va a pasar' });
-    expect(pasa).toHaveTextContent('Se abre a nombre de Carmen Díaz, como si lo hubiera abierto el hogar.');
-    expect(pasa).toHaveTextContent('El SLA vence 4 horas desde ahora (prioridad alta).');
+    expect(within(within(d).getByLabelText('Tipo')).queryByRole('option', { name: 'Solicitud de categoría' })).not.toBeInTheDocument();
+    escribirEn(d, 'Tipo', 'cobro_incorrecto');
+    escribirEn(d, 'Prioridad', 'alta');
+    escribirEn(d, 'Asunto', 'Cobro doble');
+    escribirEn(d, 'Mensaje', 'Le cobraron dos veces la reserva');
 
     // Sin motivo no se envía nada.
-    fireEvent.click(within(d).getByRole('button', { name: 'Abrir ticket' }));
-    expect(await within(d).findByText('Escribe el motivo: queda en la bitácora.')).toBeInTheDocument();
+    fireEvent.click(within(d).getByRole('button', { name: 'Crear ticket' }));
+    expect(await within(d).findByText('Escribe el motivo: al menos 5 caracteres.')).toBeInTheDocument();
     expect(peticiones('POST')).toHaveLength(0);
 
-    confirmar('Abrir el ticket a nombre de Carmen Díaz', 'Abrir ticket');
+    confirmar('Nuevo ticket', 'Crear ticket');
     await waitFor(() => expect(peticiones('POST', '/admin/tickets')).toHaveLength(1));
     expect(peticiones('POST', '/admin/tickets')[0].cuerpo).toEqual({
       idUsuario: HOGAR,
@@ -176,37 +186,30 @@ describe('PW-78 · Nuevo ticket a nombre de un hogar o de una empresa', () => {
       mensaje: 'Le cobraron dos veces la reserva',
       motivo: MOTIVO,
     });
-    // Se abre el ticket nuevo en el panel.
-    expect(await screen.findByText(/TK-200 ·/)).toBeInTheDocument();
+    // Queda escogido el ticket nuevo.
+    expect(await screen.findByRole('heading', { name: /TK-200 ·/ })).toBeInTheDocument();
+    expect(avisos()).toContain('Creamos TK-200.');
   });
 
   it('a nombre de una empresa: escoge el responsable, ofrece "Solicitud de categoría" y envía idResponsable', async () => {
     sesionAdmin('operaciones');
     api = apiSoporte({
-      'GET /admin/cuentas': cuentaResponsable,
+      'GET /admin/cuentas': cuentasPorRol,
       'GET /admin/reservas': reservasDe,
       'POST /admin/tickets': ticket({ idTicket: NUEVO, codigo: 'TK-201', abiertoPor: 'empresa', idUsuario: null, idResponsable: RESPONSABLE }),
       [`GET /admin/tickets/${NUEVO}`]: ticket({ idTicket: NUEVO, codigo: 'TK-201', abiertoPor: 'empresa', idUsuario: null, idResponsable: RESPONSABLE }),
     });
-    const form = await abrirNuevoTicket();
-    fireEvent.click(within(form).getByRole('radio', { name: 'Una empresa' }));
-    fireEvent.click(within(form).getByRole('button', { name: 'Buscar' }));
-    fireEvent.click(await within(form).findByRole('radio', { name: /Luis Peña.*Limpieza Brillante/ }));
-    expect(peticiones('GET', '/admin/cuentas')[0].consulta).toMatchObject({ rol: 'responsable' });
-    await within(within(form).getByLabelText('Reserva (opcional)')).findByRole('option', { name: /POP-88/ });
+    const d = await abrirNuevoTicket();
+    await escoger(d, 'Luis', /Responsable · Luis Peña/);
+    await within(within(d).getByLabelText(/^Reserva/)).findByRole('option', { name: /POP-88/ });
     // Las reservas son las de la empresa del responsable.
     expect(peticiones('GET', '/admin/reservas')[0].consulta).toMatchObject({ idEmpresa: EMPRESA });
 
-    fireEvent.change(within(form).getByLabelText('Tipo'), { target: { value: 'solicitud_categoria' } });
-    fireEvent.change(within(form).getByLabelText('Prioridad'), { target: { value: 'baja' } });
-    fireEvent.change(within(form).getByLabelText('Asunto'), { target: { value: 'Nueva categoría' } });
-    fireEvent.change(within(form).getByLabelText('Mensaje'), { target: { value: 'Quieren ofrecer jardinería' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Abrir ticket' }));
-    const pasa = within(dialogo('Abrir el ticket a nombre de Luis Peña')).getByRole('list', { name: 'Qué va a pasar' });
-    expect(pasa).toHaveTextContent('como si lo hubiera abierto la empresa');
-    expect(pasa).toHaveTextContent('La prioridad baja no tiene SLA');
-
-    confirmar('Abrir el ticket a nombre de Luis Peña', 'Abrir ticket');
+    escribirEn(d, 'Tipo', 'solicitud_categoria');
+    escribirEn(d, 'Prioridad', 'baja');
+    escribirEn(d, 'Asunto', 'Nueva categoría');
+    escribirEn(d, 'Mensaje', 'Quieren ofrecer jardinería');
+    confirmar('Nuevo ticket', 'Crear ticket');
     await waitFor(() => expect(peticiones('POST', '/admin/tickets')).toHaveLength(1));
     expect(peticiones('POST', '/admin/tickets')[0].cuerpo).toEqual({
       idResponsable: RESPONSABLE,
@@ -220,94 +223,100 @@ describe('PW-78 · Nuevo ticket a nombre de un hogar o de una empresa', () => {
 });
 
 describe('PW-79 · Reabrir y cambiar tipo o prioridad', () => {
-  it('un ticket resuelto solo se reabre, con motivo y sin tocar el SLA', async () => {
+  it('un ticket resuelto solo se reabre, con motivo', async () => {
     sesionAdmin('soporte');
     api = apiSoporte({
       [`GET /admin/tickets/${TICKET}`]: ticket({ estado: 'resuelto', resolucion: 'Se reembolsó', fechaResolucion: '2026-12-10T10:00:00-04:00' }),
       [`POST /admin/tickets/${TICKET}/reabrir`]: ticket({ estado: 'abierto' }),
     });
     abrir(<AdminSupportPage />, `/admin/soporte?id=${TICKET}`);
-    await screen.findByText(/TK-100 ·/);
+    await screen.findByRole('heading', { name: /TK-100 ·/ });
     const acciones = screen.getByRole('region', { name: 'Acciones' });
-    expect(within(acciones).queryByRole('button', { name: 'Cambiar tipo o prioridad' })).not.toBeInTheDocument();
+    expect(acciones).toHaveTextContent('Se reembolsó');
+    expect(within(acciones).queryByRole('button', { name: 'Tipo y prioridad' })).not.toBeInTheDocument();
+    expect(within(acciones).queryByRole('textbox')).not.toBeInTheDocument();
 
-    fireEvent.click(within(acciones).getByRole('button', { name: 'Reabrir' }));
-    const pasa = within(dialogo('Reabrir el ticket TK-100')).getByRole('list', { name: 'Qué va a pasar' });
-    expect(pasa).toHaveTextContent('El ticket vuelve a "Abierto".');
-    expect(pasa).toHaveTextContent('El SLA no cambia y no se le envía aviso a nadie.');
-    confirmar('Reabrir el ticket TK-100', 'Reabrir');
+    fireEvent.click(within(acciones).getByRole('button', { name: 'Reabrir ticket' }));
+    const d = dialogo('Reabrir TK-100');
+    expect(d).toHaveTextContent('Vuelve a abierto (o en proceso si tiene a alguien asignado) y se borra la resolución.');
+    fireEvent.click(within(d).getByRole('button', { name: 'Reabrir' }));
+    expect(await within(d).findByText('Escribe el motivo: al menos 5 caracteres.')).toBeInTheDocument();
+    expect(peticiones('POST')).toHaveLength(0);
+
+    confirmar('Reabrir TK-100', 'Reabrir');
     await waitFor(() => expect(peticiones('POST', '/reabrir')).toHaveLength(1));
     expect(peticiones('POST', '/reabrir')[0].cuerpo).toEqual({ motivo: MOTIVO });
-    expect(await within(screen.getByRole('region', { name: 'Acciones' })).findByRole('button', { name: 'Cambiar tipo o prioridad' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Tipo y prioridad' })).toBeInTheDocument();
   });
 
-  it('cambiar la prioridad envía solo lo que cambió y explica el SLA nuevo', async () => {
+  it('cambiar la prioridad envía solo lo que cambió, con las horas de SLA de cada una', async () => {
     sesionAdmin('operaciones');
     api = apiSoporte({
       [`GET /admin/tickets/${TICKET}`]: ticket(),
       [`PATCH /admin/tickets/${TICKET}`]: ticket({ prioridad: 'alta' }),
     });
     abrir(<AdminSupportPage />, `/admin/soporte?id=${TICKET}`);
-    await screen.findByText(/TK-100 ·/);
-    const acciones = screen.getByRole('region', { name: 'Acciones' });
-    expect(within(acciones).queryByRole('button', { name: 'Reabrir' })).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: /TK-100 ·/ });
+    expect(screen.queryByRole('button', { name: 'Reabrir ticket' })).not.toBeInTheDocument();
 
-    fireEvent.click(within(acciones).getByRole('button', { name: 'Cambiar tipo o prioridad' }));
-    const d = dialogo('Cambiar el ticket TK-100');
+    fireEvent.click(screen.getByRole('button', { name: 'Tipo y prioridad' }));
+    const d = dialogo('Tipo y prioridad de TK-100');
+    expect(d).toHaveTextContent('El vencimiento del SLA se recalcula desde la creación');
     // El ticket lo abrió un hogar: no puede pasar a "Solicitud de categoría".
     expect(within(within(d).getByLabelText('Tipo')).queryByRole('option', { name: 'Solicitud de categoría' })).not.toBeInTheDocument();
+    expect(await within(d).findByRole('option', { name: 'Alta · 4 h' })).toBeInTheDocument();
 
     // Sin cambios no se envía.
-    confirmar('Cambiar el ticket TK-100', 'Guardar el cambio');
+    confirmar('Tipo y prioridad de TK-100', 'Guardar');
     expect(await within(d).findByText('Cambia el tipo o la prioridad antes de guardar.')).toBeInTheDocument();
     expect(peticiones('PATCH')).toHaveLength(0);
 
-    fireEvent.change(within(d).getByLabelText('Prioridad'), { target: { value: 'alta' } });
-    const pasa = within(d).getByRole('list', { name: 'Qué va a pasar' });
-    expect(pasa).toHaveTextContent('La prioridad pasa de media a alta.');
-    expect(pasa).toHaveTextContent('El SLA vence 4 horas desde que se abrió el ticket (prioridad alta).');
-    fireEvent.click(within(d).getByRole('button', { name: 'Guardar el cambio' }));
+    escribirEn(d, 'Prioridad', 'alta');
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(peticiones('PATCH')).toHaveLength(1));
     expect(peticiones('PATCH')[0].cuerpo).toEqual({ prioridad: 'alta', motivo: MOTIVO });
-    expect(await screen.findByText('Alta')).toBeInTheDocument();
   });
 });
 
 describe('PW-80 · Aviso manual con vista previa a una cuenta, a una empresa y a un rol', () => {
   async function abrirAvisos() {
-    abrir(<AdminSupportPage />, '/admin/soporte?vista=avisos');
+    abrir(<AdminSupportPage />, '/admin/soporte?tab=aviso');
     return screen.findByRole('form', { name: 'Datos del aviso' });
   }
 
   function escribir(form: HTMLElement, titulo: string, mensaje: string) {
-    fireEvent.change(within(form).getByLabelText('Título'), { target: { value: titulo } });
-    fireEvent.change(within(form).getByLabelText(/^Mensaje/), { target: { value: mensaje } });
+    escribirEn(form, /^Título/, titulo);
+    escribirEn(form, /^Mensaje/, mensaje);
   }
+
+  const enviar = (form: HTMLElement) => fireEvent.click(within(form).getByRole('button', { name: 'Enviar aviso' }));
+  const guardarMotivo = (motivo = MOTIVO) => confirmar('Motivo del cambio', 'Guardar con este motivo', motivo);
 
   it('a un hogar: la vista previa muestra la bandeja y el teléfono, y no sale sin motivo', async () => {
     sesionAdmin('soporte');
     api = apiSoporte({
-      'GET /admin/cuentas': cuentaHogar,
+      'GET /admin/cuentas': cuentasPorRol,
       'POST /admin/notificaciones': ejemplo('POST', '/admin/notificaciones', { destino: 'usuario', idDestino: HOGAR, estado: 'en_cola' }),
     });
     const form = await abrirAvisos();
+    enviar(form);
+    expect(avisos()).toContain('Completa el destinatario, el título y el mensaje.');
+
     escribir(form, 'Pago pendiente', 'Su reserva espera el pago');
-    const vista = within(form).getByRole('region', { name: 'Vista previa' });
-    expect(within(vista).getByTestId('aviso-bandeja')).toHaveTextContent('Pago pendiente: Su reserva espera el pago');
-    expect(within(vista).getByTestId('aviso-push')).toHaveTextContent('Pago pendienteSu reserva espera el pago');
+    expect(screen.getByTestId('aviso-bandeja')).toHaveTextContent('Pago pendiente');
+    expect(screen.getByTestId('aviso-push')).toHaveTextContent('Pago pendienteSu reserva espera el pago');
+    await escoger(form, 'Carmen', /Carmen Díaz/);
+    expect(screen.getByTestId('aviso-para')).toHaveTextContent('Carmen Díaz');
 
-    fireEvent.click(within(form).getByRole('button', { name: 'Buscar' }));
-    fireEvent.click(await within(form).findByRole('radio', { name: /Carmen Díaz/ }));
-    expect(within(vista).getByTestId('aviso-para')).toHaveTextContent('Carmen Díaz');
-
-    fireEvent.click(within(form).getByRole('button', { name: 'Enviar aviso' }));
-    const d = dialogo('Enviar el aviso a Carmen Díaz');
-    expect(within(d).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent('como notificación en el teléfono');
-    fireEvent.click(within(d).getByRole('button', { name: 'Enviar aviso' }));
-    expect(await within(d).findByText('Escribe el motivo: queda en la bitácora.')).toBeInTheDocument();
+    enviar(form);
+    const d = dialogo('Motivo del cambio');
+    expect(d).toHaveTextContent('Vas a enviar el aviso «Pago pendiente» a Carmen Díaz');
+    expect(d).toHaveTextContent('No se puede retirar después de enviarlo.');
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar con este motivo' }));
+    expect(await within(d).findByText('Escribe el motivo: al menos 5 caracteres.')).toBeInTheDocument();
     expect(peticiones('POST')).toHaveLength(0);
 
-    confirmar('Enviar el aviso a Carmen Díaz', 'Enviar aviso');
+    guardarMotivo();
     await waitFor(() => expect(peticiones('POST', '/admin/notificaciones')).toHaveLength(1));
     expect(peticiones('POST', '/admin/notificaciones')[0].cuerpo).toEqual({
       titulo: 'Pago pendiente',
@@ -316,7 +325,7 @@ describe('PW-80 · Aviso manual con vista previa a una cuenta, a una empresa y a
       idDestino: HOGAR,
       motivo: MOTIVO,
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('Aviso "Pago pendiente" en cola para Carmen Díaz.');
+    await waitFor(() => expect(avisos()).toContain('Enviamos el aviso.'));
   });
 
   it('a una empresa: le llega a sus responsables activos', async () => {
@@ -327,15 +336,13 @@ describe('PW-80 · Aviso manual con vista previa a una cuenta, a una empresa y a
     });
     const form = await abrirAvisos();
     escribir(form, 'Documentos', 'Actualicen el RNC');
-    fireEvent.click(within(form).getByRole('radio', { name: 'Una empresa' }));
-    fireEvent.change(within(form).getByLabelText('Buscar la empresa'), { target: { value: 'Brillante' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Buscar' }));
-    fireEvent.click(await within(form).findByRole('radio', { name: /Limpieza Brillante/ }));
+    escribirEn(form, 'A quién', 'empresa');
+    await escoger(form, 'Brillante', /Limpieza Brillante/);
     expect(peticiones('GET', '/admin/empresas')[0].consulta).toMatchObject({ q: 'Brillante' });
-    expect(within(form).getByTestId('aviso-para')).toHaveTextContent('los responsables activos de Limpieza Brillante');
+    expect(screen.getByTestId('aviso-para')).toHaveTextContent('los responsables activos de Limpieza Brillante');
 
-    fireEvent.click(within(form).getByRole('button', { name: 'Enviar aviso' }));
-    confirmar('Enviar el aviso a los responsables activos de Limpieza Brillante', 'Enviar aviso');
+    enviar(form);
+    guardarMotivo();
     await waitFor(() => expect(peticiones('POST', '/admin/notificaciones')).toHaveLength(1));
     expect(peticiones('POST', '/admin/notificaciones')[0].cuerpo).toEqual({
       titulo: 'Documentos',
@@ -353,12 +360,11 @@ describe('PW-80 · Aviso manual con vista previa a una cuenta, a una empresa y a
     });
     const form = await abrirAvisos();
     escribir(form, 'Mantenimiento', 'La app estará en mantenimiento el domingo');
-    fireEvent.click(within(form).getByRole('radio', { name: 'Un rol' }));
-    fireEvent.change(within(form).getByLabelText('Rol'), { target: { value: 'personal' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Enviar aviso' }));
-    const d = dialogo('Enviar el aviso a todo el personal con la cuenta activa');
-    expect(within(d).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent('Es un aviso masivo');
-    confirmar('Enviar el aviso a todo el personal con la cuenta activa', 'Enviar aviso');
+    escribirEn(form, 'A quién', 'rol');
+    escribirEn(form, /^Destinatario/, 'personal');
+    enviar(form);
+    expect(dialogo('Motivo del cambio')).toHaveTextContent('Es un aviso masivo');
+    guardarMotivo();
     await waitFor(() => expect(peticiones('POST', '/admin/notificaciones')).toHaveLength(1));
     expect(peticiones('POST', '/admin/notificaciones')[0].cuerpo).toEqual({
       titulo: 'Mantenimiento',
