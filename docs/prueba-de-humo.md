@@ -63,8 +63,8 @@ Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo q
      - con la empresa suspendida: sin «Abrir cupo», panel de edición en solo lectura;
    - métricas (cambio de periodo y CSV);
    - reseñas, ingresos y tickets;
-   - avisos (marcar uno y todos como leídos; "Abrir" lleva a su sección);
-   - Mi cuenta (datos, correo, contraseña con cierre de sesión, cerrar otras sesiones).
+   - **Avisos** (`/empresa/avisos`, M16-V05): subtítulo «N sin leer», chips Todos, Sin leer y Leídos con sus números reales (`?estado=sin_leer|leidos`, filtro `leida` de la API); punto de «Nuevo» y ícono por tipo; «Marcar como leído», «Marcar todos como leídos» y «Abrir» (marca y lleva a su sección); la campana baja con cada cambio; el paginador solo sale con más de 20 avisos;
+   - **Mi cuenta** (`/empresa/cuenta`, M16-V06 a V08, `?tab=datos|acceso|sesiones`): encabezado con nombre, empresa, correo, teléfono, estado y «Miembro desde»; Datos (nombres y apellidos obligatorios, teléfono opcional con el patrón del contrato; vaciarlo lo borra); Correo y contraseña (el correo valida y rechaza el mismo; la contraseña activa el botón con las tres reglas y antes de cambiarla avisa «Se cerrarán todas tus sesiones, también esta» y, al confirmar, vuelve al login); Sesiones y «Cerrar otras sesiones» abren el diálogo de confirmación (envía `alcance: otras`; esta sesión sigue abierta).
 
 ### 1.2 Empresa pendiente
 1. Al entrar, cualquier ruta lleva a Configuración (`/empresa/configuracion`), en solo lectura y con el aviso de revisión. No se piden las zonas.
@@ -162,6 +162,8 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
 11. **Configuración del administrador** (`/admin/configuracion`, M15-V01 a V03 y P06 a P09; `?tab=cobro|sla|sectores`):
    - **Parámetros de cobro y SLA:** «Guardar cambios» queda desactivado hasta que algo cambie; pide confirmar («Aplica a las operaciones nuevas; las que ya existen no cambian») y **no** lleva motivo, porque el contrato no lo acepta (el servidor deja cada clave en la bitácora como `cambiar_parametro`). Sin `edit_settings` (todos menos superadmin) los campos son de solo lectura. Cobro: 0 a 100 y tolerancia entera de 0 a 1440; SLA: horas hasta 8760 o vacío.
    - **Sectores** (`manage_sectors`: superadmin y operaciones; los demás niveles no ven la pestaña): búsqueda, estado, provincia y paginación; «Nuevo sector» y «Editar» con motivo; «Desactivar» o «Reactivar» con «Motivo del cambio»; «Eliminar» con motivo y, si el sector está en uso (409 `has_history`), el diálogo «{sector} está en uso» ofrece desactivarlo. Un nombre repetido en la misma provincia avisa «Ese sector ya existe en esa provincia.».
+
+12. **Avisos y Mi cuenta del administrador** (`/admin/avisos` y `/admin/cuenta`, M16-V01 a V04 y P02): la misma estructura que la empresa. En Avisos, «Abrir» solo sale cuando el nivel puede entrar a esa sección (finanzas no abre tickets). Mi cuenta muestra nivel y «Backoffice» en vez de teléfono y empresa, y Datos no pide teléfono (`PATCH /yo` lo rechaza para administradores).
 
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".

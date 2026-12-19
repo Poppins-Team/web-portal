@@ -9,6 +9,7 @@ import { ListaDatos } from '@/components/ui/Tarjeta';
 import { Badge } from '@/components/ui/Badge';
 import { getErrorMessage, type YoResponse } from '@/lib/api';
 import { RESTRICCIONES } from '@/lib/api/restricciones';
+import { useEncabezadoPropio } from '@/hooks/useEncabezadoPropio';
 import { usePestana } from '@/hooks/usePestana';
 import { iniciales } from '@/utils/formato';
 import { showToast } from '@/utils/toast';
@@ -66,6 +67,7 @@ export const MiCuenta: React.FC<Props> = ({ rol, usuario, extra, alActualizar, a
   const admin = rol === 'admin';
   const base = admin ? '/admin/cuenta' : '/empresa/cuenta';
   const activa = usePestana(PESTANAS, 'datos');
+  useEncabezadoPropio(); // el encabezado de esta pantalla es el del perfil, no el título del marco
   const id = useId();
 
   const [nombres, setNombres] = useState(usuario.nombres);
@@ -314,11 +316,9 @@ export const MiCuenta: React.FC<Props> = ({ rol, usuario, extra, alActualizar, a
               <h3>Correo de acceso</h3>
             </div>
             <form className="eb" onSubmit={cambiarCorreo} noValidate>
-              <p className="note">
+              <p className="note" style={{ margin: '12px 0' }}>
                 <Info />
-                <span>
-                  Hoy entras con <b style={{ color: 'var(--ink)' }}>{usuario.correo}</b>.
-                </span>
+                Hoy entras con <b style={{ color: 'var(--ink)' }}>{usuario.correo}</b>.
               </p>
               <div className="field">
                 <label htmlFor={`${id}-correo`}>Correo nuevo</label>
@@ -349,7 +349,7 @@ export const MiCuenta: React.FC<Props> = ({ rol, usuario, extra, alActualizar, a
               <h3>Contraseña</h3>
             </div>
             <form className="eb" onSubmit={pedirContrasena} noValidate>
-              <p className="note">
+              <p className="note" style={{ margin: '12px 0' }}>
                 <Info />
                 Al cambiarla se cierran todas tus sesiones, también esta, y vuelves a entrar con la nueva.
               </p>

@@ -203,18 +203,20 @@ export const BandejaAvisos: React.FC<Props> = ({ destino }) => {
               })}
             </div>
           </section>
-          <Paginador
-            pagina={data.pagina}
-            limite={data.limite}
-            total={data.total}
-            disabled={ocupado}
-            onCambiar={(p) => {
-              const siguiente = new URLSearchParams(params);
-              if (p > 1) siguiente.set('p', String(p));
-              else siguiente.delete('p');
-              setParams(siguiente, { replace: true });
-            }}
-          />
+          {data.total > data.limite && (
+            <Paginador
+              pagina={data.pagina}
+              limite={data.limite}
+              total={data.total}
+              disabled={ocupado}
+              onCambiar={(p) => {
+                const siguiente = new URLSearchParams(params);
+                if (p > 1) siguiente.set('p', String(p));
+                else siguiente.delete('p');
+                setParams(siguiente, { replace: true });
+              }}
+            />
+          )}
         </>
       )}
     </>
