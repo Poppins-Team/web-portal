@@ -187,6 +187,10 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
 
 16. **Pagos e ingresos de la empresa** (`/empresa/ingresos`, M10-V05): periodo (Esta semana, Este mes, Todo el historial) que cambia mosaicos y tabla; franja «Neto por liquidar»; chips Todas, Por liquidar y Liquidadas; buscador por código desde 2 caracteres; «Exportar CSV» descarga todos los pagos con los filtros activos (no solo la página visible).
 
+17. **Reseñas** (M12):
+   - **Empresa** (`/empresa/resenas`): promedio, total y barras por estrellas; chips con número real («1–2 estrellas» junta las dos) y orden, ambos en la URL; el código lleva a la reserva; «Reportar» sin motivo marca el campo; con motivo avisa «Reportamos la reseña.» y la fila pasa a «Reportada»; con la empresa suspendida no hay «Reportar».
+   - **Administrador** (`/admin/resenas`; superadmin, operaciones y soporte): cuatro números con el promedio general; filtros y chips en la URL; «Ocultar» y «Dejar visible» piden «Motivo del cambio» (5 a 500), avisan y actualizan lista y números; «Ver reserva» abre la reserva y tocar la reseña abre su detalle.
+
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".
 - iOS dice "Próximamente" y no es un enlace.
