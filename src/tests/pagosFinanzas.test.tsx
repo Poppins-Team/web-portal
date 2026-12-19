@@ -84,6 +84,37 @@ const baseAdmin = (extra: Record<string, Respuesta> = {}) => ({
 });
 
 describe('M10-V01 · Pagos y liquidaciones', () => {
+  it('no pide empresas al entrar; busca desde 2 caracteres y filtra por la escogida', async () => {
+    sesionAdmin('finanzas');
+    api = instalarApiFalsa(baseAdmin());
+    abrirAdmin('/admin/pagos');
+    await screen.findByText('POP-10');
+    expect(peticiones('GET', '/admin/empresas')).toHaveLength(0);
+
+    const campo = screen.getByRole('combobox', { name: 'Buscar empresa' });
+    fireEvent.change(campo, { target: { value: 'L' } });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(peticiones('GET', '/admin/empresas')).toHaveLength(0);
+
+    fireEvent.change(campo, { target: { value: 'Limp' } });
+    fireEvent.mouseDown(await screen.findByRole('option', { name: 'Limpieza Brillante' }));
+    expect(peticiones('GET', '/admin/empresas').map((p) => p.consulta)).toEqual([{ q: 'Limp', pagina: '1', limite: '8' }]);
+    await waitFor(() => expect(peticiones('GET', '/admin/pagos').some((p) => p.consulta.idEmpresa === EMPRESA)).toBe(true));
+    expect(campo).toHaveValue('Limpieza Brillante');
+  });
+
+  it('con idEmpresa en la URL el nombre sale de los pagos; «/» sigue siendo de la búsqueda por código', async () => {
+    sesionAdmin('finanzas');
+    api = instalarApiFalsa(baseAdmin());
+    abrirAdmin('/admin/pagos?idEmpresa=' + EMPRESA);
+    await screen.findByText('POP-10');
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Buscar empresa' })).toHaveValue('Limpieza Brillante'));
+    expect(peticiones('GET', '/admin/empresas')).toHaveLength(0);
+
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(screen.getByRole('searchbox', { name: 'Buscar pagos por código de reserva' })).toHaveFocus();
+  });
+
   it('lee los filtros de la URL, pide contadores reales y marca el pago liquidable', async () => {
     sesionAdmin('finanzas');
     api = instalarApiFalsa(baseAdmin());

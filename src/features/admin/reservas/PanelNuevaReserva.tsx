@@ -8,8 +8,9 @@ import type { CatalogService, CompanyAddon } from '@/types';
 import type { CupoLista } from '@/repositories';
 import { dineroRD } from '@/utils/formato';
 import { mensajeError } from '../components/Lista';
-import { adminBookingRepo, adminCatalogRepo, adminCompanyRepo, adminConfigRepo, adminHogarRepo, adminTicketRepo, adminUserRepo } from '../services';
-import type { AdminBookingDetail, AdminCompany, HouseholdAddress, HouseholdPaymentMethod, SupportTicketDetail, SupportTicketRow, UserAccountDetail } from '../types';
+import { BuscadorEmpresa } from '../components/BuscadorEmpresa';
+import { adminBookingRepo, adminCatalogRepo, adminConfigRepo, adminHogarRepo, adminTicketRepo, adminUserRepo } from '../services';
+import type { AdminBookingDetail, HouseholdAddress, HouseholdPaymentMethod, SupportTicketDetail, SupportTicketRow, UserAccountDetail } from '../types';
 import { catalogoDeEmpresa, cuposDeEmpresa, etiquetaCupo, itbisRD } from './comun';
 import { TICKET_TYPE_LABELS } from '@/utils/metrics';
 
@@ -50,12 +51,12 @@ export const PanelNuevaReserva: React.FC<Props> = ({ ticket: ticketFijo, onClose
   const [direcciones, setDirecciones] = useState<HouseholdAddress[]>([]);
   const [metodos, setMetodos] = useState<HouseholdPaymentMethod[]>([]);
   const [categorias, setCategorias] = useState<{ id: string; name: string }[]>([]);
-  const [empresas, setEmpresas] = useState<AdminCompany[]>([]);
   const [porcentajeItbis, setPorcentajeItbis] = useState<number | null>(null);
 
   const [idDireccion, setIdDireccion] = useState('');
   const [idCategoria, setIdCategoria] = useState('');
-  const [idEmpresa, setIdEmpresa] = useState('');
+  const [empresa, setEmpresa] = useState({ id: '', nombre: '' });
+  const idEmpresa = empresa.id;
   const [oferta, setOferta] = useState<Oferta | null>(null);
   const [idCupo, setIdCupo] = useState('');
   const [habitaciones, setHabitaciones] = useState('');
@@ -64,20 +65,18 @@ export const PanelNuevaReserva: React.FC<Props> = ({ ticket: ticketFijo, onClose
   const [idMetodo, setIdMetodo] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  // Lo que no depende del hogar: tickets abiertos por hogares, categorías, empresas certificadas e ITBIS.
+  // Lo que no depende del hogar: tickets abiertos por hogares, categorías e ITBIS. La empresa se busca al escribir.
   useEffect(() => {
     let vigente = true;
     Promise.all([
       ticketFijo ? Promise.resolve(null) : adminTicketRepo.list({ abiertoPor: 'hogar', limite: 50 }),
       adminCatalogRepo.listActiveForFilter(),
-      adminCompanyRepo.list({ estado: 'certificada', limite: 100 }),
       adminConfigRepo.get(),
     ])
-      .then(([lista, cats, emps, config]) => {
+      .then(([lista, cats, config]) => {
         if (!vigente) return;
         if (lista) setTickets(lista.items.filter((t) => t.status !== 'resuelto'));
         setCategorias(cats);
-        setEmpresas(emps.items);
         setPorcentajeItbis(config.itbis);
       })
       .catch((err) => vigente && setError(mensajeError(err, 'No se pudieron cargar los datos para agendar.')));
@@ -156,6 +155,8 @@ export const PanelNuevaReserva: React.FC<Props> = ({ ticket: ticketFijo, onClose
       setError('Escoge un ticket que haya abierto un hogar.');
       return false;
     }
+    // El panel ya marca el campo vacío; esto cubre un texto escrito sin escoger empresa.
+    if (!idEmpresa) return false;
     if (!servicioDisponible) {
       setError('La empresa escogida no ofrece esa categoría ahora. Escoge otra empresa.');
       return false;
@@ -267,15 +268,16 @@ export const PanelNuevaReserva: React.FC<Props> = ({ ticket: ticketFijo, onClose
               </select>
             </div>
             <div className="field">
-              <label>Empresa</label>
-              <select className="inp" name="emp" aria-label="Empresa" required value={idEmpresa} onChange={(e) => setIdEmpresa(e.target.value)}>
-                <option value="">Escoge una empresa…</option>
-                {empresas.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name}
-                  </option>
-                ))}
-              </select>
+              <label htmlFor="nr-empresa">Empresa</label>
+              <BuscadorEmpresa
+                id="nr-empresa"
+                valor={idEmpresa}
+                nombreConocido={empresa.nombre || undefined}
+                onCambiar={(id, nombre = '') => setEmpresa({ id, nombre })}
+                estado="certificada"
+                atajo={false}
+                required
+              />
               <span className="help">Solo empresas certificadas.</span>
             </div>
           </div>
@@ -284,7 +286,7 @@ export const PanelNuevaReserva: React.FC<Props> = ({ ticket: ticketFijo, onClose
             <p className="note" role="alert" style={{ margin: 0 }}>
               <Info />
               <span>
-                {empresas.find((e) => e.id === idEmpresa)?.name} no ofrece {categorias.find((c) => c.id === idCategoria)?.name ?? 'esa categoría'} ahora. Escoge otra empresa.
+                {empresa.nombre} no ofrece {categorias.find((c) => c.id === idCategoria)?.name ?? 'esa categoría'} ahora. Escoge otra empresa.
               </span>
             </p>
           )}
