@@ -30,7 +30,7 @@ Sin cambios de contrato: BE-004 y BE-010 ya estaban publicados. Sin cambios de p
 
 ## Comparación visual (1440 y 390 px, Edge sin interfaz, datos falsos)
 
-Capturas en `docs/m13-comparacion/` (app y referencia de V01–V05; app de P01–P07). Revisión a ojo, sin diferencia de píxeles: los datos no son los del prototipo. Las capturas son anteriores a tres retoques menores (botón «Marcar resuelta» destacado, descripción en gris y buscador a todo el ancho). Falta compararlo con datos reales en la prueba de humo.
+Capturas en `docs/m13-comparacion/` (app y referencia de V01–V05; app de P01–P07). Revisión a ojo, sin diferencia de píxeles: los datos no son los del prototipo. V04, V05, P01, P05 y P06 se volvieron a capturar después de tres retoques (botón «Marcar resuelta» destacado, descripción en gris y buscador a todo el ancho); las nuevas de V04 y V05 muestran la página completa. Falta compararlo con datos reales en la prueba de humo.
 
 ## Diferencias con el prototipo
 
@@ -39,10 +39,10 @@ Capturas en `docs/m13-comparacion/` (app y referencia de V01–V05; app de P01�
 3. Se conservan la bitácora, «Nueva reserva», «Reprogramar», los cambios de estado extra de una incidencia y «Respuesta antes de …» en la empresa.
 4. Las listas «Qué va a pasar» de la pantalla anterior se sustituyen por los diálogos y paneles del diseño. El motivo se sigue pidiendo donde el contrato lo exige.
 
-## Consultas para Randy
+## Consultas resueltas
 
-1. **Filtros que dejan de verse:** las fechas y el orden de tickets e incidencias funcionan por la URL, pero el diseño no tiene esos controles (mismo criterio aprobado en M12). ¿Se quedan así?
-2. **Brecha de cobertura:** ¿se agrega `codigoReserva` a `GET /empresa/tickets`?
+1. **Fechas y orden de tickets e incidencias:** se quedan solo por URL (el diseño no tiene esos controles).
+2. **`codigoReserva` en la lista de tickets de la empresa:** por ahora queda «Reserva asociada» sin código; se resolverá con una orden de backend aparte.
 
 ## Cierre
 
