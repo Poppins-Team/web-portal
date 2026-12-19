@@ -30,7 +30,7 @@ Sin cambios de contrato: BE-004 y BE-010 ya estaban publicados. Sin cambios de p
 
 ## Comparación visual (1440 y 390 px, Edge sin interfaz, datos falsos)
 
-Capturas en `docs/m13-comparacion/` (app y referencia de V01–V05; app de P01–P07). Revisión a ojo, sin diferencia de píxeles: los datos no son los del prototipo. V04, V05, P01, P05 y P06 se volvieron a capturar después de tres retoques (botón «Marcar resuelta» destacado, descripción en gris y buscador a todo el ancho); las nuevas de V04 y V05 muestran la página completa. Falta compararlo con datos reales en la prueba de humo.
+Capturas en `docs/m13-comparacion/` (app y referencia de V01–V05; app de P01–P07). Revisión a ojo, sin diferencia de píxeles: los datos no son los del prototipo. V04, V05, P01, P05 y P06 se volvieron a capturar después de tres retoques (botón «Marcar resuelta» destacado, descripción en gris y buscador a todo el ancho); las nuevas de V04 y V05 muestran la página completa. La comparación con datos reales quedó cubierta por la prueba de humo.
 
 ## Diferencias con el prototipo
 
@@ -46,4 +46,6 @@ Capturas en `docs/m13-comparacion/` (app y referencia de V01–V05; app de P01�
 
 ## Cierre
 
-Pendiente la prueba de humo con la API real (`docs/prueba-de-humo.md`, punto 18).
+Prueba de humo con la API real aprobada (19-dic-2026), sin observaciones. Las 24 filas `M13-*` de la matriz de cobertura pasan a «Implementado y verificado».
+
+«Módulo Tickets (empresa) y Soporte (administrador) actualizado al 100%. Puede continuar con el siguiente módulo»
