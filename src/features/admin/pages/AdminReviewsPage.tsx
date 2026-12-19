@@ -27,6 +27,7 @@ import { useListaServidor, useParamsUrl } from '../hooks';
 import { mensajeError } from '../components/Lista';
 import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
 import { useEmpresas } from '../finanzas/useEmpresas';
+import { BuscadorEmpresa } from '../components/BuscadorEmpresa';
 
 const ESTADO: Record<ReviewModerationStatus, [string, TonoInsignia]> = {
   visible: ['Visible', 'ok'],
@@ -202,6 +203,18 @@ export const AdminReviewsPage: React.FC = () => {
       <TarjetaFiltros
         campos={
           <>
+            {puede('view_companies') && (
+              <CampoFiltro etiqueta="Buscar empresa" ancho2>
+                <BuscadorEmpresa
+                  empresas={empresas.opciones}
+                  valor={idEmpresa}
+                  cargando={empresas.cargando}
+                  error={empresas.error}
+                  onReintentar={empresas.recargar}
+                  onCambiar={(v) => url.set({ idEmpresa: v })}
+                />
+              </CampoFiltro>
+            )}
             <CampoFiltro etiqueta="Empresa">
               <SelectFiltro valor={idEmpresa} etiquetaAria="Empresa" opciones={[['', 'Todas las empresas'], ...empresas.opciones]} onCambiar={(v) => url.set({ idEmpresa: v })} />
             </CampoFiltro>

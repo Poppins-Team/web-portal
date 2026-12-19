@@ -226,6 +226,26 @@ describe('M12-V01 · Moderación del administrador', () => {
     expect(screen.getByTestId('url').textContent).toBe('/admin/resenas');
   });
 
+  it('buscar una empresa por nombre (sin tildes) filtra sus reseñas, y limpiar quita el filtro', async () => {
+    sesionAdmin('soporte');
+    apiAdmin();
+    abrir(<AdminReviewsPage />, '/admin/resenas');
+    await screen.findByRole('option', { name: 'RanDynamics' });
+    const campo = screen.getByRole('combobox', { name: 'Buscar empresa' });
+    const consultasEmpresas = pedidas('GET', '/admin/empresas').length;
+    fireEvent.change(campo, { target: { value: 'zzz' } });
+    expect(screen.getByText('Ninguna empresa con ese nombre.')).toBeInTheDocument();
+    fireEvent.change(campo, { target: { value: 'rándyn' } });
+    fireEvent.keyDown(campo, { key: 'Enter' });
+    await waitFor(() => expect(url().get('idEmpresa')).toBe(ID_EMPRESA));
+    expect(campo).toHaveValue('RanDynamics');
+    await waitFor(() => expect(pedidas('GET', '/admin/resenas').some((p) => p.consulta.idEmpresa === ID_EMPRESA)).toBe(true));
+    expect(pedidas('GET', '/admin/empresas')).toHaveLength(consultasEmpresas);
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
+    expect(url().get('idEmpresa')).toBeNull();
+    expect(campo).toHaveValue('');
+  });
+
   it('ocultar pide motivo de 5 caracteres, llama a moderar y vuelve a consultar', async () => {
     sesionAdmin('soporte');
     apiAdmin({ [`POST /admin/resenas/${ID}/moderar`]: resenasAdmin(1, { estadoModeracion: 'oculta' }).elementos[0] });

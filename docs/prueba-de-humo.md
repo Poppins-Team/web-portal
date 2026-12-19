@@ -189,7 +189,7 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
 
 17. **Reseñas** (M12):
    - **Empresa** (`/empresa/resenas`): promedio, total y barras por estrellas; chips con número real («1–2 estrellas» junta las dos) y orden, ambos en la URL; el código lleva a la reserva; «Reportar» sin motivo marca el campo; con motivo avisa «Reportamos la reseña.» y la fila pasa a «Reportada»; con la empresa suspendida no hay «Reportar».
-   - **Administrador** (`/admin/resenas`; superadmin, operaciones y soporte): cuatro números con el promedio general; filtros y chips en la URL; «Ocultar» y «Dejar visible» piden «Motivo del cambio» (5 a 500) y explican en una línea el efecto, avisan y actualizan lista y números; «Ver reserva» abre la reserva y tocar la reseña abre su detalle.
+   - **Administrador** (`/admin/resenas`; superadmin, operaciones y soporte): cuatro números con el promedio general; filtros y chips en la URL; «Buscar empresa» sugiere por nombre y al escoger filtra sus reseñas; «Ocultar» y «Dejar visible» piden «Motivo del cambio» (5 a 500) y explican en una línea el efecto, avisan y actualizan lista y números; «Ver reserva» abre la reserva y tocar la reseña abre su detalle.
 
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".

@@ -42,6 +42,10 @@ Capturas lado a lado en `docs/m12-comparacion/`. Diferencia de píxeles a 1440 y
 4. El pie del paginador solo sale con más de una página.
 5. El diálogo de moderación agrega una línea con el efecto (consulta resuelta 4).
 
+## Agregado fuera del fragmento (pedido del 19-dic)
+
+**Buscador de empresa** en `/admin/resenas` (`components/BuscadorEmpresa.tsx`): barra con el aspecto del `Buscador`, sugerencias por nombre sin tildes ni mayúsculas (hasta 8) y teclado. Al escoger filtra por `idEmpresa`; usa la lista de empresas que la pantalla ya carga. Solo el administrador; la lista desplegable «Empresa» se conserva.
+
 ## Funciones que ya existían y el diseño no muestra
 
 - El panel de detalle `?id=` (etiquetas, fecha del reporte e historial de la bitácora) se conserva y se abre tocando la reseña.
