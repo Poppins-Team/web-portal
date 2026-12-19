@@ -3,15 +3,17 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
+import { ACCIONES_BITACORA, etiquetaAccion } from '@/features/admin/components/acciones';
+import { LineaBitacora } from '@/features/admin/components/LineaBitacora';
 import { puedeEntrar } from '@/features/admin/capacidades';
-import { instalarApiFalsa, ErrorFalso, type ApiFalsa, type Respuesta } from './apiFalsa';
+import { instalarApiFalsa, ErrorFalso, type Respuesta } from './apiFalsa';
 import { ejemploPagina, uuid } from './contrato';
 import { CAPACIDADES_SIMULADAS, sesionAdmin } from './sesiones';
 
 const EMPRESA = uuid(1401);
 const ADMIN = uuid(1402);
 
-let api: ApiFalsa | undefined;
+let api: ReturnType<typeof instalarApiFalsa> | undefined;
 afterEach(() => api?.restaurar());
 
 const evento = (cambios: Record<string, unknown> = {}) =>
@@ -50,10 +52,10 @@ describe('M14-V01 · La tabla', () => {
     const celdas = within(fila);
     expect(celdas.getByText('14 dic, 02:22 p. m.')).toBeInTheDocument();
     expect(celdas.getByText('Modificación')).toBeInTheDocument();
-    expect(celdas.getByText('Cambiar comisión')).toBeInTheDocument();
+    expect(celdas.getByText('Cambió la comisión')).toBeInTheDocument();
     expect(celdas.getByText('Empresa')).toBeInTheDocument();
     expect(celdas.getByText(EMPRESA)).toBeInTheDocument();
-    expect(fila.querySelector('.diff')).toHaveTextContent('comision: vacío 15');
+    expect(fila.querySelector('.diff')).toHaveTextContent('Comisión: vacío 15');
     expect(celdas.getByText('Acuerdo nuevo')).toBeInTheDocument();
   });
 
@@ -64,6 +66,31 @@ describe('M14-V01 · La tabla', () => {
     expect(registro.textContent).toBe(`—${EMPRESA}`);
     expect(cambio).toHaveTextContent('certificada suspendida');
     expect(motivo.textContent).toBe('—');
+  });
+});
+
+describe('M14-V01 · Textos legibles', () => {
+  it('traduce las claves conocidas de «Antes y después» y deja las desconocidas tal cual', async () => {
+    abrir('/admin/auditoria', evento({ accion: 'editar_perfil', valorAnterior: '{"telefono":"809-000-0000","claveNueva":1}', valorNuevo: '{"telefono":"829-111-1111","claveNueva":2}' }));
+    const diff = (await screen.findByText('RanDynamics')).closest('tr')!.querySelector('.diff')!;
+    expect(diff).toHaveTextContent('Teléfono: 809-000-0000 829-111-1111');
+    expect(diff).toHaveTextContent('claveNueva: 1 2');
+  });
+
+  it('toda acción del backend tiene su texto en pasado, el mismo en el filtro, la tabla y los historiales', async () => {
+    expect(ACCIONES_BITACORA.filter((a) => etiquetaAccion(a) === a)).toEqual([]);
+    expect(etiquetaAccion('accion_nueva')).toBe('accion_nueva');
+
+    abrir();
+    await screen.findByText('RanDynamics');
+    expect(screen.getByRole('option', { name: 'Cambió la comisión' })).toBeInTheDocument();
+    render(
+      <LineaBitacora
+        eventos={[{ id: '1', adminId: ADMIN, adminName: 'Kevin', action: 'cambiar_comision', entity: 'empresa', entityId: EMPRESA, label: null, date: '2026-12-14T18:22:00.000Z', before: null, after: null, reason: null }]}
+      />
+    );
+    // Opción del filtro, fila de la tabla y línea del historial.
+    expect(screen.getAllByText('Cambió la comisión')).toHaveLength(3);
   });
 });
 

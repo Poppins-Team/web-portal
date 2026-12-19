@@ -1302,7 +1302,7 @@ describe('PW-68 · La auditoría nombra las acciones nuevas y filtra por entidad
     });
     const router = createMemoryRouter([{ path: '/admin/auditoria', element: <AdminAuditPage /> }], { initialEntries: ['/admin/auditoria'] });
     render(<RouterProvider router={router} />);
-    expect(await screen.findByText('Crear cupo')).toBeInTheDocument();
+    expect(await screen.findByText('Abrió un cupo')).toBeInTheDocument();
     expect(screen.getByText('Creación')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Entidad'), { target: { value: 'cupo' } });
     await waitFor(() => expect(api!.ultima().consulta.entidad).toBe('cupo'));

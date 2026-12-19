@@ -1,6 +1,6 @@
 import { BadgeCheck, CircleX, CirclePlus, MessageSquare, Pencil, Percent } from 'lucide-react';
 
-/** Etiquetas de las acciones de la bitácora (`accion` del backend), para el historial y la auditoría. */
+/** Único diccionario de las acciones de la bitácora (`accion` del backend): lo usan la tabla, el filtro y los historiales. */
 const ACCION: Record<string, string> = {
   // Empresas y responsables desde el backoffice (BACKEND-3 G4)
   crear_empresa: 'Creó la empresa (alta asistida)',
@@ -70,33 +70,35 @@ const ACCION: Record<string, string> = {
   anular_ajuste: 'Anuló el ajuste de dinero',
   liquidar_ajuste: 'Liquidó el ajuste de dinero',
   liquidar_pago: 'Liquidó el pago',
+  // Catálogo, configuración, seguridad y cuenta propia
+  crear_categoria: 'Creó la categoría',
+  editar_categoria: 'Editó la categoría',
+  activar_categoria: 'Reactivó la categoría',
+  desactivar_categoria: 'Desactivó la categoría',
+  eliminar_categoria: 'Eliminó la categoría',
+  crear_servicio_adicional: 'Creó el servicio adicional',
+  editar_servicio_adicional: 'Editó el servicio adicional',
+  eliminar_servicio_adicional: 'Eliminó el servicio adicional',
+  cambiar_parametro: 'Cambió un parámetro general',
+  cambiar_nivel_administrador: 'Cambió el nivel del administrador',
+  actualizar_credenciales_propias: 'Cambió sus credenciales',
+  actualizar_perfil_propio: 'Editó su perfil',
+  cerrar_otras_sesiones: 'Cerró sus otras sesiones',
+  cerrar_todas_las_sesiones: 'Cerró todas sus sesiones',
+  solicitar_supresion: 'Solicitó la supresión de la cuenta',
+  anonimizar_cuenta: 'Anonimizó la cuenta',
+  // Pagos, soporte, reseñas y consultas sensibles
+  conciliar_pagos: 'Concilió los pagos',
+  reintentar_reembolso: 'Reintentó el reembolso',
+  cambiar_estado_incidencia: 'Cambió el estado de la incidencia',
+  responder_ticket: 'Respondió el ticket',
+  reportar_resena: 'Reportó la reseña',
+  ver_documento: 'Consultó un documento',
+  ver_reserva: 'Consultó la reserva',
 };
 
 /** Etiqueta en palabras de una acción de la bitácora; una acción que no conoce se muestra tal cual. */
 export const etiquetaAccion = (accion: string): string => ACCION[accion] ?? accion;
-
-/** Palabras de un nombre de la bitácora que llevan tilde o eñe. */
-const TILDES: Record<string, string> = {
-  categoria: 'categoría',
-  comision: 'comisión',
-  direccion: 'dirección',
-  metodo: 'método',
-  parametro: 'parámetro',
-  resena: 'reseña',
-  revision: 'revisión',
-  supresion: 'supresión',
-  telefono: 'teléfono',
-  verificacion: 'verificación',
-};
-
-/** M14: el nombre de la acción como la muestran el filtro y la tabla de Auditoría («Cambiar comisión»). */
-export const nombreAccion = (accion: string): string => {
-  const texto = accion
-    .split('_')
-    .map((palabra) => TILDES[palabra] ?? palabra)
-    .join(' ');
-  return texto.charAt(0).toUpperCase() + texto.slice(1);
-};
 
 /** Acciones que el backend escribe en la bitácora (backend 0e25bcb): las opciones del filtro «Acción». */
 export const ACCIONES_BITACORA: readonly string[] = (

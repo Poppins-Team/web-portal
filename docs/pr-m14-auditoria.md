@@ -9,6 +9,8 @@ Rama `ui/poppins-auditoria`, creada el 19-dic-2026 desde `origin/dev` (`dabf844`
 - Tabla: fecha en hora de Santo Domingo, administrador, tipo de acción con su insignia y nombre, entidad, **registro con su nombre legible** (`etiqueta`, BE-016) e identificador, «Antes y después» por campo y motivo.
 - Vacío, carga y error con «Reintentar»; «Mostrando 1–25 de N eventos».
 - Las pestañas Historial de una cuenta (M07) y de una empresa (M08) usan ahora un mismo componente (`LineaBitacora`); se ven igual que antes.
+- Los textos de las acciones salen de un solo diccionario en pasado («Cambió la comisión»), compartido por la tabla, el filtro «Acción» y los historiales.
+- Las claves de «Antes y después» se muestran con etiquetas legibles (`telefono` → «Teléfono»); una clave desconocida se muestra tal cual.
 
 ## Contrato y línea base
 
@@ -18,10 +20,10 @@ Sin cambios de contrato: `etiqueta` ya estaba publicada. Sin cambios de permisos
 |---|---|---|
 | `npx tsc --noEmit` | 0 errores | 0 errores |
 | `npm run lint` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npm test` | 51 archivos, 948 pruebas | 52 archivos, 956 pruebas |
+| `npm test` | 51 archivos, 948 pruebas | 52 archivos, 958 pruebas |
 | `npm run build` | correcto | correcto |
 
-`auditoria.test.tsx` es nuevo (8): tabla, filtros, ID a medias, una sola página de administradores, «Más filtros», vacío y error, y acceso por nivel. La prueba PW-68 de `empresasAdmin` se adaptó a los textos nuevos.
+`auditoria.test.tsx` es nuevo (10): tabla, textos legibles, filtros, ID a medias, una sola página de administradores, «Más filtros», vacío y error, y acceso por nivel. La prueba PW-68 de `empresasAdmin` se adaptó a los textos nuevos.
 
 ## Comparación visual (1440 y 390 px, Edge sin interfaz, datos falsos)
 
@@ -35,12 +37,18 @@ Capturas en `docs/m14-comparacion/`. Revisión a ojo, sin diferencia de píxeles
 4. A 1440 px con el menú lateral, «Limpiar filtros» puede pasar a un segundo renglón.
 5. Se conserva la marca «Dato legal» en los cambios de razón social o RNC.
 
-## Consultas para Randy
+## Consultas resueltas
 
-1. **Orden por fecha:** el diseño no tiene ese control; queda solo por URL (`?direccion=asc`), como en M13. ¿Vale?
-2. **Nombres de las acciones:** la tabla usa los del diseño («Cambiar comisión») y los historiales conservan los suyos («Cambió la comisión»). ¿Se deja así?
-3. **Claves de «Antes y después»:** se muestran como las guarda la bitácora (`comision`, `telefono`), igual que el prototipo. ¿Se traducen?
-4. **Selector de administrador:** trae hasta 50 cuentas (máximo de la API). Con más, haría falta una búsqueda.
+1. **Orden por fecha:** aprobado que quede solo por URL (`?direccion=asc`).
+2. **Nombres de las acciones:** un solo diccionario en pasado para la tabla y los historiales.
+3. **Claves de «Antes y después»:** se traducen con un diccionario de etiquetas; las desconocidas se muestran tal cual.
+4. **Selector de administrador:** se deja el máximo de 50 (ver «Límites conocidos»).
+
+## Límites conocidos
+
+- El selector «Administrador» trae una sola página de hasta 50 cuentas (máximo de la API). Si hay más, las restantes no se pueden elegir ahí.
+- Se traducen los nombres de los campos, no sus valores: estados, identificadores y montos en centavos se ven como los guarda la bitácora.
+- Los historiales de cuenta y empresa siguen mostrando «Antes» y «Después» con el texto guardado.
 
 ## Cierre
 

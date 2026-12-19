@@ -10,7 +10,7 @@ import { Tabla } from '@/components/ui/Tabla';
 import { BotonLimpiar, CampoFiltro, FechaFiltro, SelectFiltro, TarjetaFiltros } from '@/components/ui/TarjetaFiltros';
 import { fechaSD, horaSD } from '@/utils/dates';
 import { fechaCorta, fechaHoraSD, hora12 } from '@/utils/formato';
-import { ACCIONES_BITACORA, nombreAccion } from '../components/acciones';
+import { ACCIONES_BITACORA, etiquetaAccion } from '../components/acciones';
 import { MarcaResaltada } from '../components/Detalle';
 import { DiffBitacora } from '../components/DiffBitacora';
 import { mensajeError } from '../components/Lista';
@@ -44,13 +44,13 @@ const ENTIDADES: Array<[string, string]> = [
   ['notificacion', 'Aviso'],
   ['parametro', 'Configuración'],
 ];
-const nombreEntidad = (entidad: string): string => ENTIDADES.find(([v]) => v === entidad)?.[1] ?? nombreAccion(entidad);
+const nombreEntidad = (entidad: string): string => ENTIDADES.find(([v]) => v === entidad)?.[1] ?? entidad;
 
 /** Un valor que llega por la URL y no está en la lista se agrega, para que el select lo muestre. */
 const conElegido = (opciones: Array<[string, string]>, valor: string, etiqueta: string): Array<[string, string]> =>
   !valor || opciones.some(([v]) => v === valor) ? opciones : [...opciones, [valor, etiqueta]];
 
-const ACCIONES: Array<[string, string]> = ACCIONES_BITACORA.map((a): [string, string] => [a, nombreAccion(a)]).sort((a, b) =>
+const ACCIONES: Array<[string, string]> = ACCIONES_BITACORA.map((a): [string, string] => [a, etiquetaAccion(a)]).sort((a, b) =>
   a[1].localeCompare(b[1], 'es')
 );
 
@@ -149,7 +149,7 @@ export const AdminAuditPage: React.FC = () => {
               <SelectFiltro
                 valor={accion}
                 etiquetaAria="Acción"
-                opciones={conElegido([['', 'Todas'], ...ACCIONES], accion, nombreAccion(accion))}
+                opciones={conElegido([['', 'Todas'], ...ACCIONES], accion, etiquetaAccion(accion))}
                 onCambiar={(v) => url.set({ accion: v })}
               />
             </CampoFiltro>
@@ -222,7 +222,7 @@ export const AdminAuditPage: React.FC = () => {
                       <TipoAccion accion={e.action} />
                       <MarcaResaltada accion={e.action} />
                       <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>
-                        {nombreAccion(e.action)}
+                        {etiquetaAccion(e.action)}
                       </div>
                     </>
                   ),
