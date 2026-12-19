@@ -386,21 +386,26 @@ describe('X3 · Incidencias en Soporte (WEB-014)', () => {
         <Ubicacion />
       </MemoryRouter>
     );
-    fireEvent.click(await screen.findByText(/POP-2040 · Cliente ausente/));
-    expect(api.peticiones[0].consulta).toMatchObject({ estado: 'abierta', tipo: 'cliente_ausente', orden: 'fechaCreacion' });
+    fireEvent.click(await screen.findByText('POP-2040'));
+    // Las peticiones de un solo elemento son los contadores de las pestañas y de los chips.
+    const listas = () => api!.peticiones.filter((p) => p.ruta === '/admin/incidencias' && p.consulta.limite !== '1');
+    expect(listas()[0].consulta).toMatchObject({ estado: 'abierta', tipo: 'cliente_ausente', orden: 'fechaCreacion' });
     const panel = await screen.findByRole('dialog');
     expect(panel).toHaveTextContent('Nadie abrió la puerta en 20 minutos.');
     expect(panel).toHaveTextContent('lo consulta el nivel Superadministrador');
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Pasar a revisión' }));
+    const confirmacion = screen.getByRole('dialog', { name: 'Pasar a revisión · POP-2040' });
+    expect(confirmacion).toHaveTextContent('Queda en revisión hasta que la resuelvas.');
+    fireEvent.click(within(confirmacion).getByRole('button', { name: 'Pasar a revisión' }));
     await waitFor(() => expect(api!.peticiones.some((p) => p.metodo === 'PATCH')).toBe(true));
     expect(api.peticiones.find((p) => p.metodo === 'PATCH')!.cuerpo).toEqual({ estado: 'en_revision' });
     // Después del cambio se vuelve a pedir la lista (sin filtrar en el navegador) y el panel toma la fila nueva.
-    await waitFor(() => expect(api!.peticiones.filter((p) => p.ruta === '/admin/incidencias')).toHaveLength(2));
+    await waitFor(() => expect(listas()).toHaveLength(2));
     expect(await within(screen.getByRole('dialog')).findByRole('button', { name: 'Marcar resuelta' }, { timeout: 3000 })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Tickets'));
-    expect(ubicacion()).toBe('/admin/soporte');
+    fireEvent.click(screen.getByRole('tab', { name: /Tickets/ }));
+    expect(ubicacion()).toBe('/admin/soporte?tab=tickets');
   });
 });
 

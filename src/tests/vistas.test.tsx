@@ -543,11 +543,11 @@ describe('PW-35 · Actualización automática (al volver a la pestaña y cada 60
       [`GET /empresa/tickets/${ID}`]: ticket,
     });
     irA(<CompanyTicketsView />);
-    await waitFor(() => expect(api!.peticiones.filter((p) => p.ruta === '/empresa/tickets')).toHaveLength(1));
+    await waitFor(() => expect(api!.peticiones.filter((p) => p.ruta === '/empresa/tickets' && p.consulta.limite !== '1')).toHaveLength(1));
 
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    await waitFor(() => expect(api!.peticiones.filter((p) => p.ruta === '/empresa/tickets')).toHaveLength(2));
+    await waitFor(() => expect(api!.peticiones.filter((p) => p.ruta === '/empresa/tickets' && p.consulta.limite !== '1')).toHaveLength(2));
   });
 });

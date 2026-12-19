@@ -1,112 +1,74 @@
-import React, { useId, useState } from 'react';
+import React, { useCallback } from 'react';
+import { User } from 'lucide-react';
+import { BuscadorEmpresa, type Sugerencia } from '../components/BuscadorEmpresa';
 import { adminCompanyRepo, adminUserRepo } from '../services';
-import { estiloCampo, mensajeError } from '../components/Lista';
 
-/** Qué se busca: una cuenta de ese rol (`GET /admin/cuentas`) o una empresa (`GET /admin/empresas`). */
-export type TipoBusqueda = 'hogar' | 'responsable' | 'personal' | 'empresa';
+/** Qué se busca: cuentas de esos roles (`GET /admin/cuentas`) o empresas (`GET /admin/empresas`). */
+export type TipoBusqueda = 'hogar' | 'responsable' | 'personal' | 'hogar_o_responsable' | 'empresa';
 
 export interface Encontrado {
   id: string;
   nombre: string;
-  /** Correo y empresa de la cuenta, o el estado de la empresa. */
-  detalle: string;
-  /** La empresa de un responsable o de una trabajadora. */
+  rol: 'hogar' | 'responsable' | 'personal' | 'empresa';
+  /** La empresa de un responsable o de una trabajadora (o la propia empresa). */
   idEmpresa: string | null;
 }
 
-const SUSTANTIVO: Record<TipoBusqueda, string> = {
-  hogar: 'el hogar',
-  responsable: 'el responsable',
-  personal: 'la trabajadora',
-  empresa: 'la empresa',
-};
+interface SugerenciaDestino extends Sugerencia {
+  destino: Encontrado;
+}
 
-const VACIO: Record<TipoBusqueda, string> = {
-  hogar: 'No hay hogares con esa búsqueda.',
-  responsable: 'No hay responsables con esa búsqueda.',
-  personal: 'No hay personal con esa búsqueda.',
-  empresa: 'No hay empresas con esa búsqueda.',
-};
+const MOSTRAR = 8;
+const ROL = { hogar: 'Hogar', responsable: 'Responsable', personal: 'Trabajadora' };
 
 interface Props {
   tipo: TipoBusqueda;
   valor: Encontrado | null;
   onEscoger: (e: Encontrado | null) => void;
+  id?: string;
 }
 
 /**
- * Búsqueda del servidor para escoger a quién va un ticket o un aviso (Y7). Nada se filtra en el navegador: el texto va
- * como `q` y se muestran los primeros 10.
+ * Para escoger a quién va un ticket o un aviso: busca en el servidor mientras se escribe (desde 2 caracteres), como la barra
+ * de empresas. Con `hogar_o_responsable` pide las dos listas y marca cada cuenta con su rol.
  */
-export const BuscarDestinatario: React.FC<Props> = ({ tipo, valor, onEscoger }) => {
-  const nombreGrupo = useId();
-  const [texto, setTexto] = useState('');
-  const [resultados, setResultados] = useState<Encontrado[] | null>(null);
-  const [buscando, setBuscando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const buscar = async () => {
-    setBuscando(true);
-    setError(null);
-    try {
-      const q = texto.trim() || undefined;
+export const BuscarDestinatario: React.FC<Props> = ({ tipo, valor, onEscoger, id }) => {
+  const buscar = useCallback(
+    async (q: string, signal: AbortSignal): Promise<SugerenciaDestino[]> => {
       if (tipo === 'empresa') {
-        const res = await adminCompanyRepo.list({ q, limite: 10 });
-        setResultados(res.items.map((e) => ({ id: e.id, nombre: e.name, detalle: e.rnc ? `RNC ${e.rnc}` : '', idEmpresa: e.id })));
-      } else {
-        const res = await adminUserRepo.list({ rol: tipo, q, limite: 10 });
-        setResultados(
-          res.items.map((c) => ({
-            id: c.id,
-            nombre: c.name,
-            detalle: [c.email, c.companyName].filter(Boolean).join(' · '),
-            idEmpresa: c.companyId,
-          }))
-        );
+        const res = await adminCompanyRepo.list({ q, pagina: 1, limite: MOSTRAR }, { signal });
+        return res.items.map((e) => ({
+          id: e.id,
+          name: e.name,
+          detalle: e.rnc ? `RNC ${e.rnc}` : undefined,
+          destino: { id: e.id, nombre: e.name, rol: 'empresa', idEmpresa: e.id },
+        }));
       }
-    } catch (err) {
-      setError(mensajeError(err, 'No se pudo buscar.'));
-    } finally {
-      setBuscando(false);
-    }
-  };
+      const roles = tipo === 'hogar_o_responsable' ? (['hogar', 'responsable'] as const) : ([tipo] as const);
+      const paginas = await Promise.all(roles.map((rol) => adminUserRepo.list({ rol, q, pagina: 1, limite: MOSTRAR }, { signal })));
+      return paginas.flatMap((res, i) =>
+        res.items.map((c) => ({
+          id: c.id,
+          name: `${ROL[roles[i]]} · ${c.name}`,
+          detalle: [c.email, c.companyName].filter(Boolean).join(' · '),
+          destino: { id: c.id, nombre: c.name, rol: roles[i], idEmpresa: c.companyId },
+        }))
+      );
+    },
+    [tipo]
+  );
 
   return (
-    <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <legend style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Busca {SUSTANTIVO[tipo]}</legend>
-      <div style={{ display: 'flex', gap: 6 }}>
-        <input
-          aria-label={`Buscar ${SUSTANTIVO[tipo]}`}
-          placeholder={tipo === 'empresa' ? 'Nombre, RNC o correo…' : 'Nombre o correo…'}
-          value={texto}
-          onChange={(e) => setTexto(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              void buscar();
-            }
-          }}
-          style={{ ...estiloCampo, flex: 1, width: 'auto' }}
-        />
-        <button type="button" className="tbtn" onClick={() => void buscar()} disabled={buscando}>
-          {buscando ? 'Buscando…' : 'Buscar'}
-        </button>
-      </div>
-      {error && (
-        <p role="alert" style={{ fontSize: 12, color: '#c0392b', margin: 0 }}>
-          {error}
-        </p>
-      )}
-      {resultados?.length === 0 && <span className="proto-muted" style={{ fontSize: 12 }}>{VACIO[tipo]}</span>}
-      {resultados?.map((r) => (
-        <label key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
-          <input type="radio" name={nombreGrupo} checked={valor?.id === r.id} onChange={() => onEscoger(r)} />
-          <span>
-            <b>{r.nombre}</b>
-            {r.detalle && <span className="proto-muted"> · {r.detalle}</span>}
-          </span>
-        </label>
-      ))}
-    </fieldset>
+    <BuscadorEmpresa
+      id={id}
+      valor={valor?.id ?? ''}
+      nombreConocido={valor ? (valor.rol === 'empresa' ? valor.nombre : `${ROL[valor.rol]} · ${valor.nombre}`) : undefined}
+      onCambiar={(_, __, sugerencia) => onEscoger((sugerencia as SugerenciaDestino | undefined)?.destino ?? null)}
+      buscar={buscar}
+      icono={tipo === 'empresa' ? undefined : <User className="i14" />}
+      textos={{ etiqueta: 'Buscar destinatario', marcador: 'Busca por nombre o correo…', vacio: 'Nadie con ese texto.', error: 'No se pudo buscar.' }}
+      atajo={false}
+      required
+    />
   );
 };

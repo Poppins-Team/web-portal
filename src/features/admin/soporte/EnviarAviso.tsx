@@ -1,22 +1,23 @@
 import React, { useState } from 'react';
+import { Eye, Megaphone, Send } from 'lucide-react';
+import { PedirMotivo } from '@/components/ui/PedirMotivo';
+import { Tarjeta } from '@/components/ui/Tarjeta';
+import { getErrorMessage } from '@/lib/api';
+import { cn } from '@/utils/cn';
+import { showToast } from '@/utils/toast';
 import { adminNoticeRepo } from '../services';
-import { usePuede } from '../capacidades';
 import type { NoticeTarget } from '../types';
-import { estiloCampo } from '../components/Lista';
-import { AccionAdministrativa } from '../gestion/AccionAdministrativa';
 import { BuscarDestinatario, type Encontrado, type TipoBusqueda } from './BuscarDestinatario';
-
-const etiqueta: React.CSSProperties = { fontSize: 12, fontWeight: 600, display: 'flex', flexDirection: 'column', gap: 4 };
 
 type Destino = NoticeTarget['kind'];
 type Rol = 'hogar' | 'responsable' | 'personal';
 
-const DESTINOS: { valor: Destino; etiqueta: string }[] = [
-  { valor: 'usuario', etiqueta: 'Un hogar' },
-  { valor: 'responsable', etiqueta: 'Un responsable' },
-  { valor: 'personal', etiqueta: 'Una trabajadora' },
-  { valor: 'empresa', etiqueta: 'Una empresa' },
-  { valor: 'rol', etiqueta: 'Un rol' },
+const DESTINOS: [Destino, string][] = [
+  ['usuario', 'Un hogar'],
+  ['responsable', 'Un responsable'],
+  ['personal', 'Una trabajadora'],
+  ['empresa', 'Una empresa'],
+  ['rol', 'Un rol'],
 ];
 
 const BUSQUEDA: Record<Exclude<Destino, 'rol'>, TipoBusqueda> = {
@@ -26,167 +27,178 @@ const BUSQUEDA: Record<Exclude<Destino, 'rol'>, TipoBusqueda> = {
   empresa: 'empresa',
 };
 
-const ROLES: { valor: Rol; etiqueta: string }[] = [
-  { valor: 'hogar', etiqueta: 'Todos los hogares' },
-  { valor: 'responsable', etiqueta: 'Todos los responsables de empresa' },
-  { valor: 'personal', etiqueta: 'Todo el personal' },
+const ROLES: [Rol, string][] = [
+  ['hogar', 'Todos los hogares'],
+  ['responsable', 'Todos los responsables de empresa'],
+  ['personal', 'Todo el personal'],
 ];
 
-const TITULO_MIN = 3;
+/** Límites del contrato (`POST /admin/notificaciones`). */
+const MINIMO = 3;
 const TITULO_MAX = 80;
-const MENSAJE_MIN = 3;
 const MENSAJE_MAX = 500;
 
 /**
- * "Enviar aviso" (Y7, BACKEND-3 G7, `send_notifications`): a un hogar, un responsable o una trabajadora, a los
- * responsables activos de una empresa o a todas las cuentas activas de un rol. La vista previa muestra cómo llega a la
- * bandeja y a la app. El aviso también llega al teléfono, así que nunca sale sin confirmar ni sin motivo.
+ * M13-V03 · «Enviar aviso» (`send_notifications`): a un hogar, un responsable o una trabajadora, a los responsables activos de
+ * una empresa o a todas las cuentas activas de un rol, con la vista previa del teléfono y de la bandeja. El aviso no se puede
+ * retirar, así que antes de enviarlo se pide el motivo y se dice a quién le llega.
  */
 export const EnviarAviso: React.FC = () => {
-  const puede = usePuede();
   const [titulo, setTitulo] = useState('');
   const [mensaje, setMensaje] = useState('');
   const [destino, setDestino] = useState<Destino>('usuario');
   const [persona, setPersona] = useState<Encontrado | null>(null);
-  const [rol, setRol] = useState<Rol | ''>('');
-  const [enviado, setEnviado] = useState<string | null>(null);
-
-  if (!puede('send_notifications')) {
-    return (
-      <p className="proto-muted" style={{ fontSize: 12.5 }}>
-        Tu nivel de acceso no permite enviar avisos.
-      </p>
-    );
-  }
+  const [rol, setRol] = useState<Rol>('hogar');
+  const [faltan, setFaltan] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [enviando, setEnviando] = useState(false);
 
   const quien =
     destino === 'rol'
-      ? rol
-        ? ROLES.find((r) => r.valor === rol)!.etiqueta.toLowerCase() + ' con la cuenta activa'
-        : null
+      ? `${ROLES.find(([v]) => v === rol)![1].toLowerCase()} con la cuenta activa`
       : persona
         ? destino === 'empresa'
           ? `los responsables activos de ${persona.nombre}`
           : persona.nombre
         : null;
+  const completo = quien !== null && titulo.trim().length >= MINIMO && mensaje.trim().length >= MINIMO;
 
-  const validar = (): string | null => {
-    const t = titulo.trim().length;
-    const m = mensaje.trim().length;
-    if (t < TITULO_MIN || t > TITULO_MAX) return `El título debe tener de ${TITULO_MIN} a ${TITULO_MAX} caracteres.`;
-    if (m < MENSAJE_MIN || m > MENSAJE_MAX) return `El mensaje debe tener de ${MENSAJE_MIN} a ${MENSAJE_MAX} caracteres.`;
-    if (destino === 'rol' ? !rol : !persona) return 'Escoge a quién le llega el aviso.';
-    return null;
+  const pedirEnvio = () => {
+    if (!completo) {
+      setFaltan(true);
+      showToast('Completa el destinatario, el título y el mensaje.', 'error');
+      return;
+    }
+    setConfirmando(true);
   };
 
-  const consecuencias = [
-    quien ? `Le llega a ${quien}.` : 'Le llega a quien escojas.',
-    'Sale en su bandeja de avisos y, si tiene la app, como notificación en el teléfono.',
-    'No se puede retirar después de enviarlo, y nadie lo puede silenciar.',
-    ...(destino === 'rol' ? ['Es un aviso masivo: le llega a cada cuenta activa de ese rol.'] : []),
-  ];
-
-  const objetivo = (): NoticeTarget => (destino === 'rol' ? { kind: 'rol', role: rol as Rol } : { kind: destino, id: persona!.id });
-
-  const cambiarDestino = (d: Destino) => {
-    setDestino(d);
-    setPersona(null);
-    setRol('');
+  const enviar = async (motivo: string) => {
+    setConfirmando(false);
+    setEnviando(true);
+    try {
+      const target: NoticeTarget = destino === 'rol' ? { kind: 'rol', role: rol } : { kind: destino, id: persona!.id };
+      await adminNoticeRepo.send({ title: titulo, message: mensaje, target }, motivo);
+      showToast('Enviamos el aviso.', 'success');
+      setTitulo('');
+      setMensaje('');
+      setPersona(null);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'No se pudo enviar el aviso.'), 'error');
+    } finally {
+      setEnviando(false);
+    }
   };
+
+  const marcado = (vacio: boolean) => cn('inp', faltan && vacio && 'err');
 
   return (
-    <div className="proto-card" style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 720 }}>
-      <div className="cardhead" style={{ marginBottom: 0 }}>
-        <div className="t">Enviar aviso</div>
-      </div>
-      {enviado && (
-        <div role="status" style={{ fontSize: 12.5, background: '#eef8f1', borderRadius: 10, padding: '8px 10px' }}>
-          {enviado}
-        </div>
-      )}
-      <form aria-label="Datos del aviso" onSubmit={(e) => e.preventDefault()} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <label style={etiqueta}>
-          Título
-          <input value={titulo} maxLength={TITULO_MAX} onChange={(e) => setTitulo(e.target.value)} style={estiloCampo} />
-        </label>
-        <label style={etiqueta}>
-          Mensaje
-          <textarea rows={3} value={mensaje} maxLength={MENSAJE_MAX} onChange={(e) => setMensaje(e.target.value)} style={{ ...estiloCampo, resize: 'vertical' }} />
-          <span className="proto-muted" style={{ fontSize: 11, fontWeight: 400 }}>
-            {mensaje.trim().length} de {MENSAJE_MAX}
+    <div className="grid2" style={{ gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr)' }}>
+      <section className="ecard">
+        <div className="eh">
+          <span className="ico">
+            <Megaphone />
           </span>
-        </label>
-
-        <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexWrap: 'wrap', gap: 14 }}>
-          <legend style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>A quién</legend>
-          {DESTINOS.map((d) => (
-            <label key={d.valor} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-              <input type="radio" name="aviso-destino" checked={destino === d.valor} onChange={() => cambiarDestino(d.valor)} />
-              {d.etiqueta}
-            </label>
-          ))}
-        </fieldset>
-
-        {destino === 'rol' ? (
-          <label style={etiqueta}>
-            Rol
-            <select value={rol} onChange={(e) => setRol(e.target.value as Rol | '')} style={estiloCampo}>
-              <option value="">Escoge el rol…</option>
-              {ROLES.map((r) => (
-                <option key={r.valor} value={r.valor}>
-                  {r.etiqueta}
+          <h3>Datos del aviso</h3>
+        </div>
+        <form className="eb" aria-label="Datos del aviso" onSubmit={(e) => e.preventDefault()}>
+          <div className="field">
+            <label htmlFor="av-destino">A quién</label>
+            <select
+              id="av-destino"
+              className="inp"
+              value={destino}
+              onChange={(e) => {
+                setDestino(e.target.value as Destino);
+                setPersona(null);
+              }}
+            >
+              {DESTINOS.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
                 </option>
               ))}
             </select>
-          </label>
-        ) : (
-          <BuscarDestinatario key={destino} tipo={BUSQUEDA[destino]} valor={persona} onEscoger={setPersona} />
-        )}
+          </div>
+          <div className="field">
+            <label htmlFor="av-quien">
+              Destinatario <span className="req">*</span>
+            </label>
+            {destino === 'rol' ? (
+              <select id="av-quien" className="inp" value={rol} onChange={(e) => setRol(e.target.value as Rol)}>
+                {ROLES.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <BuscarDestinatario key={destino} id="av-quien" tipo={BUSQUEDA[destino]} valor={persona} onEscoger={setPersona} />
+            )}
+            <div className="help">Para «Un rol» no hace falta destinatario: llega a todas las cuentas de ese rol.</div>
+          </div>
+          <div className="field">
+            <label htmlFor="av-titulo">
+              Título <span className="req">*</span>
+            </label>
+            <input id="av-titulo" className={marcado(titulo.trim().length < MINIMO)} maxLength={TITULO_MAX} value={titulo} onChange={(e) => setTitulo(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="av-mensaje">
+              Mensaje <span className="req">*</span>
+            </label>
+            <textarea
+              id="av-mensaje"
+              className={marcado(mensaje.trim().length < MINIMO)}
+              maxLength={MENSAJE_MAX}
+              value={mensaje}
+              onChange={(e) => setMensaje(e.target.value)}
+            />
+            <div className="help">
+              {mensaje.trim().length} de {MENSAJE_MAX}
+            </div>
+          </div>
+          <div>
+            <button type="button" className="btn pri" disabled={enviando} onClick={pedirEnvio}>
+              <Send className="i14" />
+              Enviar aviso
+            </button>
+          </div>
+        </form>
+      </section>
 
-        <section aria-label="Vista previa" style={{ padding: '10px 12px', borderRadius: 10, background: '#faf4f0', border: '1px solid var(--line)', fontSize: 12.5 }}>
-          <b>Vista previa</b>
-          <div style={{ marginTop: 6 }}>
-            <span className="proto-muted">Para: </span>
-            <span data-testid="aviso-para">{quien ?? 'escoge a quién le llega'}</span>
-          </div>
-          <div style={{ marginTop: 8 }}>
-            <div className="proto-muted" style={{ fontSize: 11 }}>
-              En la bandeja de avisos
-            </div>
-            <div data-testid="aviso-bandeja" style={{ padding: '6px 8px', background: '#fff', borderRadius: 8, border: '1px solid var(--line)' }}>
-              {titulo.trim() || 'Título'}: {mensaje.trim() || 'mensaje'}
-            </div>
-          </div>
-          <div style={{ marginTop: 8 }}>
-            <div className="proto-muted" style={{ fontSize: 11 }}>
-              En el teléfono
-            </div>
-            <div data-testid="aviso-push" style={{ padding: '6px 8px', background: '#fff', borderRadius: 8, border: '1px solid var(--line)' }}>
-              <b>{titulo.trim() || 'Título'}</b>
-              <div>{mensaje.trim() || 'Mensaje'}</div>
-            </div>
-          </div>
-        </section>
-
-        <div>
-          <AccionAdministrativa
-            capacidad="send_notifications"
-            etiqueta="Enviar aviso"
-            titulo={quien ? `Enviar el aviso a ${quien}` : 'Enviar el aviso'}
-            consecuencias={consecuencias}
-            validar={validar}
-            ejecutar={(motivo) => adminNoticeRepo.send({ title: titulo, message: mensaje, target: objetivo() }, motivo)}
-            exito="Aviso en cola: se entrega en unos momentos."
-            onHecho={() => {
-              setEnviado(`Aviso "${titulo.trim()}" en cola para ${quien}.`);
-              setTitulo('');
-              setMensaje('');
-              setPersona(null);
-              setRol('');
-            }}
-          />
+      <Tarjeta titulo="Vista previa" icono={<Eye />}>
+        <div className="muted" style={{ fontSize: 11.5, marginBottom: 12 }}>
+          Para: <span data-testid="aviso-para">{quien ?? 'escoge a quién le llega'}</span>
         </div>
-      </form>
+        <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <div className="phone">
+            <div style={{ fontSize: 10, opacity: 0.7, textAlign: 'center', marginBottom: 12 }}>En el teléfono</div>
+            <div className="ntf" data-testid="aviso-push">
+              <b>{titulo.trim() || 'Título'}</b>
+              <div className="muted" style={{ marginTop: 2, overflowWrap: 'anywhere' }}>{mensaje.trim() || 'Mensaje'}</div>
+            </div>
+          </div>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <div className="muted" style={{ fontSize: 11.5, marginBottom: 6 }}>En la bandeja de avisos</div>
+            <div className="item" style={{ flexDirection: 'row', gap: 10 }} data-testid="aviso-bandeja">
+              <span className="unread" />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{titulo.trim() || 'Título'}</div>
+                <div className="muted" style={{ fontSize: 11.5 }}>Ahora</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Tarjeta>
+
+      <PedirMotivo
+        isOpen={confirmando}
+        bitacora="la bitácora"
+        accion={`Vas a enviar el aviso «${titulo.trim()}» a ${quien}`}
+        efecto={`No se puede retirar después de enviarlo.${destino === 'rol' ? ' Es un aviso masivo: le llega a cada cuenta activa de ese rol.' : ''}`}
+        onGuardar={(motivo) => void enviar(motivo)}
+        onCancelar={() => setConfirmando(false)}
+      />
     </div>
   );
 };

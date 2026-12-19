@@ -1,54 +1,70 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { adminIncidentRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { usePuede } from '../capacidades';
-import type { AdminIncident, IncidentStatus, IncidentType } from '../types';
-import { useListaServidor, useParamsUrl } from '../hooks';
-import { Chips, EstadoLista } from '../components/Lista';
-import { FiltroActivo, FiltroSelect, RangoFechas, SelectorOrden } from '../components/Filtros';
-import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
-import { formatDateTime } from '@/utils/format';
+import { BadgeCheck, Plus, RotateCcw, ScanSearch } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { TarjetaTablaEsqueleto } from '@/components/ui/EsqueletoPagina';
+import { FiltrosEstado } from '@/components/ui/FiltrosEstado';
+import { Paginador } from '@/components/ui/Paginador';
+import { Persona } from '@/components/ui/Persona';
+import { Tabla } from '@/components/ui/Tabla';
+import { SelectFiltro } from '@/components/ui/TarjetaFiltros';
+import type { TonoInsignia } from '@/components/ui/estadosInsignia';
+import { fechaHoraSD } from '@/utils/formato';
+import { useContadoresEstado } from '@/hooks/useContadoresEstado';
 import { getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
+import { usePuede } from '../capacidades';
+import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
+import { FiltroActivo } from '../components/Filtros';
+import { mensajeError } from '../components/Lista';
+import { useListaServidor, useParamsUrl } from '../hooks';
+import { adminIncidentRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { TIPO_INCIDENCIA } from '../soporte/comun';
+import { RegistrarIncidencia } from '../soporte/RegistrarIncidencia';
+import type { AdminIncident, IncidentStatus, IncidentType } from '../types';
 
-const ESTADO_ETIQUETA: Record<IncidentStatus, string> = {
-  abierta: 'Abierta',
-  en_revision: 'En revisión',
-  resuelta: 'Resuelta',
+const ESTADO: Record<IncidentStatus, [string, TonoInsignia]> = {
+  abierta: ['Abierta', 'warn'],
+  en_revision: ['En revisión', 'tang'],
+  resuelta: ['Resuelta', 'ok'],
 };
-const ESTADO_INSIGNIA: Record<IncidentStatus, string> = { abierta: 'b-warn', en_revision: 'b-tang', resuelta: 'b-ok' };
 
-const TIPO_ETIQUETA = TIPO_INCIDENCIA;
-
-const ESTADOS: { valor: '' | IncidentStatus; etiqueta: string }[] = [
-  { valor: '', etiqueta: 'Todas' },
-  { valor: 'abierta', etiqueta: 'Abiertas' },
-  { valor: 'en_revision', etiqueta: 'En revisión' },
-  { valor: 'resuelta', etiqueta: 'Resueltas' },
+const CHIPS: Array<['' | IncidentStatus, string]> = [
+  ['', 'Todas'],
+  ['abierta', 'Abiertas'],
+  ['en_revision', 'En revisión'],
+  ['resuelta', 'Resueltas'],
 ];
 
-const TIPOS = (Object.keys(TIPO_ETIQUETA) as IncidentType[]).map((t) => ({ valor: t, etiqueta: TIPO_ETIQUETA[t] }));
+const TIPOS: Array<[string, string]> = [['', 'Cualquier tipo'], ...Object.entries(TIPO_INCIDENCIA)];
 
-/** Cambios de estado que se ofrecen desde cada estado. */
-const SIGUIENTES: Record<IncidentStatus, { estado: IncidentStatus; etiqueta: string }[]> = {
-  abierta: [
-    { estado: 'en_revision', etiqueta: 'Pasar a revisión' },
-    { estado: 'resuelta', etiqueta: 'Marcar resuelta' },
-  ],
-  en_revision: [
-    { estado: 'resuelta', etiqueta: 'Marcar resuelta' },
-    { estado: 'abierta', etiqueta: 'Volver a abierta' },
-  ],
-  resuelta: [{ estado: 'en_revision', etiqueta: 'Reabrir en revisión' }],
+interface Cambio {
+  estado: IncidentStatus;
+  etiqueta: string;
+  icono: React.ReactNode;
+  efecto: string;
+}
+
+const REVISAR: Cambio = { estado: 'en_revision', etiqueta: 'Pasar a revisión', icono: <ScanSearch className="i14" />, efecto: 'Queda en revisión hasta que la resuelvas.' };
+const RESOLVER: Cambio = { estado: 'resuelta', etiqueta: 'Marcar resuelta', icono: <BadgeCheck className="i14" />, efecto: 'Se guarda la fecha de resolución.' };
+const REABRIR: Cambio = { estado: 'abierta', etiqueta: 'Reabrir', icono: <RotateCcw className="i14" />, efecto: 'Vuelve a abierta y se borra la fecha de resolución.' };
+
+/** La acción de la fila: el paso siguiente de cada estado. El panel ofrece además los otros cambios. */
+const PRINCIPAL: Record<IncidentStatus, Cambio> = { abierta: REVISAR, en_revision: RESOLVER, resuelta: REABRIR };
+const EN_PANEL: Record<IncidentStatus, Cambio[]> = {
+  abierta: [REVISAR, RESOLVER],
+  en_revision: [RESOLVER, { ...REABRIR, etiqueta: 'Volver a abierta' }],
+  resuelta: [REABRIR, { ...REVISAR, etiqueta: 'Reabrir en revisión' }],
 };
 
 /**
- * X3 (WEB-014) · Incidencias del personal en Soporte: `GET /admin/incidencias` con filtros del servidor
- * en la URL y cambio de estado con `PATCH /admin/incidencias/{id}`. La API no tiene un detalle de
- * incidencia: el panel usa la fila de la página actual.
+ * M13-V04 · Incidencias del personal en Soporte: `GET /admin/incidencias` con filtros del servidor en la URL y cambio de
+ * estado con `PATCH /admin/incidencias/{id}`. La API no tiene un detalle de incidencia: el panel usa la fila de la página.
  */
-export const IncidenciasSoporte: React.FC = () => {
+export const IncidenciasSoporte: React.FC<{ alCambiar?: () => void }> = ({ alCambiar }) => {
   const puede = usePuede();
   const navigate = useNavigate();
   const url = useParamsUrl();
@@ -58,34 +74,50 @@ export const IncidenciasSoporte: React.FC = () => {
   const desde = url.get('desde');
   const hasta = url.get('hasta');
   const direccion = url.get('direccion');
+  const [pendiente, setPendiente] = useState<{ incidencia: AdminIncident; cambio: Cambio } | null>(null);
+  const [registrando, setRegistrando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  const cancelar = useCallback(() => setPendiente(null), []);
 
-  const lista = useListaServidor(
-    () =>
-      adminIncidentRepo.list({
-        estado: estado || undefined,
-        tipo: tipo || undefined,
-        idEmpresa,
-        desde,
-        hasta,
-        orden: 'fechaCreacion',
-        direccion: (direccion || undefined) as 'asc' | undefined,
-        pagina: url.pagina,
-        limite: TAMANO_PAGINA_ADMIN,
-      }),
-    [estado, tipo, idEmpresa, desde, hasta, direccion, url.pagina].join('|'),
-    true
-  );
+  const pedir = (e: '' | IncidentStatus, pagina: number, limite: number) =>
+    adminIncidentRepo.list({
+      estado: e || undefined,
+      tipo: tipo || undefined,
+      idEmpresa,
+      desde,
+      hasta,
+      orden: 'fechaCreacion',
+      direccion: (direccion || undefined) as 'asc' | undefined,
+      pagina,
+      limite,
+    });
 
-  const abierta: AdminIncident | undefined = lista.data?.items.find((i) => i.id === url.abierto);
-  const canManage = puede('support_operations');
+  const clave = [tipo, idEmpresa, desde, hasta].join('|');
+  const lista = useListaServidor(() => pedir(estado, url.pagina, TAMANO_PAGINA_ADMIN), [estado, clave, direccion, url.pagina].join('|'), true);
+  const { contadores, recargar } = useContadoresEstado({
+    estados: CHIPS.map(([valor]) => valor),
+    clave: `admin-incidencias|${clave}`,
+    consultar: async (e) => (await pedir(e as '' | IncidentStatus, 1, 1)).total,
+  });
 
-  const cambiarEstado = async (incidencia: AdminIncident, nuevo: IncidentStatus) => {
+  const abierta = lista.data?.items.find((i) => i.id === url.abierto);
+  const gestiona = puede('support_operations');
+
+  const refrescar = async () => {
+    recargar();
+    alCambiar?.();
+    await lista.recargar();
+  };
+
+  const confirmar = async () => {
+    if (!pendiente) return;
+    const { incidencia, cambio } = pendiente;
     setOcupado(true);
     try {
-      await adminIncidentRepo.setStatus(incidencia.id, nuevo);
-      showToast(`Incidencia de la reserva ${incidencia.bookingCode}: ${ESTADO_ETIQUETA[nuevo].toLowerCase()}.`, 'success');
-      await lista.recargar();
+      await adminIncidentRepo.setStatus(incidencia.id, cambio.estado);
+      showToast(`Incidencia de ${incidencia.bookingCode}: ${ESTADO[cambio.estado][0].toLowerCase()}.`, 'success');
+      setPendiente(null);
+      await refrescar();
     } catch (err) {
       showToast(getErrorMessage(err, 'No se pudo cambiar el estado de la incidencia.'), 'error');
     } finally {
@@ -93,57 +125,69 @@ export const IncidenciasSoporte: React.FC = () => {
     }
   };
 
+  /** El botón de la fila no abre el panel. */
+  const boton = (i: AdminIncident) => {
+    const cambio = PRINCIPAL[i.status];
+    return (
+      <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <button type="button" className={cambio.estado === 'resuelta' ? 'btn sm pri' : 'btn sm'} onClick={() => setPendiente({ incidencia: i, cambio })}>
+          {cambio.icono}
+          {cambio.etiqueta}
+        </button>
+      </span>
+    );
+  };
+
   return (
     <>
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        <Chips opciones={ESTADOS} valor={estado} onCambiar={(v) => url.set({ estado: v || undefined })} />
-        <FiltroSelect etiqueta="Tipo de incidencia" valor={tipo} opciones={TIPOS} onCambiar={(v) => url.set({ tipo: v })} />
-        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
-        <SelectorOrden
-          opciones={[{ valor: 'fechaCreacion', etiqueta: 'Fecha del reporte' }]}
-          orden="fechaCreacion"
-          direccion={direccion}
-          onCambiar={(c) => url.set({ direccion: c.direccion })}
+      <div className="toolbar">
+        <FiltrosEstado
+          opciones={CHIPS.map(([valor, etiqueta]) => ({ valor, etiqueta, contador: contadores[valor] ?? null }))}
+          valor={estado}
+          onCambiar={(v) => url.set({ estado: v || undefined })}
         />
+        <SelectFiltro valor={tipo} etiquetaAria="Tipo de incidencia" opciones={TIPOS} onCambiar={(v) => url.set({ tipo: v })} />
         {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
+        <span className="sp" />
+        {gestiona && (
+          <button type="button" className="btn pri" onClick={() => setRegistrando(true)}>
+            <Plus className="i14" />
+            Registrar incidencia
+          </button>
+        )}
       </div>
 
-      <div className="proto-card">
-        <div className="cardhead">
-          <div className="t">Incidencias {lista.data ? `(${lista.data.total})` : ''}</div>
-        </div>
-        <EstadoLista
-          data={lista.data}
-          loading={lista.loading}
-          error={lista.error}
-          onRetry={lista.recargar}
-          fallback="No se pudieron cargar las incidencias."
-          vacio="No hay incidencias con estos filtros."
-          onPagina={url.setPagina}
-        >
-          {(items) =>
-            items.map((i) => (
-              <div
-                key={i.id}
-                className="vitem"
-                data-testid="incidencia"
-                onClick={() => url.abrir(i.id)}
-                style={{ cursor: 'pointer', background: url.abierto === i.id ? '#fdf6f2' : '#fff' }}
-              >
-                <div className="info">
-                  <div className="nm">
-                    {i.bookingCode} · {TIPO_ETIQUETA[i.type]}
-                  </div>
-                  <div className="proto-muted">
-                    {i.companyName} · {i.staffName} · {formatDateTime(i.createdAt)}
-                  </div>
-                </div>
-                <span className={`proto-badge ${ESTADO_INSIGNIA[i.status]}`}>{ESTADO_ETIQUETA[i.status]}</span>
-              </div>
-            ))
-          }
-        </EstadoLista>
-      </div>
+      {lista.loading && !lista.data ? (
+        <TarjetaTablaEsqueleto filas={6} />
+      ) : lista.error || !lista.data ? (
+        <section className="card">
+          <ErrorState message={mensajeError(lista.error, 'No se pudieron cargar las incidencias.')} onRetry={() => void lista.recargar()} />
+        </section>
+      ) : (
+        <section className="card" aria-label="Incidencias">
+          {lista.data.items.length === 0 ? (
+            <EmptyState title="Sin incidencias con estos filtros" description="" />
+          ) : (
+            <Tabla<AdminIncident>
+              filas={lista.data.items}
+              idFila={(i) => i.id}
+              alAbrir={(i) => url.abrir(i.id)}
+              columnas={[
+                { clave: 'reserva', titulo: 'Reserva', celda: (i) => <b className="mono">{i.bookingCode}</b> },
+                { clave: 'tipo', titulo: 'Tipo', celda: (i) => TIPO_INCIDENCIA[i.type] },
+                { clave: 'personal', titulo: 'Personal', celda: (i) => <Persona nombre={i.staffName} subtitulo={i.companyName} color="#CE4257" /> },
+                { clave: 'descripcion', titulo: 'Descripción', envolver: true, celda: (i) => <span className="muted">{i.description ?? 'Sin descripción.'}</span> },
+                { clave: 'estado', titulo: 'Estado', celda: (i) => <Badge tono={ESTADO[i.status][1]}>{ESTADO[i.status][0]}</Badge> },
+                { clave: 'reportada', titulo: 'Reportada', celda: (i) => fechaHoraSD(i.createdAt) },
+                ...(gestiona ? [{ clave: 'accion', titulo: '', sinEtiqueta: true, celda: boton }] : []),
+              ]}
+            />
+          )}
+          {lista.data.total > lista.data.limit && (
+            <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="incidencias" onCambiar={url.setPagina} />
+          )}
+        </section>
+      )}
 
       <PanelDetalle
         abierto={Boolean(url.abierto)}
@@ -152,36 +196,32 @@ export const IncidenciasSoporte: React.FC = () => {
         descripcion="Detalle de la incidencia"
       >
         {!abierta ? (
-          <div className="proto-muted">Esta incidencia no está en la página actual de la lista.</div>
+          <div className="muted">Esta incidencia no está en la página actual de la lista.</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="cardhead" style={{ marginBottom: 0 }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'start', justifyContent: 'space-between' }}>
               <div>
-                <div className="t">{TIPO_ETIQUETA[abierta.type]}</div>
-                <div className="proto-muted">
-                  {abierta.companyName} · Reportada por {abierta.staffName} · {formatDateTime(abierta.createdAt)}
+                <b>{TIPO_INCIDENCIA[abierta.type]}</b>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {abierta.companyName} · Reportada por {abierta.staffName} · {fechaHoraSD(abierta.createdAt)}
                 </div>
               </div>
-              <span className={`proto-badge ${ESTADO_INSIGNIA[abierta.status]}`}>{ESTADO_ETIQUETA[abierta.status]}</span>
+              <Badge tono={ESTADO[abierta.status][1]}>{ESTADO[abierta.status][0]}</Badge>
             </div>
             <div style={{ fontSize: 13 }}>{abierta.description ?? 'Sin descripción.'}</div>
-            {abierta.resolvedAt && <div className="proto-muted">Resuelta el {formatDateTime(abierta.resolvedAt)}</div>}
+            {abierta.resolvedAt && <div className="muted">Resuelta el {fechaHoraSD(abierta.resolvedAt)}</div>}
             {puede('view_bookings') && (
-              <button className="tbtn" style={{ alignSelf: 'flex-start' }} onClick={() => navigate(`/admin/reservas?id=${abierta.bookingId}`)}>
-                Ver la reserva →
+              <button type="button" className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => navigate(`/admin/reservas/${abierta.bookingId}`)}>
+                Ver la reserva
               </button>
             )}
             <EspacioAcciones>
-              {canManage && (
+              {gestiona && (
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {SIGUIENTES[abierta.status].map((s) => (
-                    <button
-                      key={s.estado}
-                      className={`tbtn ${s.estado === 'resuelta' ? 'pri' : ''}`}
-                      disabled={ocupado}
-                      onClick={() => cambiarEstado(abierta, s.estado)}
-                    >
-                      {s.etiqueta}
+                  {EN_PANEL[abierta.status].map((c) => (
+                    <button key={c.estado} type="button" className="btn" onClick={() => setPendiente({ incidencia: abierta, cambio: c })}>
+                      {c.icono}
+                      {c.etiqueta}
                     </button>
                   ))}
                 </div>
@@ -191,6 +231,20 @@ export const IncidenciasSoporte: React.FC = () => {
           </div>
         )}
       </PanelDetalle>
+
+      {pendiente && (
+        <ConfirmDialog
+          isOpen
+          icon={pendiente.cambio.icono}
+          title={`${pendiente.cambio.etiqueta} · ${pendiente.incidencia.bookingCode}`}
+          description={pendiente.cambio.efecto}
+          confirmLabel={pendiente.cambio.etiqueta}
+          isLoading={ocupado}
+          onConfirm={() => void confirmar()}
+          onCancel={cancelar}
+        />
+      )}
+      {registrando && <RegistrarIncidencia onCerrar={() => setRegistrando(false)} onRegistrada={() => void refrescar()} />}
     </>
   );
 };

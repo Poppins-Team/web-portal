@@ -191,6 +191,12 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
    - **Empresa** (`/empresa/resenas`): promedio, total y barras por estrellas; chips con número real («1–2 estrellas» junta las dos) y orden, ambos en la URL; el código lleva a la reserva; «Reportar» sin motivo marca el campo; con motivo avisa «Reportamos la reseña.» y la fila pasa a «Reportada»; con la empresa suspendida no hay «Reportar».
    - **Administrador** (`/admin/resenas`; superadmin, operaciones y soporte): cuatro números con el promedio general; filtros y chips en la URL; «Buscar empresa» no consulta con 1 carácter; desde 2 sugiere hasta 8 (nombre, razón social, RNC o correo; las tildes cuentan), al escoger filtra sus reseñas, al recargar sigue mostrando la empresa y la X quita el filtro (flechas, Enter, Escape y `/`); «Ocultar» y «Dejar visible» piden «Motivo del cambio» (5 a 500) y explican en una línea el efecto, avisan y actualizan lista y números; «Ver reserva» abre la reserva y tocar la reseña abre su detalle.
 
+18. **Soporte y tickets** (M13):
+   - **Administrador** (`/admin/soporte`): las pestañas muestran lo pendiente; los filtros y chips consultan al servidor y quedan en la URL; `?sla=vencido` abre filtrado; escoger un ticket muestra su conversación y «Ver reserva»; «Asignarme el ticket», «Enviar respuesta», «Tipo y prioridad» (pide motivo y recalcula el SLA), «Marcar resuelto» y «Reabrir» avisan y actualizan lista y números; «Nuevo ticket» busca un hogar o un responsable desde 2 letras. Con `manage_bookings` siguen «Nueva reserva» y «Reprogramar».
+   - **Incidencias del personal:** la acción de la fila confirma sin abrir el panel; «Registrar incidencia» solo ofrece reservas en camino o en ejecución.
+   - **Enviar aviso:** sin destinatario, título o mensaje no sale; antes de enviar pide el motivo. Finanzas no ve la pestaña.
+   - **Empresa** (`/empresa/tickets`): chips y búsqueda del servidor, respuesta, ticket resuelto sin respuesta y «Nuevo ticket» con la lista de reservas; con la empresa suspendida no se puede escribir.
+
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".
 - iOS dice "Próximamente" y no es un enlace.

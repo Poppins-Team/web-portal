@@ -32,7 +32,7 @@ export const ReprogramarReserva: React.FC<{ ticket: SupportTicketDetail; idReser
 
   return (
     <>
-      <button type="button" className="tbtn" style={{ alignSelf: 'flex-start' }} aria-label={`Reprogramar la reserva ${reserva.code}`} onClick={() => setAbierto(true)}>
+      <button type="button" className="btn" aria-label={`Reprogramar la reserva ${reserva.code}`} onClick={() => setAbierto(true)}>
         Reprogramar
       </button>
       {abierto && (

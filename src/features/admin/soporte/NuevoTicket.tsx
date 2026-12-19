@@ -1,46 +1,43 @@
 import React, { useEffect, useState } from 'react';
-import { adminBookingRepo, adminTicketRepo } from '../services';
-import { usePuede } from '../capacidades';
-import type { AdminBookingRow, SupportTicketDetail, TicketKind, TicketPriority } from '../types';
-import { PanelDetalle } from '../components/Detalle';
-import { estiloCampo } from '../components/Lista';
-import { AccionAdministrativa } from '../gestion/AccionAdministrativa';
-import { BuscarDestinatario, type Encontrado } from './BuscarDestinatario';
-import { PRIORIDADES, textoSla, tiposDeTicket, useHorasSla } from './comun';
+import { LifeBuoy } from 'lucide-react';
+import { Drawer } from '@/components/ui/Drawer';
+import { FormError } from '@/components/ui/ErrorState';
+import { getErrorMessage } from '@/lib/api';
+import { fechaHoraSD } from '@/utils/formato';
+import { showToast } from '@/utils/toast';
 import { TICKET_PRIORITY_LABELS } from '@/utils/metrics';
-import { formatDateTime } from '@/utils/format';
-
-const etiqueta: React.CSSProperties = { fontSize: 12, fontWeight: 600, display: 'flex', flexDirection: 'column', gap: 4 };
-
-type ANombreDe = 'hogar' | 'empresa';
+import { usePuede } from '../capacidades';
+import { adminBookingRepo, adminTicketRepo } from '../services';
+import type { AdminBookingRow, SupportTicketDetail, TicketKind, TicketPriority } from '../types';
+import { BuscarDestinatario, type Encontrado } from './BuscarDestinatario';
+import { PRIORIDADES, tiposDeTicket } from './comun';
 
 /**
- * "Nuevo ticket" a nombre de un hogar o de una empresa (Y7, BACKEND-3 G7). Se escoge la persona con una búsqueda del
- * servidor: el hogar, o el responsable de la empresa. La reserva es opcional y sale de las reservas de ese hogar o de esa
- * empresa. La prioridad la escoge el administrador y de ella sale el SLA. "Abrir ticket" confirma con lo que va a pasar
- * y el motivo.
+ * M13-P02 · «Nuevo ticket» a nombre de un hogar o de un responsable (`POST /admin/tickets`, con motivo). La persona se busca
+ * en el servidor; la reserva es opcional y sale de las de ese hogar o de su empresa.
  */
-export const NuevoTicket: React.FC<{ onCreado: (ticket: SupportTicketDetail) => void }> = ({ onCreado }) => {
+export const NuevoTicket: React.FC<{ onCerrar: () => void; onCreado: (ticket: SupportTicketDetail) => void }> = ({ onCerrar, onCreado }) => {
   const puede = usePuede();
-  const [abierto, setAbierto] = useState(false);
-  const [aNombreDe, setANombreDe] = useState<ANombreDe>('hogar');
   const [persona, setPersona] = useState<Encontrado | null>(null);
   const [reservas, setReservas] = useState<AdminBookingRow[] | null>(null);
   const [idReserva, setIdReserva] = useState('');
-  const [tipo, setTipo] = useState<TicketKind | ''>('');
-  const [prioridad, setPrioridad] = useState<TicketPriority | ''>('');
+  const [tipo, setTipo] = useState<TicketKind>('otro');
+  const [prioridad, setPrioridad] = useState<TicketPriority>('media');
   const [asunto, setAsunto] = useState('');
   const [mensaje, setMensaje] = useState('');
-  const horas = useHorasSla();
-
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
   const verReservas = puede('view_bookings');
+  const deEmpresa = persona?.rol === 'responsable';
 
   useEffect(() => {
     setReservas(null);
     setIdReserva('');
+    // Un hogar no abre «Solicitud de categoría».
+    if (persona?.rol === 'hogar') setTipo((t) => (t === 'solicitud_categoria' ? 'otro' : t));
     if (!persona || !verReservas) return;
     let vigente = true;
-    const filtro = aNombreDe === 'hogar' ? { idUsuario: persona.id } : { idEmpresa: persona.idEmpresa ?? undefined };
+    const filtro = persona.rol === 'hogar' ? { idUsuario: persona.id } : { idEmpresa: persona.idEmpresa ?? undefined };
     adminBookingRepo
       .list({ ...filtro, orden: 'fechaHora', direccion: 'desc', limite: 20 })
       .then((res) => vigente && setReservas(res.items))
@@ -48,153 +45,106 @@ export const NuevoTicket: React.FC<{ onCreado: (ticket: SupportTicketDetail) => 
     return () => {
       vigente = false;
     };
-  }, [persona, aNombreDe, verReservas]);
+  }, [persona, verReservas]);
 
-  if (!puede('support_operations')) return null;
-
-  const reiniciar = () => {
-    setANombreDe('hogar');
-    setPersona(null);
-    setTipo('');
-    setPrioridad('');
-    setAsunto('');
-    setMensaje('');
-  };
-
-  const cambiarANombreDe = (valor: ANombreDe) => {
-    setANombreDe(valor);
-    setPersona(null);
-    if (valor === 'hogar' && tipo === 'solicitud_categoria') setTipo('');
-  };
-
-  const validar = (): string | null => {
-    if (!persona) return aNombreDe === 'hogar' ? 'Escoge el hogar.' : 'Escoge el responsable de la empresa.';
-    if (aNombreDe === 'empresa' && !persona.idEmpresa) return 'Ese responsable no tiene empresa.';
-    if (!tipo) return 'Escoge el tipo de ticket.';
-    if (!prioridad) return 'Escoge la prioridad.';
+  const problema = (): string | null => {
+    if (!persona) return 'Escoge a nombre de quién se abre.';
+    if (deEmpresa && !persona.idEmpresa) return 'Ese responsable no tiene empresa.';
     if (asunto.trim().length < 3) return 'El asunto debe tener al menos 3 caracteres.';
-    if (asunto.trim().length > 150) return 'El asunto no puede pasar de 150 caracteres.';
     if (!mensaje.trim()) return 'Escribe el mensaje del ticket.';
-    if (mensaje.trim().length > 4000) return 'El mensaje no puede pasar de 4000 caracteres.';
     return null;
   };
 
-  const quien = persona ? `${persona.nombre}${aNombreDe === 'empresa' && persona.detalle ? ` (${persona.detalle})` : ''}` : '';
-  const consecuencias = [
-    persona
-      ? `Se abre a nombre de ${quien}, como si lo hubiera abierto ${aNombreDe === 'hogar' ? 'el hogar' : 'la empresa'}.`
-      : 'Se abre a nombre de la persona que escojas.',
-    'Soporte recibe el aviso de ticket abierto.',
-    prioridad ? textoSla(horas, prioridad, 'desde ahora') : 'El SLA sale de la prioridad que escojas.',
-    'El asunto queda al principio del primer mensaje.',
-  ];
+  const crear = async (motivo: string): Promise<boolean> => {
+    const falla = problema();
+    setError(falla);
+    if (falla || !persona) return false;
+    setEnviando(true);
+    try {
+      const creado = await adminTicketRepo.create(
+        {
+          onBehalf: deEmpresa ? { kind: 'responsable', managerId: persona.id } : { kind: 'hogar', householdId: persona.id },
+          bookingId: idReserva || undefined,
+          type: tipo,
+          priority: prioridad,
+          subject: asunto,
+          message: mensaje,
+        },
+        motivo
+      );
+      showToast(`Creamos ${creado.code}.`, 'success');
+      onCreado(creado);
+      return true;
+    } catch (err) {
+      setError(getErrorMessage(err, 'No se pudo crear el ticket.'));
+      return false;
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   return (
-    <>
-      <button
-        type="button"
-        className="tbtn pri"
-        onClick={() => {
-          reiniciar();
-          setAbierto(true);
-        }}
-      >
-        + Nuevo ticket
-      </button>
-      <PanelDetalle abierto={abierto} onCerrar={() => setAbierto(false)} titulo="Nuevo ticket" descripcion="Ticket a nombre de un hogar o de una empresa">
-        <form aria-label="Datos del nuevo ticket" onSubmit={(e) => e.preventDefault()} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'flex', gap: 14 }}>
-            <legend style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>A nombre de</legend>
-            {(['hogar', 'empresa'] as ANombreDe[]).map((v) => (
-              <label key={v} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-                <input type="radio" name="ticket-a-nombre-de" checked={aNombreDe === v} onChange={() => cambiarANombreDe(v)} />
-                {v === 'hogar' ? 'Un hogar' : 'Una empresa'}
-              </label>
+    <Drawer
+      isOpen
+      onClose={onCerrar}
+      title="Nuevo ticket"
+      description="A nombre de un hogar o de un responsable de empresa"
+      icon={<LifeBuoy />}
+      confirmLabel="Crear ticket"
+      motivo
+      isLoading={enviando}
+      onConfirm={crear}
+    >
+      <div className="field">
+        <label htmlFor="nt-quien">A nombre de</label>
+        <BuscarDestinatario id="nt-quien" tipo="hogar_o_responsable" valor={persona} onEscoger={setPersona} />
+      </div>
+      <div className="frow">
+        <div className="field">
+          <label htmlFor="nt-tipo">Tipo</label>
+          <select id="nt-tipo" className="inp" required value={tipo} onChange={(e) => setTipo(e.target.value as TicketKind)}>
+            {tiposDeTicket(persona?.rol === 'hogar' ? 'hogar' : 'empresa').map((t) => (
+              <option key={t.valor} value={t.valor}>
+                {t.etiqueta}
+              </option>
             ))}
-          </fieldset>
-
-          <BuscarDestinatario key={aNombreDe} tipo={aNombreDe === 'hogar' ? 'hogar' : 'responsable'} valor={persona} onEscoger={setPersona} />
-
-          {persona && verReservas && (
-            <label style={etiqueta}>
-              Reserva (opcional)
-              <select value={idReserva} onChange={(e) => setIdReserva(e.target.value)} style={estiloCampo} disabled={reservas === null}>
-                <option value="">{reservas === null ? 'Cargando reservas…' : 'Sin reserva'}</option>
-                {reservas?.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.code} · {r.category} · {formatDateTime(r.dateTime)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <label style={etiqueta}>
-              Tipo
-              <select value={tipo} onChange={(e) => setTipo(e.target.value as TicketKind | '')} style={estiloCampo}>
-                <option value="">Escoge el tipo…</option>
-                {tiposDeTicket(aNombreDe).map((t) => (
-                  <option key={t.valor} value={t.valor}>
-                    {t.etiqueta}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label style={etiqueta}>
-              Prioridad
-              <select value={prioridad} onChange={(e) => setPrioridad(e.target.value as TicketPriority | '')} style={estiloCampo}>
-                <option value="">Escoge la prioridad…</option>
-                {PRIORIDADES.map((p) => (
-                  <option key={p} value={p}>
-                    {TICKET_PRIORITY_LABELS[p]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <label style={etiqueta}>
-            Asunto
-            <input value={asunto} maxLength={150} onChange={(e) => setAsunto(e.target.value)} style={estiloCampo} />
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="nt-prioridad">Prioridad</label>
+          <select id="nt-prioridad" className="inp" required value={prioridad} onChange={(e) => setPrioridad(e.target.value as TicketPriority)}>
+            {PRIORIDADES.map((p) => (
+              <option key={p} value={p}>
+                {TICKET_PRIORITY_LABELS[p]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {verReservas && (
+        <div className="field">
+          <label htmlFor="nt-reserva">
+            Reserva <span className="hint">opcional</span>
           </label>
-          <label style={etiqueta}>
-            Mensaje
-            <textarea rows={4} value={mensaje} maxLength={4000} onChange={(e) => setMensaje(e.target.value)} style={{ ...estiloCampo, resize: 'vertical' }} />
-          </label>
-
-          <div style={{ display: 'flex', gap: 8 }}>
-            <AccionAdministrativa
-              capacidad="support_operations"
-              etiqueta="Abrir ticket"
-              titulo={persona ? `Abrir el ticket a nombre de ${persona.nombre}` : 'Abrir el ticket'}
-              consecuencias={consecuencias}
-              validar={validar}
-              ejecutar={(motivo) =>
-                adminTicketRepo.create(
-                  {
-                    onBehalf: aNombreDe === 'hogar' ? { kind: 'hogar', householdId: persona!.id } : { kind: 'responsable', managerId: persona!.id },
-                    bookingId: idReserva || undefined,
-                    type: tipo as TicketKind,
-                    priority: prioridad as TicketPriority,
-                    subject: asunto,
-                    message: mensaje,
-                  },
-                  motivo
-                )
-              }
-              exito={(t) => `Ticket ${(t as SupportTicketDetail).code} abierto.`}
-              onHecho={(t) => {
-                setAbierto(false);
-                onCreado(t as SupportTicketDetail);
-              }}
-            />
-            <button type="button" className="tbtn" onClick={() => setAbierto(false)}>
-              Cancelar
-            </button>
-          </div>
-        </form>
-      </PanelDetalle>
-    </>
+          <select id="nt-reserva" className="inp" value={idReserva} onChange={(e) => setIdReserva(e.target.value)} disabled={Boolean(persona) && reservas === null}>
+            <option value="">Sin reserva</option>
+            {(reservas ?? []).map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.code} · {r.category} · {fechaHoraSD(r.dateTime)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      <div className="field">
+        <label htmlFor="nt-asunto">Asunto</label>
+        <input id="nt-asunto" className="inp" required maxLength={150} value={asunto} onChange={(e) => setAsunto(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor="nt-mensaje">Mensaje</label>
+        <textarea id="nt-mensaje" className="inp" required maxLength={4000} value={mensaje} onChange={(e) => setMensaje(e.target.value)} />
+      </div>
+      <FormError message={error ?? undefined} />
+    </Drawer>
   );
 };

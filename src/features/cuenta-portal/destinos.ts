@@ -34,7 +34,7 @@ export const DESTINO_ADMIN: Record<TipoAviso, string | null> = {
   servicio_completado: '/admin/reservas',
   reserva_cancelada: '/admin/reservas',
   reserva_requiere_revision: '/admin/reservas',
-  incidencia_reportada: '/admin/soporte?vista=incidencias',
+  incidencia_reportada: '/admin/soporte?tab=incidencias',
   pago_procesado: '/admin/pagos',
   reembolso_procesado: '/admin/pagos',
   resena_recibida: '/admin/resenas',

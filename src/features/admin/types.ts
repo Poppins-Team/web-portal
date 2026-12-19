@@ -255,6 +255,8 @@ export interface SupportTicketRow {
   updatedAt: string;
   openedBy: 'hogar' | 'empresa';
   assignedAdminId: string | null;
+  /** BE-004: la empresa del responsable o la de la reserva del ticket de un hogar; `null` si no hay. */
+  company: { id: string; name: string } | null;
 }
 
 export interface TicketMessage {

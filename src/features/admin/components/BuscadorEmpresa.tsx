@@ -10,18 +10,34 @@ import type { CertificationStatus } from '../types';
 const MOSTRAR = 8;
 const MINIMO = 2;
 const ESPERA_MS = 300;
+const TEXTOS = {
+  etiqueta: 'Buscar empresa',
+  marcador: 'Nombre, razón social, RNC o correo…',
+  vacio: 'Ninguna empresa con ese texto.',
+  error: 'No se pudieron buscar las empresas.',
+};
 
-interface Empresa {
+export interface Sugerencia {
   id: string;
   name: string;
   status?: CertificationStatus;
+  /** Segunda línea en gris. */
+  detalle?: string;
 }
+type Empresa = Sugerencia;
 
 interface BuscadorEmpresaProps {
   /** Id de la empresa escogida (`''` = ninguna). */
   valor: string;
-  /** Al escoger llega también el nombre; al limpiar, solo `''`. */
-  onCambiar: (idEmpresa: string, nombre?: string) => void;
+  /** Al escoger llegan también el nombre y la sugerencia; al limpiar, solo `''`. */
+  onCambiar: (idEmpresa: string, nombre?: string, sugerencia?: Sugerencia) => void;
+  /**
+   * Para buscar otra cosa que no sea una empresa (cuentas): da las sugerencias en vez de `GET /admin/empresas`. Debe ser una
+   * función estable, y quien la use pasa `nombreConocido` para lo escogido.
+   */
+  buscar?: (q: string, signal: AbortSignal) => Promise<Sugerencia[]>;
+  textos?: { etiqueta: string; marcador: string; vacio: string; error: string };
+  icono?: React.ReactNode;
   /** Limita las sugerencias a ese estado de certificación. */
   estado?: CertificationStatus;
   /** La sugerencia de una empresa que no está certificada lleva su estado. */
@@ -43,7 +59,7 @@ interface BuscadorEmpresaProps {
  * dos en curso. Si la empresa llega por la URL, su nombre sale de `nombreConocido` y, solo si no viene, de
  * `GET /admin/empresas/{id}`. Teclado: flechas, Enter, Escape y `/`.
  */
-export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos, atajo = true, id, required, estado, conEstado }) => {
+export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos, atajo = true, id, required, estado, conEstado, buscar, textos = TEXTOS, icono }) => {
   /** Lo que se está escribiendo; `null` = el campo muestra la empresa escogida. */
   const [texto, setTexto] = useState<string | null>(null);
   const [abierto, setAbierto] = useState(false);
@@ -96,10 +112,12 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
     if (!desplegado) return;
     const control = new AbortController();
     const espera = window.setTimeout(() => {
-      adminCompanyRepo
-        .list({ q, estado, pagina: 1, limite: MOSTRAR }, { signal: control.signal })
-        .then((res) => {
-          if (!control.signal.aborted) setRespuesta({ q, items: res.items, error: null });
+      const pedir = buscar
+        ? buscar(q, control.signal)
+        : adminCompanyRepo.list({ q, estado, pagina: 1, limite: MOSTRAR }, { signal: control.signal }).then((res): Sugerencia[] => res.items);
+      pedir
+        .then((items) => {
+          if (!control.signal.aborted) setRespuesta({ q, items, error: null });
         })
         .catch((error: unknown) => {
           if (!control.signal.aborted) setRespuesta({ q, items: [], error });
@@ -109,7 +127,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
       window.clearTimeout(espera);
       control.abort();
     };
-  }, [q, estado, desplegado, intento]);
+  }, [q, estado, desplegado, intento, buscar]);
 
   useEffect(() => {
     if (!atajo) return;
@@ -134,7 +152,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
   const escoger = (empresa: Empresa) => {
     cerrar();
     setElegida(empresa);
-    onCambiar(empresa.id, empresa.name);
+    onCambiar(empresa.id, empresa.name, empresa);
   };
 
   const limpiar = () => {
@@ -166,7 +184,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
     if (actual?.error) {
       return (
         <div style={{ padding: 14 }}>
-          <div style={{ marginBottom: 8 }}>{getErrorMessage(actual.error, 'No se pudieron buscar las empresas.')}</div>
+          <div style={{ marginBottom: 8 }}>{getErrorMessage(actual.error, textos.error)}</div>
           <button
             type="button"
             className="llink"
@@ -181,7 +199,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
         </div>
       );
     }
-    if (items.length === 0) return <div className="muted" style={{ padding: 14 }}>Ninguna empresa con ese texto.</div>;
+    if (items.length === 0) return <div className="muted" style={{ padding: 14 }}>{textos.vacio}</div>;
     return items.map((empresa, i) => (
       <a
         key={empresa.id}
@@ -195,8 +213,15 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
         onClick={(e) => e.preventDefault()}
         style={{ background: i === indice ? 'var(--soft)' : undefined }}
       >
-        <Building2 className="i14" />
-        {empresa.name}
+        {icono ?? <Building2 className="i14" />}
+        {empresa.detalle ? (
+          <span style={{ minWidth: 0 }}>
+            {empresa.name}
+            <span className="muted" style={{ display: 'block', fontSize: 11, fontWeight: 400 }}>{empresa.detalle}</span>
+          </span>
+        ) : (
+          empresa.name
+        )}
         {conEstado && empresa.status && empresa.status !== 'certificada' && (
           <Badge tono={ESTADO_EMPRESA[empresa.status][1]}>{ESTADO_EMPRESA[empresa.status][0]}</Badge>
         )}
@@ -214,10 +239,10 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
           required={required}
           type="search"
           role="combobox"
-          aria-label="Buscar empresa"
+          aria-label={textos.etiqueta}
           aria-expanded={desplegado}
           aria-controls={idLista}
-          placeholder="Nombre, razón social, RNC o correo…"
+          placeholder={textos.marcador}
           autoComplete="off"
           maxLength={100}
           value={contenido}

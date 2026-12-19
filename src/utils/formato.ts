@@ -1,3 +1,4 @@
+import { fechaSD, horaSD } from './dates';
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
 
 export const dineroRD = (n: number): string =>
@@ -71,3 +72,6 @@ export const normalizar = (s: unknown): string =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
+
+/** Un instante con su hora de Santo Domingo: «14 dic 2026, 10:12 a. m.». */
+export const fechaHoraSD = (instante: string): string => fechaHora(`${fechaSD(instante)}T${horaSD(instante)}`);

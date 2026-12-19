@@ -1,4 +1,4 @@
-import type { CompanyTicket, Page, TicketType } from '@/types';
+import type { CompanyTicket, Page, TicketStatus, TicketType } from '@/types';
 import { ICompanyTicketRepository } from './contracts';
 import { apiClient, clampPageLimit, construirRuta, RUTAS } from '@/lib/api';
 import type { Peticion, Respuesta } from '@/lib/api/tipos';
@@ -37,9 +37,10 @@ function mapTicket(t: ApiTicket): CompanyTicket {
 }
 
 export class CompanyTicketRepository implements ICompanyTicketRepository {
-  async list(params?: { pagina?: number; limite?: number }): Promise<Page<CompanyTicket>> {
+  /** BE-010: `estado` y `q` (código o tipo) los filtra el servidor. */
+  async list(params?: { pagina?: number; limite?: number; estado?: TicketStatus; q?: string }): Promise<Page<CompanyTicket>> {
     const res = await apiClient.get<ApiLista>(construirRuta(RUTAS.empresaTickets), {
-      query: { pagina: params?.pagina ?? 1, limite: clampPageLimit(params?.limite) },
+      query: { pagina: params?.pagina ?? 1, limite: clampPageLimit(params?.limite), estado: params?.estado, q: params?.q?.trim() || undefined },
     });
     return {
       items: res.elementos.map(mapResumen),
