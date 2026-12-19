@@ -9,6 +9,8 @@ interface PedirMotivoProps {
   accion: string;
   /** Línea aparte, bajo el texto, con lo que hará el cambio. */
   efecto?: string;
+  /** Dónde queda el motivo. */
+  bitacora?: string;
   onGuardar: (motivo: string) => void;
   onCancelar: () => void;
 }
@@ -17,6 +19,7 @@ export const PedirMotivo: React.FC<PedirMotivoProps> = ({
   isOpen,
   accion,
   efecto,
+  bitacora = "la bitácora de la empresa",
   onGuardar,
   onCancelar,
 }) => {
@@ -50,7 +53,7 @@ export const PedirMotivo: React.FC<PedirMotivoProps> = ({
       title="Motivo del cambio"
       description={
         <>
-          {`${accion}. El motivo queda en la bitácora de la empresa junto a tu nombre.`}
+          {`${accion}. El motivo queda en ${bitacora} junto a tu nombre.`}
           {efecto && <span style={{ display: 'block', marginTop: 6 }}>{efecto}</span>}
         </>
       }

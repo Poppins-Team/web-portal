@@ -155,9 +155,9 @@ export type FiltrosCuentas = Filtros<Consulta<'/admin/cuentas', 'get'>> & {
 };
 
 export const adminUserRepo = {
-  async list(filters: FiltrosCuentas = {}): Promise<Page<UserAccount>> {
+  async list(filters: FiltrosCuentas = {}, opciones?: { signal?: AbortSignal }): Promise<Page<UserAccount>> {
     const query = armarConsulta<Consulta<'/admin/cuentas', 'get'>>(filters);
-    const res = await apiClient.get<Respuesta<'/admin/cuentas', 'get'>>(construirRuta(RUTAS.adminCuentas), { query });
+    const res = await apiClient.get<Respuesta<'/admin/cuentas', 'get'>>(construirRuta(RUTAS.adminCuentas), { query, signal: opciones?.signal });
     return pagina(res, res.elementos.map(mapCuenta));
   },
 
@@ -909,6 +909,7 @@ function mapTicketFila(t: ApiTicketFila): SupportTicketRow {
     updatedAt: t.fechaActualizacion,
     openedBy: t.abiertoPor,
     assignedAdminId: t.idAdministradorAsignado,
+    company: t.empresa ? { id: t.empresa.idEmpresa, name: t.empresa.nombreComercial } : null,
   };
 }
 

@@ -22,6 +22,7 @@ import type {
   ReviewSummary,
   Staff,
   StaffDetail,
+  TicketStatus,
   TicketType,
 } from '@/types';
 
@@ -132,7 +133,7 @@ export interface IReviewRepository {
 }
 
 export interface ICompanyTicketRepository {
-  list(params?: { pagina?: number; limite?: number }): Promise<Page<CompanyTicket>>;
+  list(params?: { pagina?: number; limite?: number; estado?: TicketStatus; q?: string }): Promise<Page<CompanyTicket>>;
   getById(id: string): Promise<CompanyTicket>;
   create(payload: { tipo: TicketType; descripcion: string; idReserva?: string }): Promise<CompanyTicket>;
   reply(id: string, contenido: string): Promise<CompanyTicket>;
