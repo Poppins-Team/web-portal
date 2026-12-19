@@ -75,6 +75,47 @@ const ACCION: Record<string, string> = {
 /** Etiqueta en palabras de una acción de la bitácora; una acción que no conoce se muestra tal cual. */
 export const etiquetaAccion = (accion: string): string => ACCION[accion] ?? accion;
 
+/** Palabras de un nombre de la bitácora que llevan tilde o eñe. */
+const TILDES: Record<string, string> = {
+  categoria: 'categoría',
+  comision: 'comisión',
+  direccion: 'dirección',
+  metodo: 'método',
+  parametro: 'parámetro',
+  resena: 'reseña',
+  revision: 'revisión',
+  supresion: 'supresión',
+  telefono: 'teléfono',
+  verificacion: 'verificación',
+};
+
+/** M14: el nombre de la acción como la muestran el filtro y la tabla de Auditoría («Cambiar comisión»). */
+export const nombreAccion = (accion: string): string => {
+  const texto = accion
+    .split('_')
+    .map((palabra) => TILDES[palabra] ?? palabra)
+    .join(' ');
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+};
+
+/** Acciones que el backend escribe en la bitácora (backend 0e25bcb): las opciones del filtro «Acción». */
+export const ACCIONES_BITACORA: readonly string[] = (
+  'activar_categoria activar_sector actualizar_credenciales_propias actualizar_perfil_propio anonimizar_cuenta anular_ajuste ' +
+  'aprobar_personal asignar_personal asignar_ticket cambiar_comision cambiar_estado_incidencia cambiar_foto_personal ' +
+  'cambiar_logo_empresa cambiar_nivel_administrador cambiar_parametro cancelar_reserva cerrar_otras_sesiones ' +
+  'cerrar_todas_las_sesiones certificar_empresa conciliar_pagos crear_ajuste crear_categoria crear_cuenta crear_cupo ' +
+  'crear_direccion crear_empresa crear_incidencia crear_reserva crear_sector crear_servicio_adicional crear_telefono ' +
+  'crear_ticket crear_zona_empresa desactivar_categoria desactivar_sector editar_adicional_empresa editar_categoria ' +
+  'editar_credenciales editar_cupo editar_datos_legales_empresa editar_direccion editar_empresa editar_perfil editar_personal ' +
+  'editar_reserva editar_sector editar_servicio_adicional editar_servicio_empresa editar_telefono editar_ticket ' +
+  'editar_zona_empresa eliminar_adicional_empresa eliminar_categoria eliminar_cuenta eliminar_cupo eliminar_direccion ' +
+  'eliminar_metodo_pago eliminar_sector eliminar_servicio_adicional eliminar_servicio_empresa eliminar_telefono ' +
+  'eliminar_zona_empresa enviar_aviso liquidar_ajuste liquidar_pago moderar_resena reabrir_ticket reactivar_cuenta ' +
+  'reactivar_empresa reasignar_personal rechazar_empresa rechazar_personal reembolsar_pago reintentar_reembolso ' +
+  'reportar_resena reprogramar_reserva resolver_revision_reserva resolver_ticket responder_ticket solicitar_supresion ' +
+  'subir_documentos_empresa subir_documentos_personal suspender_cuenta suspender_empresa ver_documento ver_reserva'
+).split(' ');
+
 /** Ícono de una acción de la bitácora, para las líneas del historial. */
 export const iconoAccion = (accion: string) =>
   /certificar|aprobar/.test(accion) ? BadgeCheck : /suspender|rechazar/.test(accion) ? CircleX : /comision/.test(accion) ? Percent : /crear/.test(accion) ? CirclePlus : /responder/.test(accion) ? MessageSquare : Pencil;

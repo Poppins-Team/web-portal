@@ -395,6 +395,8 @@ export interface AuditEvent {
   action: string;
   entity: string;
   entityId: string | null;
+  /** Nombre legible del registro afectado (BE-016); null si no lo tiene o la cuenta fue anonimizada. */
+  label: string | null;
   date: string;
   before: string | null;
   after: string | null;

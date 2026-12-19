@@ -1358,6 +1358,7 @@ export const adminAuditRepo = {
         action: e.accion,
         entity: e.entidad,
         entityId: e.idEntidad,
+        label: e.etiqueta,
         date: e.fecha,
         before: e.valorAnterior,
         after: e.valorNuevo,
