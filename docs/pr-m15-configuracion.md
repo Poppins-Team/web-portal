@@ -34,10 +34,10 @@ Sin cambios de contrato: se usa `contrato/openapi.yaml` tal como llegó en M08 (
 |---|---|---|
 | `npx tsc -b` | 0 errores | 0 errores |
 | `npx eslint src` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npx vitest run` | 45 archivos, 797 pruebas | 44 archivos, 823 pruebas |
+| `npx vitest run` | 45 archivos, 797 pruebas | 44 archivos, 825 pruebas |
 | `npm run build` | correcto | correcto |
 
-`configuracionAdmin.test.tsx` (14 pruebas) y `configuracionEmpresa.test.tsx` (17) son nuevos. Se ajustaron `perfilesAdmin.test.tsx` (fila Configuración con «Guardar cambios» y área nueva «Sectores»), `permisos.test.tsx`, `entrega.test.tsx`, `marco.test.tsx` y `vistas.test.tsx` por las rutas nuevas. La suite completa pasó **3 veces seguidas** con el código final (44 archivos, 823 pruebas, sin fallos).
+`configuracionAdmin.test.tsx` (14 pruebas) y `configuracionEmpresa.test.tsx` (19) son nuevos. Se ajustaron `perfilesAdmin.test.tsx` (fila Configuración con «Guardar cambios» y área nueva «Sectores»), `permisos.test.tsx`, `entrega.test.tsx`, `marco.test.tsx` y `vistas.test.tsx` por las rutas nuevas. La suite completa pasó **3 veces seguidas** (44 archivos, 823 pruebas, sin fallos); tras agregar el aviso de suspendida pasó otra vez completa con 825 pruebas, y `tsc -b` y `npm run build` siguen en 0.
 
 ## Verificación visual
 
@@ -65,14 +65,18 @@ Diferencia de píxeles (informativa) a 1440 / 390 px: V01 0,8 / 3,9 · V02 sin c
 
 **M15-P04, M15-P05, M15-A07 y M15-A08 (ver póliza de seguro y representante legal) no se pueden implementar para la empresa.** `GET /empresa/verificacion` devuelve solo los tipos de documento enviados, y no existe un endpoint de la empresa que dé la URL de su propio documento (`GET /admin/documentos/{tipo}/{id}/url` es del administrador). La pestaña Verificación muestra cada documento como etiqueta de texto, sin botón. Si se agrega el endpoint, el panel es un cambio pequeño.
 
-## Consultas para Randy
+## Cambio sobre M05
 
-1. **Tarjeta «Lo que puede hacer tu nivel» (V01):** existía y el HTML no la muestra. Se conservó bajo la pestaña de cobro. ¿Se quita o se mueve a otra parte?
-2. **«Cambiar sector» y «Escoger sector» en las zonas (V07):** el HTML solo tiene «Borrar». Se conservaron porque cubren zonas antiguas escritas a mano (sin sector de la lista). ¿Se quitan?
-3. **Línea de estado bajo la insignia (V04):** se conservaron «Certificada el …» y «4,8 ★ · n reseñas», que el HTML no trae.
-4. **Formulario de documentos para empresa pendiente (V06):** se conservó la subida de los tres documentos (función existente, que el HTML no muestra).
-5. **Sectores salió de Catálogo (M05):** ahora vive en Configuración, como pide el HTML; el enlace viejo redirige. Aviso porque toca una pantalla ya cerrada.
-6. **Empresa suspendida o no responsable:** `GET /empresa/verificacion` responde 403 («Solo responsables; empresa no certificada o suspendida (D-30)») y la pestaña muestra el error genérico. ¿Se quiere un texto propio?
+Aprobado por Randy (18-dic-2026): la pestaña temporal «Sectores» de Servicios (M05) se quitó, junto con `AdminSectores.tsx` y `BotonNuevo.tsx`, y los sectores viven en Configuración (M15-V02). `AdminCatalogPage.tsx` solo conserva un redirect de `?tab=sectores` y `?vista=sectores` hacia `/admin/configuracion?tab=sectores`.
+
+## Consultas resueltas (18-dic-2026)
+
+1. **Tarjeta «Lo que puede hacer tu nivel» (V01):** se queda como está.
+2. **«Cambiar sector» y «Escoger sector» en las zonas (V07):** se quedan como están.
+3. **Línea de estado bajo la insignia (V04)** («Certificada el …» y «4,8 ★ · n reseñas»): aprobada, se conserva.
+4. **Subida de los tres documentos para empresa pendiente (V06):** aprobada, se conserva.
+5. **Sectores salió de Catálogo (M05):** aprobada; ver «Cambio sobre M05».
+6. **403 en `GET /empresa/verificacion`:** la pestaña muestra «La verificación no está disponible mientras tu empresa esté suspendida. Si crees que es un error, escríbenos desde Soporte.» (con el título «Verificación no disponible», texto propio, sin botón de reintento) **solo** cuando el 403 trae el código `company_suspended`; cualquier otro error, incluido otro 403, usa el mensaje genérico con reintento. Dos pruebas nuevas en `configuracionEmpresa.test.tsx`. Nota: en el backend actual (`authorization.ts`, D-30) la empresa suspendida conserva las lecturas (`GET`), así que hoy ese 403 no debería salir de este endpoint; el aviso queda listo por si el contrato lo exige, como dice su descripción.
 
 ## Limpieza posible (no incluida)
 

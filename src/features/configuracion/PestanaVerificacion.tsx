@@ -5,7 +5,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { SelectorArchivo } from '@/components/ui/SelectorArchivo';
 import { companyRepository, esCancelado } from '@/repositories';
-import { getErrorMessage } from '@/lib/api';
+import { ApiError, getErrorMessage } from '@/lib/api';
 import { useConsulta } from '@/hooks/useConsulta';
 import { fechaHoraDeReserva } from '@/features/reservas/formato';
 import type { CompanyVerification, CompanyVerificationRecord } from '@/types';
@@ -20,6 +20,8 @@ const ICONO = { pendiente: Clock, aprobada: BadgeCheck, rechazada: X } as const;
 
 /** Texto de cada documento (`tipo` de la API → etiqueta del prototipo). */
 const DOCUMENTO: Record<string, string> = { poliza: 'Póliza de seguro', representante_legal: 'Representante legal', rnc: 'RNC' };
+
+const AVISO_SUSPENDIDA = 'La verificación no está disponible mientras tu empresa esté suspendida. Si crees que es un error, escríbenos desde Soporte.';
 
 type Clave = 'rnc' | 'poliza' | 'representanteLegal';
 const CAMPOS: { clave: Clave; etiqueta: string }[] = [
@@ -49,6 +51,10 @@ export const PestanaVerificacion: React.FC<{ pendiente: boolean; soloLectura: bo
   const [actualizada, setActualizada] = useState<CompanyVerification | null>(null);
 
   const datos = actualizada ?? consulta.dato;
+  // D-30: con la empresa suspendida el servidor responde 403 `company_suspended`; ese caso tiene aviso propio, el resto de errores usa el genérico.
+  if (consulta.error && !datos && consulta.error instanceof ApiError && consulta.error.status === 403 && consulta.error.codigo === 'company_suspended') {
+    return <ErrorState title="Verificación no disponible" message={AVISO_SUSPENDIDA} />;
+  }
   if (consulta.error && !datos) return <ErrorState message={getErrorMessage(consulta.error, 'No se pudo cargar la verificación.')} onRetry={consulta.recargar} />;
   if (!datos) return <LoadingSkeleton rows={3} />;
 

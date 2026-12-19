@@ -455,6 +455,32 @@ describe('M15-V06 · Verificación', () => {
     expect(api.peticiones.some((p) => p.ruta.includes('/documentos'))).toBe(false);
   });
 
+  it('403 company_suspended en la verificación: aviso propio y sin botón de reintento', async () => {
+    sesion('certificada');
+    api = instalarApiFalsa({
+      'GET /empresa/perfil': perfil('certificada'),
+      'GET /empresa/zonas': [],
+      'GET /empresa/verificacion': () => new ErrorFalso(403, 'company_suspended', 'La empresa está suspendida: solo puede consultar'),
+    });
+    abrir('/empresa/configuracion?tab=verificacion');
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).toHaveTextContent('La verificación no está disponible mientras tu empresa esté suspendida. Si crees que es un error, escríbenos desde Soporte.');
+    expect(within(aviso).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('403 con otro código en la verificación: queda el error genérico con su reintento', async () => {
+    sesion('certificada');
+    api = instalarApiFalsa({
+      'GET /empresa/perfil': perfil('certificada'),
+      'GET /empresa/zonas': [],
+      'GET /empresa/verificacion': () => new ErrorFalso(403, 'forbidden', 'Solo responsables'),
+    });
+    abrir('/empresa/configuracion?tab=verificacion');
+    const aviso = await screen.findByRole('alert');
+    expect(aviso).not.toHaveTextContent('La verificación no está disponible mientras tu empresa esté suspendida');
+    expect(within(aviso).getByRole('button')).toBeInTheDocument();
+  });
+
   it('PW-43 · pendiente y rechazada: muestra las observaciones, exige los tres archivos y envía rnc, poliza y representante_legal', async () => {
     sesion('pendiente');
     const rechazo = envio({ estado: 'rechazada', observaciones: 'La póliza está vencida. Sube la renovación.', fechaEnvio: '2026-12-01T14:00:00.000Z' });
