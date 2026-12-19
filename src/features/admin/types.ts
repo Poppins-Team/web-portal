@@ -19,6 +19,9 @@ export interface AdminUser {
   capacidades: string[];
   nombres: string;
   apellidos: string;
+  /** «Miembro desde» (BE-001) y estado de la cuenta, de `GET /yo`. */
+  fechaCreacion?: string;
+  estadoCuenta?: string;
   /** El backend no las manda a los administradores hoy; si llegan, se respeta la re-aceptación (TRANS-011). */
   versionPoliticaVigente?: string;
   versionPoliticaAceptada?: string;

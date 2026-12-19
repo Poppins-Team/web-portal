@@ -69,6 +69,8 @@ export function mapYoToAdminUser(yo: YoResponse): AdminUser {
     capacidades: yo.capacidades ?? [],
     nombres: yo.nombres,
     apellidos: yo.apellidos,
+    fechaCreacion: yo.fechaCreacion,
+    estadoCuenta: yo.estadoCuenta,
     versionPoliticaVigente: yo.versionPoliticaVigente,
     versionPoliticaAceptada: yo.versionPoliticaAceptada,
   };

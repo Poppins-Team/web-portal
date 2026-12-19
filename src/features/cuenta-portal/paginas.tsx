@@ -33,8 +33,16 @@ export const CuentaEmpresaPage: React.FC = () => {
   if (!user) return null;
   return (
     <MiCuenta
-      usuario={{ nombres: user.nombres, apellidos: user.apellidos, correo: user.email, telefono: user.telefono }}
-      conTelefono
+      rol="empresa"
+      usuario={{
+        nombres: user.nombres,
+        apellidos: user.apellidos,
+        correo: user.email,
+        telefono: user.telefono,
+        fechaCreacion: user.fechaCreacion,
+        estadoCuenta: user.estadoCuenta,
+      }}
+      extra={user.empresa?.nombreComercial ?? '—'}
       alActualizar={aplicarYo}
       alCambiarContrasena={async () => {
         await logout();
@@ -50,8 +58,9 @@ export const CuentaAdminPage: React.FC = () => {
   if (!user) return null;
   return (
     <MiCuenta
-      usuario={{ nombres: user.nombres, apellidos: user.apellidos, correo: user.email }}
-      conTelefono={false}
+      rol="admin"
+      usuario={{ nombres: user.nombres, apellidos: user.apellidos, correo: user.email, fechaCreacion: user.fechaCreacion, estadoCuenta: user.estadoCuenta }}
+      extra={user.title}
       alActualizar={aplicarYo}
       alCambiarContrasena={async () => {
         await logout();

@@ -49,10 +49,13 @@ export interface PaginaAvisos {
 export const TAMANO_PAGINA_AVISOS = 20;
 
 export const avisosRepo = {
-  /** La API devuelve primero las no leídas y trae el contador `sinLeer` real de la cuenta. */
-  async listar(pagina = 1, limite = TAMANO_PAGINA_AVISOS): Promise<PaginaAvisos> {
+  /**
+   * La API devuelve primero las no leídas y trae el contador `sinLeer` real de la cuenta (de toda la cuenta, también con filtro).
+   * `leida` (BE-011) filtra: `true` solo los leídos, `false` solo los que no se han leído; sin él, todos.
+   */
+  async listar(pagina = 1, limite = TAMANO_PAGINA_AVISOS, leida?: boolean): Promise<PaginaAvisos> {
     const res = await apiClient.get<Respuesta<'/notificaciones', 'get'>>(construirRuta(RUTAS.notificaciones), {
-      query: { pagina, limite },
+      query: leida === undefined ? { pagina, limite } : { pagina, limite, leida },
     });
     return {
       items: res.elementos.map((n) => ({ id: n.idNotificacion, tipo: n.tipo, mensaje: n.mensaje, leido: n.leida, fecha: n.fecha })),

@@ -146,7 +146,7 @@ describe('PW-40 · Bandeja de avisos: contador, marcar uno y todos', () => {
     fireEvent.click(campana);
     expect(ubicacion()).toBe('/empresa/avisos');
     expect(await screen.findAllByTestId('aviso')).toHaveLength(3);
-    expect(screen.getByText('Avisos (2 sin leer)')).toBeInTheDocument();
+    expect(screen.getByText('2 sin leer')).toBeInTheDocument();
 
     const segundo = screen.getAllByTestId('aviso')[1];
     fireEvent.click(within(segundo).getByRole('button', { name: 'Marcar como leído' }));
@@ -213,7 +213,7 @@ describe('Y7 · Aviso del administrador en la bandeja (G7)', () => {
     });
     portalEmpresa('/empresa/avisos');
     const [aviso] = await screen.findAllByTestId('aviso');
-    expect(within(aviso).getByText('Aviso de Poppins')).toBeInTheDocument();
+    expect(within(aviso).getByTitle('Aviso de Poppins')).toBeInTheDocument();
     expect(within(aviso).getByText('Mantenimiento: La app estará en mantenimiento el domingo')).toBeInTheDocument();
     expect(within(aviso).queryByRole('button', { name: 'Abrir' })).not.toBeInTheDocument();
     expect(within(aviso).getByRole('button', { name: 'Marcar como leído' })).toBeInTheDocument();
@@ -245,7 +245,7 @@ describe('Y7.4 · Aviso de reserva reprogramada en la bandeja (G8)', () => {
     });
     portalEmpresa('/empresa/avisos');
     const [aviso] = await screen.findAllByTestId('aviso');
-    expect(within(aviso).getByText('Reserva reprogramada')).toBeInTheDocument();
+    expect(within(aviso).getByTitle('Reserva reprogramada')).toBeInTheDocument();
     fireEvent.click(within(aviso).getByRole('button', { name: 'Abrir' }));
     await waitFor(() => expect(ubicacion()).toBe('/empresa/reservas'));
   });
@@ -259,18 +259,22 @@ describe('PW-41 · "Mi cuenta": contraseña con la regla y cierre de otras sesio
       'GET /empresa/agenda': ejemplo('GET', '/empresa/agenda'),
       'PATCH /yo/credenciales': undefined,
     });
-    portalEmpresa('/empresa/cuenta');
+    portalEmpresa('/empresa/cuenta?tab=acceso');
     const seccion = await screen.findByRole('region', { name: 'Contraseña' });
 
+    // Sin números el botón sigue desactivado (como en el prototipo) y no se llama a la API.
     fireEvent.change(within(seccion).getByLabelText('Contraseña nueva'), { target: { value: 'soloLetras' } });
     fireEvent.change(within(seccion).getByLabelText('Repite la contraseña nueva'), { target: { value: 'soloLetras' } });
-    fireEvent.click(within(seccion).getByRole('button', { name: 'Cambiar contraseña' }));
-    expect(within(seccion).getByRole('alert')).toHaveTextContent('Usa al menos 8 caracteres, con letras y números.');
+    expect(within(seccion).getByRole('button', { name: 'Cambiar contraseña' })).toBeDisabled();
     expect(api.peticiones.some((p) => p.ruta === '/yo/credenciales')).toBe(false);
 
     fireEvent.change(within(seccion).getByLabelText('Contraseña nueva'), { target: { value: 'Brillante2026' } });
     fireEvent.change(within(seccion).getByLabelText('Repite la contraseña nueva'), { target: { value: 'Brillante2026' } });
     fireEvent.click(within(seccion).getByRole('button', { name: 'Cambiar contraseña' }));
+    // Antes de cambiarla avisa que se cierran todas las sesiones, también esta.
+    expect(api.peticiones.some((p) => p.ruta === '/yo/credenciales')).toBe(false);
+    expect(screen.getByText('Se cerrarán todas tus sesiones, también esta, y tendrás que entrar con la nueva.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar y salir' }));
     await waitFor(() => expect(ubicacion()).toBe('/empresa/login'));
     const cambio = api.peticiones.find((p) => p.ruta === '/yo/credenciales')!;
     expect(cambio.metodo).toBe('PATCH');
@@ -286,14 +290,14 @@ describe('PW-41 · "Mi cuenta": contraseña con la regla y cierre de otras sesio
       'GET /empresa/agenda': ejemplo('GET', '/empresa/agenda'),
       'POST /yo/cerrar-sesiones': undefined,
     });
-    portalEmpresa('/empresa/cuenta');
+    portalEmpresa('/empresa/cuenta?tab=sesiones');
     fireEvent.click(await screen.findByRole('button', { name: 'Cerrar sesión en otros dispositivos' }));
     expect(api.peticiones.some((p) => p.ruta === '/yo/cerrar-sesiones')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar las otras sesiones' }));
     await waitFor(() => expect(api!.peticiones.some((p) => p.ruta === '/yo/cerrar-sesiones')).toBe(true));
     expect(api.peticiones.find((p) => p.ruta === '/yo/cerrar-sesiones')!.cuerpo).toEqual({ alcance: 'otras' });
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
-    expect(ubicacion()).toBe('/empresa/cuenta');
+    expect(ubicacion()).toBe('/empresa/cuenta?tab=sesiones');
   });
 
   it('el nombre se guarda con PATCH /yo y la sesión toma la respuesta', async () => {
@@ -305,7 +309,7 @@ describe('PW-41 · "Mi cuenta": contraseña con la regla y cierre de otras sesio
     });
     portalEmpresa('/empresa/cuenta');
     const seccion = await screen.findByRole('region', { name: 'Datos personales' });
-    fireEvent.change(within(seccion).getByLabelText('Nombres'), { target: { value: ' Laura María ' } });
+    fireEvent.change(within(seccion).getByLabelText(/^Nombres/), { target: { value: ' Laura María ' } });
     fireEvent.click(within(seccion).getByRole('button', { name: 'Guardar datos' }));
     await waitFor(() => expect(useAuthStore.getState().user?.nombres).toBe('Laura María'));
     expect(api.peticiones.find((p) => p.metodo === 'PATCH' && p.ruta === '/yo')!.cuerpo).toEqual({
