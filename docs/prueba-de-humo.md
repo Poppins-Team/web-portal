@@ -178,6 +178,15 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
    - **Bitácora:** al final de la columna derecha, plegada; «Mostrar» la consulta (con `view_audit_log`) y «Ocultar» la pliega;
    - un nivel sin `certify_companies` no ve los botones de decisión y uno sin `view_verification_documents` no ve «Ver».
 
+15. **Pagos y finanzas del administrador** (`/admin/pagos`, M10-V01 a V04 y P01 a P04; pestañas según el nivel):
+   - **Pagos:** mosaicos del periodo (con `view_reports`), filtros (código, empresa, liquidación, fechas) y chips con número real; con `finance_operations`, marcar pagos aprobados y por liquidar muestra la barra «N pagos seleccionados» con «Quitar selección» y «Liquidar seleccionados»; el diálogo «Confirmar liquidación» muestra el total por empresa (avisa si alguna queda en negativo) y al confirmar aparece «Liquidación registrada».
+   - **Reembolsar** (fila aprobada): monto parcial (hasta lo no reembolsado) y motivo; con un monto mayor avisa sin enviar.
+   - **Conciliación diaria:** abre con ayer; «Consultar» otro día cerrado muestra mosaicos, diferencias con la pasarela y «Ajustes del día»; un día de hoy o futuro no se acepta.
+   - **Reembolsos pendientes:** el número de la pestaña es el total de la cola; «Reintentar» pide el motivo y encola el reembolso (si el servidor responde que aún no se agotó, lo explica en el diálogo).
+   - **Ajustes:** chips Todos, Cargos y Abonos, filtros y «Nuevo ajuste» (empresa, reserva opcional, cargo o abono, monto y motivo); «Anular» solo en los que están por liquidar. Finanzas ve todas las pestañas; operaciones y soporte no ven Ajustes ni Conciliación.
+
+16. **Pagos e ingresos de la empresa** (`/empresa/ingresos`, M10-V05): periodo (Esta semana, Este mes, Todo el historial) que cambia mosaicos y tabla; franja «Neto por liquidar»; chips Todas, Por liquidar y Liquidadas; buscador por código desde 2 caracteres; «Exportar CSV» descarga todos los pagos con los filtros activos (no solo la página visible).
+
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".
 - iOS dice "Próximamente" y no es un enlace.
