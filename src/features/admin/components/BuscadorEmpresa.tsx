@@ -3,6 +3,7 @@ import { Building2, CircleAlert, Search, X } from 'lucide-react';
 import { getErrorMessage } from '@/lib/api';
 import { cn } from '@/utils/cn';
 import { adminCompanyRepo } from '../services';
+import type { CertificationStatus } from '../types';
 
 const MOSTRAR = 8;
 const MINIMO = 2;
@@ -16,7 +17,10 @@ interface Empresa {
 interface BuscadorEmpresaProps {
   /** Id de la empresa escogida (`''` = ninguna). */
   valor: string;
-  onCambiar: (idEmpresa: string) => void;
+  /** Al escoger llega también el nombre; al limpiar, solo `''`. */
+  onCambiar: (idEmpresa: string, nombre?: string) => void;
+  /** Limita las sugerencias a ese estado de certificación. */
+  estado?: CertificationStatus;
   /** Nombre de la empresa escogida si ya viene en los datos de la pantalla. */
   nombreConocido?: string;
   /** Mientras esos datos cargan no se consulta la empresa. */
@@ -34,7 +38,7 @@ interface BuscadorEmpresaProps {
  * dos en curso. Si la empresa llega por la URL, su nombre sale de `nombreConocido` y, solo si no viene, de
  * `GET /admin/empresas/{id}`. Teclado: flechas, Enter, Escape y `/`.
  */
-export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos, atajo = true, id, required }) => {
+export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos, atajo = true, id, required, estado }) => {
   /** Lo que se está escribiendo; `null` = el campo muestra la empresa escogida. */
   const [texto, setTexto] = useState<string | null>(null);
   const [abierto, setAbierto] = useState(false);
@@ -88,7 +92,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
     const control = new AbortController();
     const espera = window.setTimeout(() => {
       adminCompanyRepo
-        .list({ q, pagina: 1, limite: MOSTRAR }, { signal: control.signal })
+        .list({ q, estado, pagina: 1, limite: MOSTRAR }, { signal: control.signal })
         .then((res) => {
           if (!control.signal.aborted) setRespuesta({ q, items: res.items, error: null });
         })
@@ -100,7 +104,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
       window.clearTimeout(espera);
       control.abort();
     };
-  }, [q, desplegado, intento]);
+  }, [q, estado, desplegado, intento]);
 
   useEffect(() => {
     if (!atajo) return;
@@ -125,7 +129,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
   const escoger = (empresa: Empresa) => {
     cerrar();
     setElegida(empresa);
-    onCambiar(empresa.id);
+    onCambiar(empresa.id, empresa.name);
   };
 
   const limpiar = () => {

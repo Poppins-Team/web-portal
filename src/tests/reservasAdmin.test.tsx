@@ -160,7 +160,38 @@ function confirmarPanel(titulo: string, confirmar: string, motivo = MOTIVO) {
   return panel;
 }
 
+/** Escribe en la barra del panel y escoge la sugerencia. */
+async function escogerEmpresa(panel: HTMLElement) {
+  fireEvent.change(within(panel).getByRole('combobox', { name: 'Buscar empresa' }), { target: { value: 'Limp' } });
+  fireEvent.mouseDown(await within(panel).findByRole('option', { name: 'Limpieza Brillante' }));
+}
+
 describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y total, enviando idTicket', () => {
+  it('la empresa se busca entre las certificadas, es obligatoria y Escape cierra las sugerencias sin cerrar el panel', async () => {
+    sesionAdmin('operaciones');
+    api = apiTicket({}, { ...datosNuevaReserva, [`GET /admin/cuentas/hogar/${HOGAR}`]: ejemplo('GET', '/admin/cuentas/{rol}/{id}') });
+    const acciones = await panelTicket();
+    fireEvent.click(within(acciones).getByRole('button', { name: 'Nueva reserva' }));
+    const panel = await screen.findByRole('dialog', { name: 'Nueva reserva' });
+    await waitFor(() => expect(within(panel).getByLabelText('Dirección')).toHaveValue(DIRECCION));
+    // Al abrir el panel no se piden empresas.
+    expect(peticiones('GET', '/admin/empresas')).toHaveLength(0);
+
+    const campo = within(panel).getByRole('combobox', { name: 'Buscar empresa' });
+    fireEvent.change(campo, { target: { value: 'Limp' } });
+    await within(panel).findByRole('option', { name: 'Limpieza Brillante' });
+    expect(peticiones('GET', '/admin/empresas').map((p) => p.consulta)).toEqual([{ estado: 'certificada', q: 'Limp', pagina: '1', limite: '8' }]);
+
+    fireEvent.keyDown(campo, { key: 'Escape' });
+    expect(within(panel).queryByRole('option', { name: 'Limpieza Brillante' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Nueva reserva' })).toBeInTheDocument();
+    expect(screen.queryByText('Tienes cambios sin guardar')).not.toBeInTheDocument();
+
+    confirmarPanel('Nueva reserva', 'Crear reserva');
+    expect(campo).toHaveClass('err');
+    expect(peticiones('POST')).toHaveLength(0);
+  });
+
   it('desde el ticket: arma la reserva con la empresa escogida, muestra el total con ITBIS y envía idTicket sin idEmpresa', async () => {
     sesionAdmin('operaciones');
     api = apiTicket(
@@ -185,9 +216,7 @@ describe('PW-73 · Nueva reserva solo desde un ticket del hogar, con resumen y t
     expect(within(panel).getByLabelText('Método de pago guardado del hogar')).toHaveValue(METODO);
 
     fireEvent.change(within(panel).getByLabelText('Categoría'), { target: { value: CATEGORIA } });
-    // Las empresas son las certificadas que entrega el servidor.
-    await waitFor(() => expect(peticiones('GET', '/admin/empresas')[0].consulta).toMatchObject({ estado: 'certificada' }));
-    fireEvent.change(await within(panel).findByLabelText('Empresa'), { target: { value: EMPRESA } });
+    await escogerEmpresa(panel);
 
     const cupo = await within(panel).findByLabelText('Cupo');
     // El formato del diseño («Mié 16 dic · 09:00 a. m. – 12:00 p. m.») y solo los cupos con lugar.
