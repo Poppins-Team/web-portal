@@ -148,6 +148,8 @@ export interface VerificationRow {
   status: VerificationStatus;
   submittedAt: string;
   decidedAt: string | null;
+  /** BE-003: los documentos del envío (solo el tipo; la URL firmada se pide aparte y deja bitácora). */
+  documents: { type: string }[];
 }
 
 export interface StaffVerificationDetail {

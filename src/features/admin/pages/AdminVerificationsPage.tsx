@@ -1,265 +1,207 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { adminVerificationRepo, TAMANO_PAGINA_ADMIN } from '../services';
-import { usePuede } from '../capacidades';
-import type { StaffVerificationDetail, VerificationStatus } from '../types';
-import { useListaServidor, useParamsUrl } from '../hooks';
-import { Chips, EstadoLista, estiloCampo, mensajeError } from '../components/Lista';
-import { CampoBusqueda, FiltroActivo, RangoFechas, SelectorOrden } from '../components/Filtros';
-import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import React from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Eye, ScanSearch } from 'lucide-react';
+import { PageHead } from '@/components/ui/PageHead';
+import { Conteos } from '@/components/ui/Mosaicos';
+import { Buscador } from '@/components/ui/Buscador';
+import { FiltrosEstado, type OpcionEstado } from '@/components/ui/FiltrosEstado';
+import { BotonLimpiar, CampoFiltro, FechaFiltro, SelectFiltro, TarjetaFiltros } from '@/components/ui/TarjetaFiltros';
+import { Tabla, type ColumnaTabla } from '@/components/ui/Tabla';
+import { Badge } from '@/components/ui/Badge';
+import { Avatar, Resaltado } from '@/components/ui/Persona';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { STAFF_STATUS_BADGE, STAFF_STATUS_LABELS } from '@/utils/metrics';
-import { getErrorMessage } from '@/lib/api';
-import { showToast } from '@/utils/toast';
-import { formatDateTime } from '@/utils/format';
+import { Paginador } from '@/components/ui/Paginador';
+import { TarjetaTablaEsqueleto } from '@/components/ui/EsqueletoPagina';
+import { VERIFICACION } from '@/components/ui/estadosInsignia';
+import { useConsulta } from '@/hooks/useConsulta';
+import { useContadoresEstado } from '@/hooks/useContadoresEstado';
+import { fechaDeReserva, fechaHoraDeReserva } from '@/features/reservas/formato';
+import { adminVerificationRepo, TAMANO_PAGINA_ADMIN } from '../services';
+import { mensajeError } from '../components/Lista';
+import { FiltroActivo } from '../components/Filtros';
+import { useListaServidor, useParamsUrl } from '../hooks';
+import type { VerificationRow, VerificationStatus } from '../types';
+import { colorEmpresa } from '../empresas/comun';
+import { COLOR_PERSONAL } from '../verificaciones/revision';
 
-const ESTADOS: { valor: '' | VerificationStatus; etiqueta: string }[] = [
-  { valor: '', etiqueta: 'Todas' },
-  { valor: 'pendiente', etiqueta: 'Pendientes' },
-  { valor: 'aprobada', etiqueta: 'Aprobadas' },
-  { valor: 'rechazada', etiqueta: 'Rechazadas' },
+type Tipo = '' | 'personal' | 'empresa';
+
+const ESTADOS: VerificationStatus[] = ['pendiente', 'aprobada', 'rechazada'];
+const CHIPS: Array<[string, string]> = [
+  ['pendiente', 'Pendientes'],
+  ['aprobada', 'Aprobadas'],
+  ['rechazada', 'Rechazadas'],
+];
+const TIPOS: Array<[string, string]> = [
+  ['', 'Personal y empresas'],
+  ['personal', 'Personal'],
+  ['empresa', 'Empresas'],
 ];
 
-const TIPOS: { valor: '' | 'personal' | 'empresa'; etiqueta: string }[] = [
-  { valor: '', etiqueta: 'Personal y empresas' },
-  { valor: 'personal', etiqueta: 'Personal' },
-  { valor: 'empresa', etiqueta: 'Empresas' },
-];
-
-const ORDEN = [{ valor: 'fechaEnvio', etiqueta: 'Fecha de envío' }];
+/** Enlace a la revisión; el de una empresa lleva la pista para no tener que adivinar el tipo del envío. */
+const rutaRevision = (v: VerificationRow): string =>
+  v.kind === 'empresa' ? `/admin/verificaciones/${v.id}?tipo=empresa&empresa=${v.companyId}` : `/admin/verificaciones/${v.id}`;
 
 /**
- * A05 · Verificaciones (/admin/verificaciones). Tipo, estado, empresa, búsqueda (`q`: nombre),
- * rango de envío, orden y página van al servidor y quedan en la URL; se actualiza al volver a la
- * pestaña y cada 60 s. Las de personal se abren en el panel lateral (`?id=`) y se aprueban o rechazan
- * ahí; las de empresa llevan al detalle de la empresa, donde se certifica o rechaza.
+ * M09-V01 · Verificaciones (`/admin/verificaciones`). Estado, tipo, búsqueda `q` (nombre del personal o de la empresa), «enviada desde» y página van al
+ * servidor y quedan en la URL; el número de cada chip es el `total` real con los demás filtros y los cuatro de arriba cuentan todos los envíos. La
+ * columna «Documentos» sale de `documentos` (BE-003). Cada fila lleva a la revisión (`/admin/verificaciones/:id`); el panel lateral de antes (`?id=`)
+ * pasó a esa página.
  */
 export const AdminVerificationsPage: React.FC = () => {
-  const navigate = useNavigate();
-  const puede = usePuede();
   const url = useParamsUrl();
+  const navigate = useNavigate();
+
   const estado = url.get('estado') as '' | VerificationStatus;
-  const tipo = url.get('tipo') as '' | 'personal' | 'empresa';
+  const tipo = url.get('tipo') as Tipo;
   const q = url.get('q');
-  const idEmpresa = url.get('idEmpresa');
   const desde = url.get('desde');
+  const idEmpresa = url.get('idEmpresa');
+  // El diseño no trae «hasta» ni el orden, pero ya existían: se siguen respetando cuando vienen en la URL.
   const hasta = url.get('hasta');
   const orden = url.get('orden');
   const direccion = url.get('direccion');
 
-  const lista = useListaServidor(
-    () =>
-      adminVerificationRepo.list({
-        tipo: tipo || undefined,
-        estado: estado || undefined,
-        q,
-        idEmpresa,
-        desde,
-        hasta,
-        orden: (orden || undefined) as 'fechaEnvio' | undefined,
-        direccion: (direccion || undefined) as 'asc' | undefined,
-        pagina: url.pagina,
-        limite: TAMANO_PAGINA_ADMIN,
-      }),
-    [estado, tipo, q, idEmpresa, desde, hasta, orden, direccion, url.pagina].join('|'),
-    true
-  );
+  const pedir = (e: '' | VerificationStatus, pagina: number, limite: number) =>
+    adminVerificationRepo.list({
+      tipo: tipo || undefined,
+      estado: e || undefined,
+      q,
+      desde,
+      hasta,
+      idEmpresa,
+      orden: (orden || undefined) as 'fechaEnvio' | undefined,
+      direccion: (direccion || undefined) as 'asc' | undefined,
+      pagina,
+      limite,
+    });
 
-  const selectedId = url.abierto;
-  const [detail, setDetail] = useState<StaffVerificationDetail | null>(null);
-  const [detailError, setDetailError] = useState<unknown>(null);
-  const [observation, setObservation] = useState('');
-  const [saving, setSaving] = useState(false);
+  const filtrosClave = [tipo, q, desde, hasta, idEmpresa, orden, direccion].join('|');
+  const lista = useListaServidor(() => pedir(estado, url.pagina, TAMANO_PAGINA_ADMIN), [estado, filtrosClave, url.pagina].join('|'), true);
 
-  const canReview = puede('certify_companies');
+  const { contadores } = useContadoresEstado({
+    estados: ['', ...ESTADOS],
+    clave: `admin-verificaciones|${filtrosClave}`,
+    consultar: async (e) => (await pedir(e as '' | VerificationStatus, 1, 1)).total,
+  });
+  const opciones: OpcionEstado[] = [
+    { valor: '', etiqueta: 'Todas', contador: contadores[''] ?? null },
+    ...CHIPS.map(([valor, etiqueta]) => ({ valor, etiqueta, contador: contadores[valor] ?? null })),
+  ];
 
-  const loadDetail = useCallback(async (id: string) => {
-    setDetail(null);
-    setDetailError(null);
-    if (!id) return;
-    try {
-      setDetail(await adminVerificationRepo.getStaff(id));
-    } catch (err) {
-      setDetailError(err);
-    }
-  }, []);
+  // Los cuatro números de arriba cuentan todos los envíos, sin los filtros de la pantalla.
+  const totales = useConsulta(async () => {
+    const total = async (e: VerificationStatus, t?: 'empresa') => (await adminVerificationRepo.list({ estado: e, tipo: t, pagina: 1, limite: 1 })).total;
+    const [pendientes, empresas, aprobadas, rechazadas] = await Promise.all([total('pendiente'), total('pendiente', 'empresa'), total('aprobada'), total('rechazada')]);
+    return { pendientes, empresas, aprobadas, rechazadas };
+  });
 
-  useEffect(() => {
-    void loadDetail(selectedId);
-  }, [selectedId, loadDetail]);
+  // El panel lateral de antes (`?id=`) pasó a la página de revisión.
+  if (url.abierto) return <Navigate to={`/admin/verificaciones/${url.abierto}`} replace />;
 
-  const handleDecision = async (decision: 'aprobada' | 'rechazada') => {
-    if (!detail) return;
-    setSaving(true);
-    try {
-      const actualizado =
-        decision === 'aprobada'
-          ? await adminVerificationRepo.approve(detail.id)
-          : await adminVerificationRepo.reject(detail.id, observation);
-      setDetail(actualizado);
-      setObservation('');
-      showToast(
-        `Verificación de ${actualizado.staff.name} marcada como ${STAFF_STATUS_LABELS[decision]}.`,
-        decision === 'aprobada' ? 'success' : 'warning'
-      );
-      await lista.recargar();
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo registrar la decisión.'), 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const hayFiltros = Boolean(estado || tipo || q || desde || hasta || idEmpresa);
+  const limpiar = () =>
+    url.set({ estado: undefined, tipo: undefined, q: undefined, desde: undefined, hasta: undefined, idEmpresa: undefined, orden: undefined, direccion: undefined });
 
-  const handleOpenDocument = async (idDocumento: string) => {
-    try {
-      const link = await adminVerificationRepo.getDocumentUrl('personal', idDocumento);
-      window.open(link, '_blank', 'noopener,noreferrer');
-    } catch (err) {
-      showToast(getErrorMessage(err, 'No se pudo obtener el enlace del documento.'), 'error');
-    }
-  };
+  const columnas: ColumnaTabla<VerificationRow>[] = [
+    {
+      clave: 'nombre',
+      titulo: 'Nombre',
+      sinEtiqueta: true,
+      celda: (v) => (
+        <div className="person">
+          <Avatar nombre={v.name} color={v.kind === 'empresa' ? colorEmpresa(v.companyId) : COLOR_PERSONAL} redondeo={v.kind === 'empresa' ? 9 : undefined} />
+          <div style={{ minWidth: 0 }}>
+            <div className="n">
+              <Resaltado texto={v.name} buscado={q} />
+            </div>
+            <div className="e">{v.kind === 'empresa' ? 'Empresa' : 'Personal'}</div>
+          </div>
+        </div>
+      ),
+    },
+    { clave: 'empresa', titulo: 'Empresa', celda: (v) => <Resaltado texto={v.companyName} buscado={q} /> },
+    { clave: 'documentos', titulo: 'Documentos', celda: (v) => `${v.documents.length} ${v.documents.length === 1 ? 'archivo' : 'archivos'}` },
+    { clave: 'estado', titulo: 'Estado', celda: (v) => <Badge tono={VERIFICACION[v.status][1]}>{VERIFICACION[v.status][0]}</Badge> },
+    { clave: 'enviada', titulo: 'Enviada', celda: (v) => fechaHoraDeReserva(v.submittedAt) },
+    { clave: 'decidida', titulo: 'Decidida', celda: (v) => (v.decidedAt ? fechaDeReserva(v.decidedAt) : <span className="faint">—</span>) },
+    {
+      clave: 'acciones',
+      titulo: '',
+      num: true,
+      sinEtiqueta: true,
+      celda: (v) => (
+        <Link className={v.status === 'pendiente' ? 'btn sm pri' : 'btn sm'} to={rutaRevision(v)} onClick={(e) => e.stopPropagation()}>
+          {v.status === 'pendiente' ? <ScanSearch className="i14" /> : <Eye className="i14" />}
+          {v.status === 'pendiente' ? 'Revisar' : 'Ver'}
+        </Link>
+      ),
+    },
+  ];
+
+  const items = lista.data?.items ?? [];
 
   return (
-    <div className="proto-pane">
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        <Chips opciones={ESTADOS} valor={estado} onCambiar={(v) => url.set({ estado: v || undefined })} />
-        <select
-          className="fselect"
-          value={tipo}
-          onChange={(e) => url.set({ tipo: e.target.value || undefined })}
-          aria-label="Filtrar por tipo"
-        >
-          {TIPOS.map((t) => (
-            <option key={t.valor} value={t.valor}>
-              {t.etiqueta}
-            </option>
-          ))}
-        </select>
-        <CampoBusqueda valor={q} onCambiar={(v) => url.set({ q: v })} placeholder="Nombre del personal o empresa…" etiqueta="Buscar verificaciones" />
-      </div>
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        <RangoFechas desde={desde} hasta={hasta} onCambiar={url.set} />
-        <SelectorOrden opciones={ORDEN} orden={orden} direccion={direccion} onCambiar={url.set} />
-        {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
-      </div>
+    <>
+      <PageHead titulo="Verificaciones" subtitulo="Documentos del personal y de las empresas por revisar" />
 
-      <div>
-        <div className="proto-card">
-          <div className="cardhead">
-            <div className="t">Expedientes {lista.data ? `(${lista.data.total})` : ''}</div>
-          </div>
-          <EstadoLista
-            data={lista.data}
-            loading={lista.loading}
-            error={lista.error}
-            onRetry={lista.recargar}
-            fallback="No se pudieron cargar las verificaciones."
-            vacio="No hay verificaciones con estos filtros."
-            onPagina={url.setPagina}
-          >
-            {(items) =>
-              items.map((v) => (
-                <div
-                  key={`${v.kind}-${v.id}`}
-                  className="vitem"
-                  onClick={() => (v.kind === 'empresa' ? navigate(`/admin/empresas?id=${v.companyId}`) : url.abrir(v.id))}
-                  title={v.kind === 'empresa' ? 'Se resuelve en el detalle de la empresa' : undefined}
-                  style={{
-                    cursor: 'pointer',
-                    borderColor: selectedId === v.id ? 'var(--wine)' : undefined,
-                    background: selectedId === v.id ? '#fdf6f2' : '#fff',
-                  }}
-                >
-                  <div className="info">
-                    <div className="nm">{v.name}</div>
-                    <div className="proto-muted">
-                      {v.kind === 'personal' ? 'Personal' : 'Empresa'} · {v.companyName} · enviado {formatDateTime(v.submittedAt)}
-                    </div>
-                  </div>
-                  <span className={`proto-badge ${STAFF_STATUS_BADGE[v.status]}`}>{STAFF_STATUS_LABELS[v.status]}</span>
-                </div>
-              ))
-            }
-          </EstadoLista>
-        </div>
+      {totales.dato && (
+        <Conteos
+          items={[
+            { valor: totales.dato.pendientes, etiqueta: 'Pendientes', tono: 'warn' },
+            { valor: totales.dato.empresas, etiqueta: 'Empresas pendientes', tono: 'wine' },
+            { valor: totales.dato.aprobadas, etiqueta: 'Aprobadas', tono: 'ok' },
+            { valor: totales.dato.rechazadas, etiqueta: 'Rechazadas', tono: 'bad' },
+          ]}
+        />
+      )}
 
-        <PanelDetalle abierto={Boolean(selectedId)} onCerrar={url.cerrar} titulo={detail?.staff.name ?? 'Verificación'} descripcion="Verificación de personal">
-          {detailError ? (
-            <ErrorState message={mensajeError(detailError, 'No se pudo cargar el expediente.')} onRetry={() => loadDetail(selectedId)} />
-          ) : !detail || detail.id !== selectedId ? (
-            <LoadingSkeleton rows={3} />
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="cardhead" style={{ marginBottom: 0 }}>
-                <div>
-                  <div className="t">{detail.staff.name}</div>
-                  <div className="proto-muted">
-                    {detail.company.name} · {detail.staff.email}
-                  </div>
-                </div>
-                <span className={`proto-badge ${STAFF_STATUS_BADGE[detail.status]}`}>{STAFF_STATUS_LABELS[detail.status]}</span>
-              </div>
+      <TarjetaFiltros
+        campos={
+          <>
+            <CampoFiltro etiqueta="Buscar" ancho2>
+              <Buscador valor={q} onBuscar={(texto) => url.set({ q: texto })} etiqueta="Buscar verificaciones" placeholder="Nombre del personal o empresa…" ocupado={lista.loading && Boolean(q)} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Tipo">
+              <SelectFiltro valor={tipo} etiquetaAria="Filtrar por tipo" opciones={TIPOS} onCambiar={(v) => url.set({ tipo: v })} />
+            </CampoFiltro>
+            <CampoFiltro etiqueta="Enviada desde">
+              <FechaFiltro valor={desde} etiquetaAria="Enviada desde" onCambiar={(v) => url.set({ desde: v })} />
+            </CampoFiltro>
+          </>
+        }
+        fila2={
+          <>
+            <FiltrosEstado opciones={opciones} valor={estado} onCambiar={(v) => url.set({ estado: v })} etiquetaAria="Filtrar por estado" />
+            {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
+            {hasta && <FiltroActivo etiqueta="Quitar filtro «enviada hasta»" onQuitar={() => url.set({ hasta: undefined })} />}
+            <span className="sp" />
+            <BotonLimpiar onClick={limpiar} />
+          </>
+        }
+      />
 
-              {!detail.current && (
-                <div className="proto-muted">Este envío ya no es el vigente: el personal envió documentos más recientes.</div>
-              )}
-
-              {detail.observations && (
-                <div className="proto-muted" style={{ fontSize: 12 }}>
-                  Observaciones: <b>{detail.observations}</b>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {detail.documents.map((d) => (
-                  <button key={d.id} className="tbtn" onClick={() => handleOpenDocument(d.id)}>
-                    📄 Ver {d.type}
-                  </button>
-                ))}
-                {detail.documents.length === 0 && <span className="proto-muted">Sin documentos adjuntos.</span>}
-              </div>
-
-              <EspacioAcciones>
-              {canReview && detail.status === 'pendiente' && detail.current && (
-                <>
-                  <textarea
-                    rows={2}
-                    value={observation}
-                    onChange={(e) => setObservation(e.target.value)}
-                    placeholder="Observación del revisor (obligatoria para rechazar)…"
-                    style={estiloCampo}
-                  />
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button className="tbtn pri" disabled={saving} onClick={() => handleDecision('aprobada')}>
-                      ✓ Aprobar verificación
-                    </button>
-                    <button className="tbtn dg" disabled={saving} onClick={() => handleDecision('rechazada')}>
-                      ✕ Rechazar
-                    </button>
-                  </div>
-                </>
-              )}
-              </EspacioAcciones>
-
-              {detail.history.length > 1 && (
-                <div>
-                  <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Historial</div>
-                  {detail.history.map((h) => (
-                    <div key={h.id} className="proto-muted" style={{ fontSize: 12 }}>
-                      {formatDateTime(h.submittedAt)} · {STAFF_STATUS_LABELS[h.status]}
-                      {h.observations ? ` · ${h.observations}` : ''}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <HistorialBitacora entidad="verificacion_personal" idEntidad={detail.id} />
-            </div>
-          )}
-        </PanelDetalle>
-      </div>
-    </div>
+      <section className="card">
+        {lista.loading && !lista.data ? (
+          <TarjetaTablaEsqueleto filas={8} />
+        ) : lista.error || !lista.data ? (
+          <ErrorState message={mensajeError(lista.error, 'No se pudieron cargar las verificaciones.')} onRetry={() => void lista.recargar()} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title="No hay verificaciones con estos filtros"
+            description={hayFiltros ? 'Cambia el filtro o borra la búsqueda.' : 'Cuando una empresa o el personal envíen documentos, aparecerán aquí.'}
+          />
+        ) : (
+          <>
+            <Tabla columnas={columnas} filas={items} idFila={(v) => `${v.kind}-${v.id}`} alAbrir={(v) => navigate(rutaRevision(v))} />
+            {lista.data.total > lista.data.limit && (
+              <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="verificaciones" onCambiar={url.setPagina} />
+            )}
+          </>
+        )}
+      </section>
+    </>
   );
 };
 

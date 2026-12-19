@@ -364,6 +364,7 @@ function mapVerificacion(v: ApiVerificacionFila): VerificationRow {
     status: v.estado,
     submittedAt: v.fechaEnvio,
     decidedAt: v.fechaDecision,
+    documents: v.documentos.map((d) => ({ type: d.tipo })),
   };
 }
 
