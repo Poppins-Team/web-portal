@@ -49,6 +49,10 @@ Capturas lado a lado en `docs/m09-comparacion/`. Diferencia de píxeles: V01 3,2
 2. El historial de una **empresa** con más de un envío los lista (el prototipo siempre dice «Es el primer envío.»); con uno solo dice lo mismo que el prototipo.
 3. Sin pie «N verificaciones» con una sola página.
 
+## Prueba de humo
+
+Aprobada con la API real, sin observaciones (18-dic-2026). Las 11 filas `M09-*` de la matriz quedaron en «Implementado y verificado».
+
 ## Consultas resueltas
 
 1. **Bitácora en la revisión:** se devuelve como tarjeta plegada por defecto (arriba).
