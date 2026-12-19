@@ -8,9 +8,10 @@ Rama `ui/poppins-auditoria`, creada el 19-dic-2026 desde `origin/dev` (`dabf844`
 - Filtros del servidor en la URL: Entidad, Acción, Administrador (por nombre), Desde, Hasta e ID de registro; «Limpiar filtros» y, en teléfono, «Más filtros» / «Menos filtros» (A01).
 - Tabla: fecha en hora de Santo Domingo, administrador, tipo de acción con su insignia y nombre, entidad, **registro con su nombre legible** (`etiqueta`, BE-016) e identificador, «Antes y después» por campo y motivo.
 - Vacío, carga y error con «Reintentar»; «Mostrando 1–25 de N eventos».
-- Las pestañas Historial de una cuenta (M07) y de una empresa (M08) usan ahora un mismo componente (`LineaBitacora`); se ven igual que antes.
+- Las pestañas Historial de una cuenta (M07) y de una empresa (M08) usan ahora un mismo componente (`LineaBitacora`); muestran «Antes y después» con el mismo formato que la tabla.
 - Los textos de las acciones salen de un solo diccionario en pasado («Cambió la comisión»), compartido por la tabla, el filtro «Acción» y los historiales.
 - Las claves de «Antes y después» se muestran con etiquetas legibles (`telefono` → «Teléfono»); una clave desconocida se muestra tal cual.
+- Los campos terminados en «Centavos» se muestran en RD$ y los estados conocidos con su nombre; los identificadores, tal cual.
 
 ## Contrato y línea base
 
@@ -20,14 +21,14 @@ Sin cambios de contrato: `etiqueta` ya estaba publicada. Sin cambios de permisos
 |---|---|---|
 | `npx tsc --noEmit` | 0 errores | 0 errores |
 | `npm run lint` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npm test` | 51 archivos, 948 pruebas | 52 archivos, 958 pruebas |
-| `npm run build` | correcto | correcto |
+| `npm test` | 51 archivos, 948 pruebas | 52 archivos, 960 pruebas |
+| `npm run build` (completo) | correcto (`dabf844`, instalación limpia) | correcto |
 
-`auditoria.test.tsx` es nuevo (10): tabla, textos legibles, filtros, ID a medias, una sola página de administradores, «Más filtros», vacío y error, y acceso por nivel. La prueba PW-68 de `empresasAdmin` se adaptó a los textos nuevos.
+`auditoria.test.tsx` es nuevo (12): tabla, dinero y estados, historiales, textos legibles, filtros, ID a medias, una sola página de administradores, «Más filtros», vacío y error, y acceso por nivel. La prueba PW-68 de `empresasAdmin` se adaptó a los textos nuevos.
 
 ## Comparación visual (1440 y 390 px, Edge sin interfaz, datos falsos)
 
-Capturas en `docs/m14-comparacion/`. Revisión a ojo, sin diferencia de píxeles: los datos no son los del prototipo.
+Capturas en `docs/m14-comparacion/`. Las `historial-*` son del componente de historial dentro de su tarjeta, no de la página completa del perfil. Revisión a ojo, sin diferencia de píxeles: los datos no son los del prototipo.
 
 ## Diferencias con el prototipo
 
@@ -47,8 +48,8 @@ Capturas en `docs/m14-comparacion/`. Revisión a ojo, sin diferencia de píxeles
 ## Límites conocidos
 
 - El selector «Administrador» trae una sola página de hasta 50 cuentas (máximo de la API). Si hay más, las restantes no se pueden elegir ahí.
-- Se traducen los nombres de los campos, no sus valores: estados, identificadores y montos en centavos se ven como los guarda la bitácora.
-- Los historiales de cuenta y empresa siguen mostrando «Antes» y «Después» con el texto guardado.
+- De los valores solo se traducen el dinero y los estados: tipos, prioridades, verdadero/falso y fechas se ven como los guarda la bitácora.
+- El «Historial (bitácora)» de los paneles de reserva, pago, reseña, incidencia y ticket conserva «Antes» y «Después» con el texto guardado.
 
 ## Cierre
 

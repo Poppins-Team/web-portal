@@ -1,5 +1,9 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
+import { ESTADO_EMPRESA, ESTADO_RESERVA, ESTADO_TICKET, LIQUIDACION, MODERACION, VERIFICACION } from '@/components/ui/estadosInsignia';
+import { dineroRD } from '@/utils/formato';
+import { ESTADO_PAGO } from '../finanzas/comun';
+import { DISPONIBILIDAD, ESTADO_CUENTA, ESTADO_INCIDENCIA } from '../usuarios/comun';
 
 /** Nombre legible de cada campo que el backend guarda en «antes» y «después»; el que falte se muestra tal cual. */
 const CAMPOS: Record<string, string> = {
@@ -48,21 +52,21 @@ const CAMPOS: Record<string, string> = {
   inicio: 'Inicio',
   instrucciones: 'Instrucciones',
   marca: 'Marca',
-  montoCentavos: 'Monto (centavos)',
+  montoCentavos: 'Monto',
   nombre: 'Nombre',
   nombreComercial: 'Nombre comercial',
   nombres: 'Nombres',
   numero: 'Número',
   numeroCuenta: 'Número de cuenta',
   orden: 'Orden',
-  precioCentavos: 'Precio (centavos)',
-  precioReferencialCentavos: 'Precio de referencia (centavos)',
+  precioCentavos: 'Precio',
+  precioReferencialCentavos: 'Precio de referencia',
   predeterminado: 'Predeterminado',
   principal: 'Principal',
   prioridad: 'Prioridad',
   provincia: 'Provincia',
   razonSocial: 'Razón social',
-  reembolsoCentavos: 'Reembolso (centavos)',
+  reembolsoCentavos: 'Reembolso',
   requiereRevision: 'Requiere revisión',
   resolucion: 'Resolución',
   rnc: 'RNC',
@@ -73,7 +77,7 @@ const CAMPOS: Record<string, string> = {
   telefonoContacto: 'Teléfono de contacto',
   tipo: 'Tipo',
   titulo: 'Título',
-  totalCentavos: 'Total (centavos)',
+  totalCentavos: 'Total',
   zona: 'Zona',
 };
 
@@ -88,7 +92,26 @@ function campos(valor: string | null): Record<string, unknown> | null {
   }
 }
 
-const texto = (v: unknown): string => (v === null || v === undefined || v === '' ? 'vacío' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+/** Estados que la bitácora guarda con su código, con el mismo nombre que muestran las insignias del panel. */
+const ESTADOS = new Map<string, string>([
+  ...Object.entries({ ...ESTADO_RESERVA, ...ESTADO_EMPRESA, ...ESTADO_TICKET, ...VERIFICACION, ...LIQUIDACION, ...MODERACION, ...ESTADO_PAGO, ...ESTADO_CUENTA, ...ESTADO_INCIDENCIA }).map(
+    ([codigo, [nombre]]): [string, string] => [codigo, nombre]
+  ),
+  ...DISPONIBILIDAD,
+  // El acceso de un responsable se guarda en masculino.
+  ['invitado', 'Invitado'],
+  ['activo', 'Activo'],
+  ['suspendido', 'Suspendido'],
+]);
+
+/** El valor de un campo como se lee: dinero en RD$ (la bitácora guarda centavos) y estados con su nombre. */
+function texto(clave: string, v: unknown): string {
+  if (v === null || v === undefined || v === '') return 'vacío';
+  if (typeof v === 'object') return JSON.stringify(v);
+  if (typeof v === 'number' && /centavos$/i.test(clave)) return dineroRD(v / 100);
+  if (typeof v === 'string' && clave.startsWith('estado')) return ESTADOS.get(v) ?? v;
+  return String(v);
+}
 
 /** M14 · «Antes y después»: un renglón por campo cambiado; lo que no trae campos se muestra como «antes → después». */
 export const DiffBitacora: React.FC<{ antes: string | null; despues: string | null }> = ({ antes, despues }) => {
@@ -110,10 +133,10 @@ export const DiffBitacora: React.FC<{ antes: string | null; despues: string | nu
           <b>{CAMPOS[clave] ?? clave}</b>:{' '}
           {clave in a && (
             <>
-              <s>{texto(a[clave])}</s> <ArrowRight className="i14" />{' '}
+              <s>{texto(clave, a[clave])}</s> <ArrowRight className="i14" />{' '}
             </>
           )}
-          {texto(d[clave])}
+          {texto(clave, d[clave])}
         </div>
       ))}
     </div>

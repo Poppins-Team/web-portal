@@ -77,6 +77,29 @@ describe('M14-V01 · Textos legibles', () => {
     expect(diff).toHaveTextContent('claveNueva: 1 2');
   });
 
+  it('muestra el dinero en RD$ y los estados con su nombre; los identificadores, tal cual', async () => {
+    abrir(
+      '/admin/auditoria',
+      evento({ accion: 'crear_ajuste', valorAnterior: '{"montoCentavos":13500,"estadoLiquidacion":"por_liquidar","estado":"en_camino","idEmpresa":"abc"}', valorNuevo: '{"montoCentavos":150050,"estadoLiquidacion":"liquidada","estado":"estado_nuevo","idEmpresa":"abc"}' })
+    );
+    const diff = (await screen.findByText('RanDynamics')).closest('tr')!.querySelector('.diff')!;
+    expect(diff).toHaveTextContent('Monto: RD$135.00 RD$1,500.50');
+    expect(diff).toHaveTextContent('Estado de la liquidación: Por liquidar Liquidada');
+    expect(diff).toHaveTextContent('Estado: En camino estado_nuevo');
+    expect(diff).toHaveTextContent('ID de la empresa: abc abc');
+    expect(diff.textContent).not.toContain('centavos');
+  });
+
+  it('los historiales de cuenta y de empresa muestran «Antes y después» como la tabla', () => {
+    const { container } = render(
+      <LineaBitacora
+        eventos={[{ id: '1', adminId: ADMIN, adminName: 'Kevin', action: 'editar_servicio_empresa', entity: 'empresa', entityId: EMPRESA, label: null, date: '2026-12-14T18:22:00.000Z', before: '{"precioCentavos":100000}', after: '{"precioCentavos":120000}', reason: null }]}
+      />
+    );
+    expect(container.querySelector('.tl .diff')).toHaveTextContent('Precio: RD$1,000.00 RD$1,200.00');
+    expect(container.textContent).not.toMatch(/Antes:|Después:|\{/);
+  });
+
   it('toda acción del backend tiene su texto en pasado, el mismo en el filtro, la tabla y los historiales', async () => {
     expect(ACCIONES_BITACORA.filter((a) => etiquetaAccion(a) === a)).toEqual([]);
     expect(etiquetaAccion('accion_nueva')).toBe('accion_nueva');
