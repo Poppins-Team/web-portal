@@ -18,7 +18,7 @@ Rama `ui/poppins-configuracion`, creada el 18-dic-2026 desde `origin/dev` (`9108
 
 **Archivos que reemplaza** (borrados): `AdminSectores.tsx`, `AdminConfigPage.tsx`, `CompanyProfileView.tsx`, `FormularioPerfilEmpresa.tsx`, `ZonasEmpresa.tsx`, `VerificacionEmpresa.tsx` y las pruebas `sectores`, `perfilEmpresa` y `cuentaBancaria` (sus casos PW-43, PW-44, PW-54, PW-55 y PW-56 se portaron a `configuracionEmpresa.test.tsx` y `configuracionAdmin.test.tsx`). `repositoriosEmpresa.ts` se conserva porque lo usan otras pantallas.
 
-**Toca archivos de M05:** `AdminCatalogPage.tsx` pierde la pestaña «Sectores»; `?tab=sectores` y `?vista=sectores` redirigen a `/admin/configuracion?tab=sectores`. `adminConfigRepo.update` ahora acepta un parcial y arma el cuerpo solo con las claves definidas.
+**Toca archivos de M05:** `AdminCatalogPage.tsx` pierde la pestaña temporal «Sectores» (que solo debía quedar hasta M15; ya no existe en Servicios) junto con `AdminSectores.tsx` y `BotonNuevo.tsx` (que solo la usaba; se quitaron sus dos aserciones en `gestion.test.tsx`, PW-54, y la cobertura del botón «Nuevo sector» por capacidad quedó en `configuracionAdmin.test.tsx`). Solo queda un redirect para enlaces viejos: `?tab=sectores` y `?vista=sectores` redirigen a `/admin/configuracion?tab=sectores`. `adminConfigRepo.update` ahora acepta un parcial y arma el cuerpo solo con las claves definidas.
 
 ## Contrato y línea base
 
@@ -37,7 +37,7 @@ Sin cambios de contrato: se usa `contrato/openapi.yaml` tal como llegó en M08 (
 | `npx vitest run` | 45 archivos, 797 pruebas | 44 archivos, 823 pruebas |
 | `npm run build` | correcto | correcto |
 
-`configuracionAdmin.test.tsx` (14 pruebas) y `configuracionEmpresa.test.tsx` (17) son nuevos. Se ajustaron `perfilesAdmin.test.tsx` (fila Configuración con «Guardar cambios» y área nueva «Sectores»), `permisos.test.tsx`, `entrega.test.tsx`, `marco.test.tsx` y `vistas.test.tsx` por las rutas nuevas. La suite completa pasó una vez con el código final; no se repitió tres veces como en M08.
+`configuracionAdmin.test.tsx` (14 pruebas) y `configuracionEmpresa.test.tsx` (17) son nuevos. Se ajustaron `perfilesAdmin.test.tsx` (fila Configuración con «Guardar cambios» y área nueva «Sectores»), `permisos.test.tsx`, `entrega.test.tsx`, `marco.test.tsx` y `vistas.test.tsx` por las rutas nuevas. La suite completa pasó **3 veces seguidas** con el código final (44 archivos, 823 pruebas, sin fallos).
 
 ## Verificación visual
 
@@ -76,7 +76,7 @@ Diferencia de píxeles (informativa) a 1440 / 390 px: V01 0,8 / 3,9 · V02 sin c
 
 ## Limpieza posible (no incluida)
 
-Quedaron sin uso `FormularioEntidad`, `BotonNuevo`, `HistorialBitacora` y otras piezas de `src/features/admin/components` que usaban `AdminSectores` y `AdminConfigPage`. No se borraron para no mezclar limpieza con el módulo.
+Pueden haber quedado sin uso otras piezas que usaban `AdminConfigPage` (`FormularioEntidad` sigue en uso por `UsuariosEmbebido`). No se borraron para no mezclar limpieza con el módulo.
 
 ## Prueba de humo
 
