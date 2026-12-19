@@ -66,7 +66,14 @@ function Contenido({ periodo }: { periodo: Periodo }) {
             color: 'info',
             valor: porcentaje(m.punctuality.rate),
             etiqueta: 'Puntualidad',
-            sub: `${m.punctuality.onTime} de ${m.punctuality.measured} a tiempo`,
+            sub: (
+              <>
+                {m.punctuality.onTime} de {m.punctuality.measured} a tiempo
+                <small style={{ display: 'block', marginTop: 2, fontWeight: 400, opacity: 0.8 }}>
+                  Tolerancia: {m.punctualityToleranceMinutes} min
+                </small>
+              </>
+            ),
             tonoSub: 'neu',
           },
           {

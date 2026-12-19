@@ -41,18 +41,18 @@ Capturas lado a lado en `docs/m11-comparacion/`. Diferencia de píxeles: V05 1,2
 
 ## Diferencias con el prototipo
 
-1. Conservé, sin que el HTML los muestre, la nota de la categoría congelada (descripción de «Por categoría»), «Por método de pago» (solo si la API lo trae) y «Reembolsado: …» bajo el ingreso bruto (solo si hubo reembolsos). Ver consultas 1 a 3.
-2. Quité la tolerancia de puntualidad del texto del mosaico (el prototipo dice solo «6 de 7 a tiempo») y los enlaces «Catálogo» y «Reseñas» de las tarjetas. Ver consultas 4 y 5.
+1. Conservé, sin que el HTML los muestre, la nota de la categoría congelada (descripción de «Por categoría»), «Por método de pago» (solo si la API lo trae) y «Reembolsado: …» bajo el ingreso bruto (solo si hubo reembolsos). Aprobado (consultas 1 a 3).
+2. Bajo el mosaico de puntualidad va una nota pequeña «Tolerancia: N min» con el valor real de la API (consulta 4). No están los enlaces «Catálogo» y «Reseñas» de las tarjetas (consulta 5).
 3. Las fechas de Reportes son `<input type="date">` del navegador, como en el HTML.
 
-## Consultas para Randy
+## Alcance del cambio a dos decimales
 
-1. **Nota del nombre congelado** (PW-49: «Cada reserva cuenta con el nombre que tenía la categoría al reservarse…»). El HTML no la muestra; una prueba vieja la exige. Hoy va como descripción de «Por categoría» (suma unos 50 px en el teléfono). ¿Se queda, se mueve a un ícono de ayuda o se quita?
-2. **«Por método de pago»** existía y el HTML no lo trae. Hoy sale como tarjeta debajo de la tabla por categoría, solo si la API devuelve filas. ¿Se queda?
-3. **«Reembolsado»** (columna y subtítulo del ingreso bruto) no está en el diseño. Hoy solo aparece como subtítulo cuando el reembolso es mayor que cero. ¿Se queda?
-4. **Tolerancia de puntualidad** («tolerancia N min» en el mosaico). Se quitó para igualar el texto del HTML; el dato sigue en la API. ¿Lo devolvemos al subtítulo?
-5. **Enlaces «Catálogo» y «Reseñas»** en las tarjetas de Métricas: el HTML no los trae y ambas secciones están en el menú. ¿Se quedan fuera?
+Solo afecta a M11. Se cambiaron únicamente `MetricsView.tsx` y `AdminReportsPage.tsx` de `formatCurrencyRD` («RD$ 12,500») a `dineroRD` («RD$12,500.00»); `formatCurrencyRD` no se modificó, así que ninguna otra pantalla cambió de formato. `dineroRD` ya lo usaban las pantallas rehechas antes (Dashboard, Reservas, Catálogo, Empresas, Usuarios, Personal y Servicios). Siguen con `formatCurrencyRD` las pantallas de Finanzas (`FinancesView`, `AdminFinancesPage` y sus paneles de ajustes y liquidación), que aún no se rehacen: ahí el formato viejo se conserva hasta su módulo.
 
 ## Consultas resueltas
 
-Ninguna todavía.
+1. **Nota del nombre congelado:** se conserva.
+2. **«Por método de pago»:** se conserva.
+3. **«Reembolsado»:** se conserva.
+4. **Tolerancia de puntualidad:** se devuelve como nota pequeña «Tolerancia: N min» bajo el mosaico de puntualidad, con el valor real de la API (prueba incluida).
+5. **Enlaces «Catálogo» y «Reseñas»:** quedan fuera.

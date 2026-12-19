@@ -263,6 +263,7 @@ describe('M11 · Reportes del administrador (V01 a V04)', () => {
 const METRICAS = ejemplo('GET', '/empresa/metricas', {
   ingresosBrutosCentavos: 2825000,
   ingresosNetosCentavos: 2401250,
+  toleranciaPuntualidadMinutos: 20,
   reservasPagadas: 7,
   ticketPromedioCentavos: 403571,
   serviciosPorCategoria: [
@@ -290,6 +291,7 @@ describe('M11 · Métricas de la empresa (V05)', () => {
     expect(screen.getByText('por reserva pagada')).toBeInTheDocument();
     expect(screen.getByText('86%')).toBeInTheDocument();
     expect(screen.getByText('6 de 7 a tiempo')).toBeInTheDocument();
+    expect(screen.getByText('Tolerancia: 20 min')).toBeInTheDocument();
     expect(screen.getByText('40%')).toBeInTheDocument();
     expect(screen.getByText('2 de 5 hogares')).toBeInTheDocument();
 
