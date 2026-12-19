@@ -235,9 +235,9 @@ describe('PW-38 · El detalle se abre en un panel lateral con el historial de la
       }),
     });
     abrir(<AdminReviewsPage />, `/admin/resenas?id=${ID}`);
-    expect(await screen.findByText(/Motivo del reporte: El comentario insulta/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Motivo del reporte de la empresa:/))[0].parentElement).toHaveTextContent('El comentario insulta');
     expect(screen.getByRole('dialog')).toHaveTextContent('El comentario insulta a la trabajadora');
-    expect(screen.getByRole('dialog')).toHaveTextContent('Ocultar reseña');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Ocultar');
   });
 });
 

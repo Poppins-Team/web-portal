@@ -97,6 +97,44 @@ describe('HTTP Client (headers, Idempotency-Key y 401)', () => {
     expect(headers['Content-Type']).toBe('application/json');
   });
 
+  /** `fetch` que no responde hasta que se cancela su `signal`. */
+  const colgado = () =>
+    vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_, rechazar) => init!.signal!.addEventListener('abort', () => rechazar(new DOMException('cancelada', 'AbortError'))))
+    );
+
+  it('un GET cancelado por quien llama no se reintenta', async () => {
+    const fetchMock = colgado();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const control = new AbortController();
+    const pedido = apiClient.get('/admin/empresas', { skipAuth: true, signal: control.signal });
+    const rechazo = expect(pedido).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    control.abort();
+    await rechazo;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('con un signal externo se mantiene el límite de 20 s (y el reintento del GET)', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = colgado();
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      const control = new AbortController();
+      const rechazo = expect(apiClient.get('/admin/empresas', { skipAuth: true, signal: control.signal })).rejects.toMatchObject({ codigo: 'sin_conexion' });
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(20_000);
+      await rechazo;
+      expect(control.signal.aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('notifica expiración de sesión cuando la API responde 401', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

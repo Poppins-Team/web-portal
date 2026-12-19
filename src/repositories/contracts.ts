@@ -19,6 +19,7 @@ import type {
   NewStaffInput,
   Page,
   ReviewItem,
+  ReviewSummary,
   Staff,
   StaffDetail,
   TicketType,
@@ -116,9 +117,18 @@ export interface IFinanceRepository {
   exportMetricsCsv(range?: { from?: string; to?: string }): Promise<string>;
 }
 
+export interface ConsultaResenas {
+  pagina?: number;
+  limite?: number;
+  /** Se puede pedir más de una (BE-012): «1–2 estrellas» envía 1 y 2. */
+  calificacion?: number[];
+  orden?: 'fecha' | 'calificacion';
+  direccion?: 'asc' | 'desc';
+}
+
 export interface IReviewRepository {
-  list(params?: { pagina?: number; limite?: number }): Promise<Page<ReviewItem>>;
-  report(id: string): Promise<void>;
+  list(params?: ConsultaResenas): Promise<Page<ReviewItem> & { summary: ReviewSummary }>;
+  report(id: string, motivo: string): Promise<void>;
 }
 
 export interface ICompanyTicketRepository {

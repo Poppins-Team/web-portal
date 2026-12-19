@@ -1,5 +1,5 @@
-import type { Page, ReviewItem } from '@/types';
-import { IReviewRepository } from './contracts';
+import type { Page, ReviewItem, ReviewSummary } from '@/types';
+import { ConsultaResenas, IReviewRepository } from './contracts';
 import { apiClient, clampPageLimit, construirRuta, RUTAS } from '@/lib/api';
 import type { Respuesta } from '@/lib/api/tipos';
 import { fechaSD } from '@/utils/dates';
@@ -11,9 +11,15 @@ type ApiResenas = Respuesta<'/empresa/resenas', 'get'>;
  * reserva, la fecha, la calificación, el comentario y las etiquetas (WEB-021).
  */
 export class ReviewRepository implements IReviewRepository {
-  async list(params?: { pagina?: number; limite?: number }): Promise<Page<ReviewItem>> {
+  async list(params?: ConsultaResenas): Promise<Page<ReviewItem> & { summary: ReviewSummary }> {
     const res = await apiClient.get<ApiResenas>(construirRuta(RUTAS.empresaResenas), {
-      query: { pagina: params?.pagina ?? 1, limite: clampPageLimit(params?.limite ?? 50) },
+      query: {
+        calificacion: params?.calificacion,
+        orden: params?.orden,
+        direccion: params?.direccion,
+        pagina: params?.pagina ?? 1,
+        limite: clampPageLimit(params?.limite ?? 50),
+      },
     });
     return {
       items: res.elementos.map((r) => ({
@@ -29,12 +35,13 @@ export class ReviewRepository implements IReviewRepository {
       page: res.pagina,
       limit: res.limite,
       total: res.total,
+      summary: { average: res.resumen.promedio, total: res.resumen.total, byStars: res.resumen.porEstrellas },
     };
   }
 
-  /** El contrato no recibe motivo (llega con la ORDEN-ALAN-WEB-4). */
-  async report(id: string): Promise<void> {
-    await apiClient.post(construirRuta(RUTAS.empresaResenaReportar, { id }), {}, {
+  /** El motivo (3 a 500 caracteres) lo ve el administrador al moderar. */
+  async report(id: string, motivo: string): Promise<void> {
+    await apiClient.post(construirRuta(RUTAS.empresaResenaReportar, { id }), { motivo }, {
       idempotencyKey: true,
     });
   }
