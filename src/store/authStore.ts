@@ -21,6 +21,9 @@ export interface CompanyAuthUser {
   role: 'responsable';
   empresa: YoEmpresaSummary | null;
   telefono: string | null;
+  /** «Miembro desde» (BE-001) y estado de la cuenta, de `GET /yo`. */
+  fechaCreacion?: string;
+  estadoCuenta?: string;
   versionPoliticaVigente?: string;
   versionPoliticaAceptada?: string;
 }
@@ -54,6 +57,8 @@ export function mapYoToCompanyUser(yo: YoResponse): CompanyAuthUser {
     role: 'responsable',
     empresa: yo.empresa ?? null,
     telefono: yo.telefono ?? null,
+    fechaCreacion: yo.fechaCreacion,
+    estadoCuenta: yo.estadoCuenta,
     versionPoliticaVigente: yo.versionPoliticaVigente,
     versionPoliticaAceptada: yo.versionPoliticaAceptada,
   };
