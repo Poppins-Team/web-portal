@@ -453,13 +453,14 @@ describe('PW-82 · Moderar una reseña pide motivo', () => {
     });
     abrir(<AdminReviewsPage />, '/admin/resenas');
     fireEvent.click(await screen.findByRole('button', { name: 'Ocultar' }));
-    const d = dialogo('Ocultar la reseña de Limpieza Brillante');
-    expect(within(d).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent('Los hogares dejan de ver la reseña');
-    fireEvent.click(within(d).getByRole('button', { name: 'Ocultar' }));
-    expect(await within(d).findByText('Escribe el motivo: queda en la bitácora.')).toBeInTheDocument();
+    const d = dialogo('Motivo del cambio');
+    expect(d).toHaveTextContent('Vas a ocultar la reseña de Limpieza Brillante: sale de la reputación y del perfil público.');
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar con este motivo' }));
+    expect(await within(d).findByText('Escribe el motivo: al menos 5 caracteres.')).toBeInTheDocument();
     expect(peticiones('POST')).toHaveLength(0);
 
-    confirmar('Ocultar la reseña de Limpieza Brillante', 'Ocultar', 'Lenguaje ofensivo hacia el personal');
+    fireEvent.change(within(d).getByRole('textbox'), { target: { value: 'Lenguaje ofensivo hacia el personal' } });
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar con este motivo' }));
     await waitFor(() => expect(peticiones('POST', '/moderar')).toHaveLength(1));
     expect(peticiones('POST', '/moderar')[0].cuerpo).toEqual({ estado: 'oculta', motivo: 'Lenguaje ofensivo hacia el personal' });
   });

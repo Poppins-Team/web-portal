@@ -6,7 +6,7 @@ import { buildQueryString } from './mappers';
 export const TIEMPO_MAXIMO_MS = 20_000;
 
 export interface RequestOptions {
-  query?: Record<string, string | number | boolean | undefined | null>;
+  query?: Record<string, string | number | boolean | readonly number[] | undefined | null>;
   headers?: Record<string, string>;
   /** Si es true genera un UUID automáticamente; si es string usa ese valor. */
   idempotencyKey?: boolean | string;
@@ -52,17 +52,21 @@ function createTimeoutSignal(externalSignal?: AbortSignal): {
   signal: AbortSignal | undefined;
   cleanup: () => void;
 } {
-  if (externalSignal) {
-    return { signal: externalSignal, cleanup: () => {} };
-  }
   if (typeof AbortController === 'undefined') {
     return { signal: undefined, cleanup: () => {} };
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIEMPO_MAXIMO_MS);
+  // La cancelación de quien llama se suma al tiempo máximo.
+  const cancelar = () => controller.abort();
+  if (externalSignal?.aborted) cancelar();
+  externalSignal?.addEventListener('abort', cancelar);
   return {
     signal: controller.signal,
-    cleanup: () => clearTimeout(timer),
+    cleanup: () => {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener('abort', cancelar);
+    },
   };
 }
 
@@ -182,6 +186,8 @@ async function performRequest<T>(
       return (await response.json()) as T;
     } catch (err) {
       if (err instanceof ApiError) throw err;
+      // Cancelada por quien llama: no se reintenta.
+      if (options.signal?.aborted) throw err;
       if (attempt < maxAttempts) continue;
       throw new ApiError({
         status: 0,

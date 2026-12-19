@@ -7,6 +7,8 @@ import { cn } from "@/utils/cn";
 interface PedirMotivoProps {
   isOpen: boolean;
   accion: string;
+  /** Línea aparte, bajo el texto, con lo que hará el cambio. */
+  efecto?: string;
   onGuardar: (motivo: string) => void;
   onCancelar: () => void;
 }
@@ -14,6 +16,7 @@ interface PedirMotivoProps {
 export const PedirMotivo: React.FC<PedirMotivoProps> = ({
   isOpen,
   accion,
+  efecto,
   onGuardar,
   onCancelar,
 }) => {
@@ -45,7 +48,12 @@ export const PedirMotivo: React.FC<PedirMotivoProps> = ({
       icon={<NotebookPen />}
       variant="primary"
       title="Motivo del cambio"
-      description={`${accion}. El motivo queda en la bitácora de la empresa junto a tu nombre.`}
+      description={
+        <>
+          {`${accion}. El motivo queda en la bitácora de la empresa junto a tu nombre.`}
+          {efecto && <span style={{ display: 'block', marginTop: 6 }}>{efecto}</span>}
+        </>
+      }
       confirmLabel="Guardar con este motivo"
       onConfirm={handleConfirm}
       onCancel={onCancelar}

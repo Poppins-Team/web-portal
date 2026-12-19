@@ -1,165 +1,240 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { reviewRepository } from '@/repositories';
-import type { Page, ReviewItem } from '@/types';
-import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Flag } from 'lucide-react';
+import { PageHead } from '@/components/ui/PageHead';
+import { Estrellas } from '@/components/ui/Estrellas';
+import { Badge } from '@/components/ui/Badge';
+import { FiltrosEstado } from '@/components/ui/FiltrosEstado';
+import { SelectFiltro } from '@/components/ui/TarjetaFiltros';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Paginador, TAMANO_PAGINA } from '@/components/ui/Paginador';
-import { formatDateShort } from '@/utils/format';
-import { showToast } from '@/utils/toast';
+import { EsqueletoPagina } from '@/components/ui/EsqueletoPagina';
+import { useContadoresEstado } from '@/hooks/useContadoresEstado';
+import { useFiltrosUrl } from '@/hooks/useFiltrosUrl';
+import { useListaServidor } from '@/features/admin/hooks';
+import { reviewRepository } from '@/repositories';
+import { RESTRICCIONES } from '@/lib/api/restricciones';
 import { getErrorMessage } from '@/lib/api';
-import { useSoloLectura } from '@/store/authStore';
+import { useAuthStore, useSoloLectura } from '@/store/authStore';
+import { fechaLarga } from '@/utils/formato';
+import { showToast } from '@/utils/toast';
+import { cn } from '@/utils/cn';
+import type { ReviewItem, ReviewSummary } from '@/types';
 
-type RatingFilter = 'todas' | 5 | 4 | 3 | 'bajas';
+/** Chip → calificaciones que se piden (BE-012). «1–2 estrellas» pide las dos. */
+const CALIFICACIONES: Record<string, number[] | undefined> = { '': undefined, '5': [5], '4': [4], '3': [3], '12': [1, 2] };
+const CHIPS: Array<[string, string]> = [
+  ['', 'Todas'],
+  ['5', '5 estrellas'],
+  ['4', '4 estrellas'],
+  ['3', '3 estrellas'],
+  ['12', '1–2 estrellas'],
+];
+const ORDEN: Array<[string, string]> = [
+  ['', 'Más recientes'],
+  ['mejor', 'Mejor calificación'],
+  ['peor', 'Menor calificación'],
+];
+const POR_DEFECTO = { calificacion: '', orden: '', pagina: '1' };
 
-const ESTADO_RESENA: Record<ReviewItem['status'], string> = {
-  visible: 'Visible',
-  reportada: 'Reportada',
-  oculta: 'Oculta',
+const Resumen: React.FC<{ resumen: ReviewSummary }> = ({ resumen }) => {
+  const { average, total, byStars } = resumen;
+  return (
+    <section className="card" style={{ marginBottom: 16 }}>
+      <div className="cb" style={{ padding: '18px 20px', display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ fontSize: 38, fontWeight: 700, color: 'var(--wine)', lineHeight: 1 }}>{total > 0 ? average.toFixed(1) : '—'}</div>
+        <div>
+          <Estrellas valor={total > 0 ? average : 0} />
+          <div className="muted" style={{ fontSize: 12, marginTop: 3 }}>
+            Calificación de la empresa · {total} {total === 1 ? 'reseña' : 'reseñas'}
+          </div>
+        </div>
+        <div style={{ flex: 1, minWidth: 240, maxWidth: 420, padding: '8px 10px' }}>
+          {([5, 4, 3, 2, 1] as const).map((n) => (
+            <div key={n} style={{ display: 'grid', gridTemplateColumns: '74px 1fr 22px', gap: 8, alignItems: 'center', fontSize: 11.5, margin: '3px 0' }}>
+              <span style={{ whiteSpace: 'nowrap' }}>
+                {n} {n === 1 ? 'estrella' : 'estrellas'}
+              </span>
+              <div className="bar">
+                <span style={{ width: `${total > 0 ? (byStars[n] / total) * 100 : 0}%` }} />
+              </div>
+              <span className="muted">{byStars[n]}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 };
 
-/**
- * W09 · Reseñas de la empresa. La lista viene paginada de `GET /empresa/resenas`; el contrato no
- * trae autor ni servicio, solo código de reserva, fecha, calificación, comentario y etiquetas.
- * El filtro por estrellas se aplica sobre la página cargada; no se calculan promedios en el navegador.
- */
-export const ReviewsView: React.FC = () => {
-  const navigate = useNavigate();
-  const soloLectura = useSoloLectura();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [pagina, setPagina] = useState(1);
-  const [data, setData] = useState<Page<ReviewItem> | null>(null);
-  const [filter, setFilter] = useState<RatingFilter>('todas');
-  const [sort, setSort] = useState<'recientes' | 'mejor' | 'peor'>('recientes');
-  const [reporting, setReporting] = useState<string | null>(null);
+/** M12-P01 · Reportar. El motivo es obligatorio; sus límites son los del contrato. */
+const DialogoReportar: React.FC<{ resena: ReviewItem; onCerrar: () => void; onHecho: () => void }> = ({ resena, onCerrar, onHecho }) => {
+  const limites = RESTRICCIONES['POST /empresa/resenas/{id}/reportar'].campos.motivo;
+  const [motivo, setMotivo] = useState('');
+  const [invalido, setInvalido] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const id = React.useId();
 
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      setData(await reviewRepository.list({ pagina, limite: TAMANO_PAGINA }));
-    } catch (err) {
-      setError(getErrorMessage(err, 'No fue posible cargar las reseñas.'));
-    } finally {
-      setLoading(false);
+  const reportar = async () => {
+    const texto = motivo.trim();
+    if (texto.length < limites.minLargo) {
+      setInvalido(true);
+      return;
     }
-  }, [pagina]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const visible = useMemo(() => {
-    const list = (data?.items ?? []).filter((r) => {
-      if (filter === 'todas') return true;
-      if (filter === 'bajas') return r.rating <= 2;
-      return r.rating === filter;
-    });
-    return [...list].sort((a, b) => {
-      if (sort === 'mejor') return b.rating - a.rating || b.date.localeCompare(a.date);
-      if (sort === 'peor') return a.rating - b.rating || b.date.localeCompare(a.date);
-      return b.date.localeCompare(a.date);
-    });
-  }, [data, filter, sort]);
-
-  const handleReport = async (id: string) => {
-    if (!window.confirm('¿Reportar esta reseña para que Poppins la revise?')) return;
     try {
-      setReporting(id);
-      await reviewRepository.report(id);
-      showToast('Reseña reportada. El equipo de Poppins la revisará.', 'success');
-      await load();
+      setEnviando(true);
+      await reviewRepository.report(resena.id, texto);
+      showToast('Reportamos la reseña.', 'success');
+      onHecho();
     } catch (err) {
       showToast(getErrorMessage(err, 'No se pudo reportar la reseña.'), 'error');
-    } finally {
-      setReporting(null);
+      setEnviando(false);
     }
   };
 
-  if (loading && !data) return <LoadingSkeleton rows={5} />;
-  if (error || !data) return <ErrorState message={error ?? 'No fue posible cargar las reseñas.'} onRetry={load} />;
+  return (
+    <ConfirmDialog
+      isOpen
+      icon={<Flag />}
+      title={`Reportar la reseña de ${resena.bookingCode}`}
+      description="Poppins revisa el reporte; la reseña sigue visible y contando mientras tanto."
+      confirmLabel="Reportar"
+      isLoading={enviando}
+      onConfirm={() => void reportar()}
+      onCancel={onCerrar}
+    >
+      <div className="field">
+        <label htmlFor={id}>
+          Motivo <span className="req">*</span>
+        </label>
+        <textarea
+          id={id}
+          className={cn('inp', invalido && 'err')}
+          aria-invalid={invalido}
+          maxLength={limites.maxLargo}
+          placeholder="Ej.: El comentario no corresponde al servicio que hicimos."
+          value={motivo}
+          onChange={(e) => {
+            setMotivo(e.target.value);
+            setInvalido(false);
+          }}
+        />
+      </div>
+    </ConfirmDialog>
+  );
+};
 
-  const chips: { value: RatingFilter; label: string }[] = [
-    { value: 'todas', label: 'Todas' },
-    { value: 5, label: '5 ★' },
-    { value: 4, label: '4 ★' },
-    { value: 3, label: '3 ★' },
-    { value: 'bajas', label: '1–2 ★' },
-  ];
+/**
+ * M12-V02 · Reseñas de la empresa. Resumen (BE-012: promedio, total y distribución de las no ocultas), chips por estrellas con el
+ * `total` real de cada filtro, orden y página del servidor, todo en la URL. El contrato no trae autor ni servicio.
+ */
+export const ReviewsView: React.FC = () => {
+  const soloLectura = useSoloLectura();
+  const idEmpresa = useAuthStore((s) => s.user?.empresa?.idEmpresa);
+  const { filtros, fijar } = useFiltrosUrl(POR_DEFECTO);
+  const calificacion = filtros.calificacion in CALIFICACIONES ? filtros.calificacion : '';
+  const orden = filtros.orden === 'mejor' || filtros.orden === 'peor' ? filtros.orden : '';
+  const pagina = Math.max(1, Number(filtros.pagina) || 1);
+  const [reportando, setReportando] = useState<ReviewItem | null>(null);
+
+  const lista = useListaServidor<ReviewItem, Awaited<ReturnType<typeof reviewRepository.list>>>(
+    () =>
+      reviewRepository.list({
+        calificacion: CALIFICACIONES[calificacion],
+        orden: orden ? 'calificacion' : undefined,
+        direccion: orden === 'mejor' ? 'desc' : orden === 'peor' ? 'asc' : undefined,
+        pagina,
+        limite: TAMANO_PAGINA,
+      }),
+    [calificacion, orden, pagina].join('|')
+  );
+
+  const { contadores } = useContadoresEstado({
+    estados: CHIPS.map(([valor]) => valor),
+    clave: `empresa-resenas|${idEmpresa}`,
+    consultar: async (chip) => (await reviewRepository.list({ calificacion: CALIFICACIONES[chip], pagina: 1, limite: 1 })).total,
+  });
+
+  const data = lista.data;
+
+  if (lista.loading && !data) return <EsqueletoPagina tipo="tabla" />;
 
   return (
-    <div className="proto-pane">
-      <div className="filterbar" style={{ alignItems: 'center' }}>
-        {chips.map((c) => (
-          <div
-            key={String(c.value)}
-            className={`fchip ${filter === c.value ? 'on' : ''}`}
-            onClick={() => setFilter(c.value)}
-            role="button"
-            tabIndex={0}
-          >
-            {c.label}
-          </div>
-        ))}
-        <select
-          className="fselect"
-          style={{ marginLeft: 'auto' }}
-          value={sort}
-          onChange={(e) => setSort(e.target.value as typeof sort)}
-          aria-label="Ordenar reseñas"
-        >
-          <option value="recientes">Más recientes</option>
-          <option value="mejor">Mejor calificación</option>
-          <option value="peor">Menor calificación</option>
-        </select>
+    <>
+      <PageHead titulo="Reseñas" subtitulo="Reseñas de tus servicios" />
+
+      {data && !lista.error && <Resumen resumen={data.summary} />}
+
+      <div className="toolbar">
+        <FiltrosEstado
+          opciones={CHIPS.map(([valor, etiqueta]) => ({ valor, etiqueta, contador: contadores[valor] ?? null }))}
+          valor={calificacion}
+          onCambiar={(v) => fijar({ calificacion: v })}
+        />
+        <span className="sp" />
+        <SelectFiltro valor={orden} opciones={ORDEN} etiquetaAria="Ordenar reseñas" onCambiar={(v) => fijar({ orden: v })} />
       </div>
 
-      <div className="proto-card">
-        <div className="cardhead">
-          <div className="t">Reseñas de tus servicios</div>
-          <div className="proto-muted">{data.total} en total</div>
-        </div>
-        {visible.length === 0 ? (
-          <div className="proto-muted" style={{ textAlign: 'center', padding: 24 }}>
-            {data.total === 0 ? 'Aún no tienes reseñas.' : 'No hay reseñas con esta calificación en esta página.'}
-          </div>
+      <section className="card">
+        {lista.error || !data ? (
+          <ErrorState message={getErrorMessage(lista.error, 'No fue posible cargar las reseñas.')} onRetry={() => void lista.recargar()} />
+        ) : data.items.length === 0 ? (
+          <EmptyState title={!calificacion && data.total === 0 ? 'Aún no tienes reseñas' : 'Sin reseñas con este filtro'} description="" />
         ) : (
-          visible.map((r) => (
-            <div key={r.id} className="rev">
-              <div className="h">
-                <span
-                  style={{ color: 'var(--tang)', cursor: 'pointer', fontWeight: 600 }}
-                  onClick={() => navigate(`/empresa/reservas/${r.bookingId}`)}
-                  role="button"
-                  tabIndex={0}
-                >
-                  {r.bookingCode}
-                </span>
-                <span className="proto-rating" aria-label={`${r.rating} de 5 estrellas`}>
-                  {'★'.repeat(r.rating)}
-                  <span style={{ color: '#e6d6cf' }}>{'★'.repeat(5 - r.rating)}</span>
-                </span>
-              </div>
-              {r.comment ? <p>{r.comment}</p> : <p className="proto-muted">Sin comentario.</p>}
-              <div className="dt" style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
-                <span>{formatDateShort(r.date)}</span>
-                {r.tags.map((t) => (
-                  <span key={t} className="proto-badge b-info">{t}</span>
-                ))}
-                <span className="proto-badge b-ok" style={{ marginLeft: 'auto' }}>{ESTADO_RESENA[r.status]}</span>
-                {r.status === 'visible' && !soloLectura && (
-                  <button className="tbtn" disabled={reporting === r.id} onClick={() => handleReport(r.id)}>
-                    Reportar
-                  </button>
+          <>
+            {data.items.map((r) => (
+              <div key={r.id} className="review">
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    <Estrellas valor={r.rating} />
+                    <Link to={`/empresa/reservas/${r.bookingId}`} className="mono" style={{ fontWeight: 700, color: 'inherit' }}>
+                      {r.bookingCode}
+                    </Link>
+                    <span className="muted" style={{ fontSize: 11.5 }}>
+                      {fechaLarga(r.date)}
+                    </span>
+                    {r.status === 'reportada' && <Badge tono="warn">Reportada</Badge>}
+                    {r.status === 'oculta' && <Badge tono="neu">Oculta</Badge>}
+                  </div>
+                  {r.status === 'visible' && !soloLectura && (
+                    <button type="button" className="btn sm" onClick={() => setReportando(r)}>
+                      <Flag className="i14" />
+                      Reportar
+                    </button>
+                  )}
+                </div>
+                <p style={{ margin: '8px 0 0' }}>{r.comment ? r.comment : <span className="faint">Sin comentario.</span>}</p>
+                {r.tags.length > 0 && (
+                  <div className="chips" style={{ marginTop: 8 }}>
+                    {r.tags.map((t) => (
+                      <span key={t} className="chip">
+                        {t}
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
-            </div>
-          ))
+            ))}
+            {data.total > data.limit && (
+              <Paginador pagina={data.page} limite={data.limit} total={data.total} unidad="reseñas" onCambiar={(p) => fijar({ pagina: String(p) })} />
+            )}
+          </>
         )}
-        <Paginador pagina={data.page} limite={data.limit} total={data.total} onCambiar={setPagina} disabled={loading} />
-      </div>
-    </div>
+      </section>
+
+      {reportando && (
+        <DialogoReportar
+          resena={reportando}
+          onCerrar={() => setReportando(null)}
+          onHecho={() => {
+            setReportando(null);
+            void lista.recargar();
+          }}
+        />
+      )}
+    </>
   );
 };
 
