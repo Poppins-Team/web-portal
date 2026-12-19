@@ -168,6 +168,8 @@ mark{background:#FFE2D3;color:inherit;border-radius:3px;padding:0 1px}
 .tablewrap.ctr .tbl th.num,.tablewrap.ctr .tbl td.num{text-align:center}
 .tbl td .tv{display:contents}
 .tbl td.wrap{white-space:normal;min-width:200px}
+/* Auditoría: siete columnas con texto largo; las celdas parten línea para que quepan sin desplazamiento. */
+@media (min-width:721px){.tablewrap.bitacora .tbl th,.tablewrap.bitacora .tbl td{padding-left:10px;padding-right:10px;white-space:normal}.tablewrap.bitacora .tbl th:first-child,.tablewrap.bitacora .tbl td:first-child{padding-left:20px}.tablewrap.bitacora .tbl td.wrap{min-width:150px}}
 .tbl td .person{white-space:normal}
 .tbl tbody tr.click{cursor:pointer}
 .tbl tbody tr.click:hover td{background:#FFFBF8}
@@ -518,7 +520,7 @@ a.tile:hover{border-color:#E3CFC6;transform:translateY(-1px)}
 .cbx{width:16px;height:16px;accent-color:var(--wine);cursor:pointer}
 .diff s{color:var(--bad);text-decoration-color:rgba(184,48,74,.5)}
 .diff b{font-weight:600;color:var(--ink)}
-.diff svg.lucide{width:12px;height:12px;vertical-align:-2px;color:var(--faint)}
+.diff svg.lucide{display:inline;width:12px;height:12px;vertical-align:-2px;color:var(--faint)}
 .stretch{align-items:stretch!important}.stretch>.card,.stretch>section{height:100%}
 .diff{font-family:ui-monospace,Menlo,monospace;font-size:11px;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:6px 8px;white-space:pre-wrap}
 .cfgcard{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px 24px}

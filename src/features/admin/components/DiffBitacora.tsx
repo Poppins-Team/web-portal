@@ -21,7 +21,7 @@ export const DiffBitacora: React.FC<{ antes: string | null; despues: string | nu
   if (!a || !d) {
     return (
       <>
-        {antes || '—'} <ArrowRight className="i14" /> {despues || '—'}
+        {antes || '—'} <ArrowRight className="i14" style={{ display: 'inline', verticalAlign: '-2px' }} /> {despues || '—'}
       </>
     );
   }

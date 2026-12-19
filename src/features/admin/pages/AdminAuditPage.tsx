@@ -172,7 +172,7 @@ export const AdminAuditPage: React.FC = () => {
                 className="inp"
                 value={registro}
                 onChange={(e) => escribirRegistro(e.target.value)}
-                placeholder="Pega el identificador"
+                placeholder="Identificador"
                 aria-label="ID de registro"
                 aria-invalid={registroIncompleto}
               />
@@ -200,6 +200,7 @@ export const AdminAuditPage: React.FC = () => {
         ) : (
           <>
             <Tabla<AuditEvent>
+              className="bitacora"
               filas={lista.data.items}
               idFila={(e) => e.id}
               columnas={[
@@ -234,7 +235,7 @@ export const AdminAuditPage: React.FC = () => {
                     <>
                       <b>{e.label ?? '—'}</b>
                       <br />
-                      <span className="mono muted" style={{ fontSize: 11 }}>
+                      <span className="mono muted" style={{ display: 'inline-block', width: '18ch', whiteSpace: 'normal', wordBreak: 'break-all', fontSize: 11 }}>
                         {e.entityId ?? '—'}
                       </span>
                     </>
