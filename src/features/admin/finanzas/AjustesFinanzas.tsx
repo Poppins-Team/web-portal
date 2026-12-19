@@ -32,9 +32,12 @@ const LIQUIDACIONES: Array<[string, string]> = [
   ['por_liquidar', 'Por liquidar'],
   ['liquidada', 'Liquidada'],
 ];
-const ANULADOS: Array<[string, string]> = [
-  ['', 'Sin anular'],
-  ['true', 'Anulados'],
+/** Estado de anulación: «Sin anular» es el de por defecto (`anulado=false`); «Todos» no envía `anulado`; «Anulados» envía `anulado=true`. En la URL: sin parámetro, `todos` o `true`. */
+type VistaAnulado = '' | 'todos' | 'true';
+const ANULADOS: OpcionEstado[] = [
+  { valor: 'todos', etiqueta: 'Todos' },
+  { valor: '', etiqueta: 'Sin anular' },
+  { valor: 'true', etiqueta: 'Anulados' },
 ];
 
 /**
@@ -47,7 +50,8 @@ export const AjustesFinanzas: React.FC = () => {
   const puede = usePuede();
   const tipo = url.get('tipo') as '' | AdjustmentKind;
   const estadoLiquidacion = url.get('estadoLiquidacion') as '' | SettlementStatus;
-  const anulado = url.get('anulado') === 'true';
+  const anuladoUrl = url.get('anulado');
+  const anulado: VistaAnulado = anuladoUrl === 'true' || anuladoUrl === 'todos' ? anuladoUrl : '';
   const idEmpresa = url.get('idEmpresa');
   const desde = url.get('desde');
   const hasta = url.get('hasta');
@@ -56,7 +60,7 @@ export const AjustesFinanzas: React.FC = () => {
     adminAdjustmentRepo.list({
       tipo: t || undefined,
       estadoLiquidacion: estadoLiquidacion || undefined,
-      anulado: anulado ? 'true' : 'false',
+      anulado: anulado === 'todos' ? undefined : anulado === 'true' ? 'true' : 'false',
       idEmpresa,
       desde,
       hasta,
@@ -143,14 +147,14 @@ export const AjustesFinanzas: React.FC = () => {
   ];
 
   const items = lista.data?.items ?? [];
-  const hayFiltros = Boolean(tipo || estadoLiquidacion || anulado || idEmpresa || desde || hasta);
+  const hayFiltros = Boolean(tipo || estadoLiquidacion || anulado !== '' || idEmpresa || desde || hasta);
 
   return (
     <>
       <div className="toolbar">
         <FiltrosEstado opciones={opciones} valor={tipo} onCambiar={(v) => url.set({ tipo: v })} etiquetaAria="Filtrar por tipo" />
         <SelectFiltro valor={estadoLiquidacion} etiquetaAria="Liquidación" opciones={LIQUIDACIONES} onCambiar={(v) => url.set({ estadoLiquidacion: v })} />
-        <SelectFiltro valor={anulado ? 'true' : ''} etiquetaAria="Anulados" opciones={ANULADOS} onCambiar={(v) => url.set({ anulado: v })} />
+        <FiltrosEstado opciones={ANULADOS} valor={anulado} onCambiar={(v) => url.set({ anulado: v })} etiquetaAria="Filtrar por anulación" />
         {idEmpresa && <FiltroActivo etiqueta="Quitar filtro de empresa" onQuitar={() => url.set({ idEmpresa: undefined })} />}
         {desde && <FiltroActivo etiqueta="Quitar filtro «desde»" onQuitar={() => url.set({ desde: undefined })} />}
         {hasta && <FiltroActivo etiqueta="Quitar filtro «hasta»" onQuitar={() => url.set({ hasta: undefined })} />}
@@ -184,7 +188,9 @@ export const AjustesFinanzas: React.FC = () => {
         ) : (
           <>
             <Tabla columnas={columnas} filas={items} idFila={(a) => a.id} />
-            <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="ajustes" onCambiar={url.setPagina} />
+            {lista.data.total > lista.data.limit && (
+              <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="ajustes" onCambiar={url.setPagina} />
+            )}
           </>
         )}
       </section>

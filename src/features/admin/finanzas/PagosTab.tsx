@@ -275,7 +275,9 @@ export const PagosTab: React.FC<{ pendientes: number | null; alCambiarPendientes
         ) : (
           <>
             <Tabla columnas={columnas} filas={items} idFila={(p) => p.id} alAbrir={(p) => url.abrir(p.id)} />
-            <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="pagos" onCambiar={url.setPagina} />
+            {lista.data.total > lista.data.limit && (
+              <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="pagos" onCambiar={url.setPagina} />
+            )}
           </>
         )}
         {canManage && elegidos.length > 0 && (

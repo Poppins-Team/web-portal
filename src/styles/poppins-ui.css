@@ -227,6 +227,9 @@ mark{background:#FFE2D3;color:inherit;border-radius:3px;padding:0 1px}
 .inp::placeholder,.search input::placeholder,.drw textarea::placeholder,.dlg textarea::placeholder{color:#757575;opacity:1}
 .search .kbd{position:absolute;right:9px;font-size:10.5px;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:0 5px;line-height:17px;background:var(--soft)}
 .search .clear{position:absolute;right:6px;border:0;background:transparent;cursor:pointer;color:var(--muted);display:none;padding:4px;border-radius:6px}
+.search .clear svg{position:static;left:auto;color:inherit;pointer-events:none}
+.search .clear:hover{background:var(--soft)}
+.search input::-webkit-search-cancel-button,.search input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
 .search.has .clear{display:grid}
 .search.has .kbd{display:none}
 .search .busy{position:absolute;right:32px;width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--tang);border-radius:50%;animation:spin .7s linear infinite;display:none}

@@ -136,7 +136,9 @@ export const ReembolsosTab: React.FC<{ alCambiar: () => void }> = ({ alCambiar }
         ) : (
           <>
             <Tabla columnas={columnas} filas={items} idFila={(r) => r.id} />
-            <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="reembolsos" onCambiar={url.setPagina} />
+            {lista.data.total > lista.data.limit && (
+              <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="reembolsos" onCambiar={url.setPagina} />
+            )}
           </>
         )}
       </Tarjeta>

@@ -17,7 +17,7 @@ Rama `ui/poppins-pagos`, creada el 18-dic-2026 desde `origin/dev` (`e39e2e8`, qu
 - Periodo (Esta semana, Este mes, Todo el historial) que aplica `desde`/`hasta` a las métricas y a los pagos; «hasta» viaja como el día siguiente porque el contrato lo excluye. Franja «Neto por liquidar» con `resumen.netoPorLiquidarCentavos` (BE-014; puede ser negativo), chips Todas/Por liquidar/Liquidadas con número real, buscador por código (BE-009, desde 2 caracteres) y tabla con la fecha de liquidación.
 - **Exportar CSV (A01):** la ruta no ofrece `formato=csv`, así que se recorren todas las páginas (de 50) con los filtros activos y se descarga un solo archivo; sin pagos avisa y no descarga.
 
-**Otros:** `dineroRD` pone el signo antes de `RD$` en negativos; `DialogoReembolso` y `ESTADO_PAGO` pasaron de `PerfilEmpresaPaneles.tsx` (M08) a `finanzas/`; ruta nueva `adminReembolsoReintentar` y `adminFinanceRepo.retryRefund`; `financeRepository.listPayments` acepta `q` y rango y devuelve `netToSettle`.
+**Otros:** `dineroRD` escribe los negativos con el signo menos antes de `RD$`; `DialogoReembolso` y `ESTADO_PAGO` pasaron de `PerfilEmpresaPaneles.tsx` (M08) a `finanzas/`; ruta nueva `adminReembolsoReintentar` y `adminFinanceRepo.retryRefund`; `financeRepository.listPayments` acepta `q` y rango y devuelve `netToSettle`.
 
 ## Contrato y línea base
 
@@ -29,10 +29,10 @@ Sin cambios de contrato: BE-009, BE-014 y BE-017 ya están en `contrato/openapi.
 |---|---|---|
 | `npx tsc -b` | 0 errores | 0 errores |
 | `npx eslint src` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npx vitest run` | 47 archivos, 887 pruebas | 48 archivos, 905 pruebas |
+| `npx vitest run` | 47 archivos, 887 pruebas | 48 archivos, 907 pruebas |
 | `npm run build` | correcto | correcto |
 
-`pagosFinanzas.test.tsx` (nuevo, 16): filtros de la URL y contadores, nivel sin `finance_operations`, reembolso parcial (monto en centavos y tope), conciliación (ayer por defecto, fecha de la URL), reintento (motivo y 409), enlace `?vista=pendientes`, pestañas por capacidad, periodo y `hasta` del día siguiente, neto negativo, CSV de todas las páginas con filtros y `dineroRD` negativo. `ajustesAdmin.test.tsx` se reescribió para la interfaz nueva (selección y liquidación, ajustes, conciliación, «Liquidar solo ajustes»); `operaciones.test.ts` cubre la ruta de reintento. Nota: en la primera corrida de la línea base una prueba falló una vez y no se repitió en tres corridas siguientes.
+`pagosFinanzas.test.tsx` (nuevo, 16): filtros de la URL y contadores, nivel sin `finance_operations`, reembolso parcial (monto en centavos y tope), conciliación (ayer por defecto, fecha de la URL), reintento (motivo y 409), enlace `?vista=pendientes`, pestañas por capacidad, periodo y `hasta` del día siguiente, neto negativo, CSV de todas las páginas con filtros y `dineroRD` negativo. `ajustesAdmin.test.tsx` se reescribió para la interfaz nueva (selección y liquidación, ajustes, conciliación, «Liquidar solo ajustes») y suma las pruebas de los tres chips de anulación; `operaciones.test.ts` cubre la ruta de reintento. Nota: en la primera corrida de la línea base una prueba falló una vez y no se repitió en tres corridas siguientes.
 
 ## Comparación visual (1440 y 390 px, navegador sin interfaz, datos del prototipo)
 
@@ -40,20 +40,33 @@ Capturas lado a lado en `docs/m10-comparacion/` (V01 a V05 y P01 a P04). Diferen
 
 ## Diferencias con el prototipo
 
-1. El `Paginador` compartido muestra siempre «N elementos» al pie; el prototipo no lo trae (V01 a V05).
-2. P02 lleva un campo «Motivo» que el diálogo del prototipo no tiene (consulta 1).
-3. En los datos de prueba el prototipo muestra 5 filas con «Mostrando 1–8 de 22»; el portal muestra las filas reales y su total real.
+1. P02 lleva un campo «Motivo» que el diálogo del prototipo no tiene (consulta resuelta 1).
+2. En los datos de prueba el prototipo muestra 5 filas con «Mostrando 1–8 de 22»; el portal muestra las filas reales y su total real.
+3. Ajustes tiene tres chips de anulación (Todos, Sin anular, Anulados) donde el prototipo trae un selector «Sin anular / Anulados» (consulta resuelta 2).
+4. Sin pie de conteo del `Paginador` con una sola página (como en M09; consulta resuelta 3).
+
+## Consultas resueltas
+
+1. **Motivo al reintentar un reembolso:** aprobado el campo «Motivo» obligatorio (BE-017 exige 5 a 500 caracteres).
+2. **Anulados en Ajustes:** tres chips, **Todos** (no envía `anulado`), **Sin anular** (`anulado=false`, marcado por defecto) y **Anulados** (`anulado=true`), con el filtro en la URL (`anulado=todos` / `anulado=true`; sin parámetro es «Sin anular»). Prueba en `ajustesAdmin.test.tsx`.
+3. **Pie del paginador con una sola página:** oculto solo en M10 (Pagos, Ajustes, Reembolsos y Pagos e ingresos de la empresa), como en M09. El cambio al `Paginador` compartido queda para la limpieza final.
+4. **«Exportar CSV» de la empresa:** confirmado que pide las páginas **una a la vez** (bucle con `await`, nunca en paralelo) y con el **límite máximo del contrato**, 50 (`/empresa/pagos`, `limite` máximo 50). Ahora lo comprueba una prueba (un solo pedido en vuelo, páginas 1, 2 y 3 en orden, todas con `limite=50`). No hizo falta corregir el código.
+5. **Cambio de signo en `dineroRD`:** ver la sección siguiente.
+
+## Montos negativos en el resto del portal
+
+`dineroRD` ahora escribe los negativos con el signo menos tipográfico antes de «RD$» (por ejemplo «−RD$1,234.50»). Se eligió «−» (U+2212) y no el guion porque con el guion los mosaicos angostos partían «-» de «RD$» en dos líneas a 390 px; el signo menos no se parte. Pantallas que usan `dineroRD` con un neto que puede quedar negativo (un pago con reembolso mayor al neto, p. ej.) y que se revisaron con datos negativos a 1440 y 390 px, sin desbordes ni cortes:
+
+- Empresa: **Pagos e ingresos** (mosaico «Ingresos netos», franja «Neto por liquidar» y columna Neto), **Métricas** (subtítulo «… netos») y **Dashboard** (subtítulo «… netos»).
+- Administrador: **Pagos y liquidaciones** (columna Neto y diálogo «Confirmar liquidación»), **Reportes · Ingresos** (mosaico «Neto para empresas» y tabla por categoría).
+- Misma columna Neto en el panel de detalle del pago, el perfil de la empresa (pestaña Pagos y mosaico «Neto para la empresa») y el detalle de reserva (administrador y empresa): usan el mismo formateador y el mismo tipo de valor; no tenían datos negativos en la revisión.
+
+Los demás montos (totales de reserva, precios, comisiones, cobros) no son negativos.
+
+## Buscador (corrección aparte)
+
+El botón «Limpiar búsqueda» del componente compartido `Buscador` mostraba la X fuera del cuadro y, además, el navegador dibujaba su X azul nativa por ser `type="search"`. Causa: la regla `.search svg` (posición absoluta, `left: 11px`, pensada para la lupa) también alcanzaba al ícono X. Corregido en `poppins-ui.css` (el ícono del botón vuelve al flujo y se oculta la X nativa), lo que arregla todas las pantallas que usan ese buscador (Reservas, Personal, Usuarios del portal, Pagos y el rol de administrador). Los otros buscadores (selectores de sector) son campos de texto sin botón propio y no tenían el defecto.
 
 ## Consultas para Randy
 
-1. **Motivo al reintentar un reembolso:** BE-017 exige `motivo` (5 a 500 caracteres) pero el diálogo P02 no lo trae. Se agregó un campo «Motivo» obligatorio.
-2. **«Sin anular» en Ajustes:** el prototipo muestra ajustes anulados con la opción «Sin anular» marcada. Se siguió la etiqueta: por defecto se pide `anulado=false` y «Anulados» pide `true`; no hay forma de ver todos a la vez.
-3. **Párrafo explicativo de cargo y abono** sobre la tabla de Ajustes: se quitó porque el prototipo no lo trae.
-4. **Lo que existe y el diseño no muestra** (se conserva, no se borró): detalle `?id=` del pago, orden/dirección/empresa por URL, «Liquidar solo ajustes» con su resultado, y el botón de empresa en la tabla de Ajustes que filtra por ella.
-5. **Mosaicos de V01:** salen de `GET /admin/reportes/ingresos` y se ocultan sin `view_reports`.
-6. **Selectores de empresa** («Todas las empresas» y Nuevo ajuste) cargan todas las empresas en páginas de 50 (hasta 1000).
-7. **`dineroRD` con negativos:** ahora «-RD$200.00» (BE-014 y totales de liquidación negativos).
-8. **Archivo de M08 tocado:** `PerfilEmpresaPaneles.tsx` ahora importa el diálogo de reembolso desde `finanzas/`.
-9. **Franja «Neto por liquidar»:** usa la clase `card`; la clase `beout` del prototipo es una marca del backend.
-10. **Pie del `Paginador`** con una sola página: queda visible; el cambio al componente compartido se hará en la limpieza final.
-11. **Conciliación:** carga sola el día de ayer al entrar.
+Ninguna pendiente.

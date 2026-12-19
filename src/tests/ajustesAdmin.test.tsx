@@ -204,6 +204,39 @@ describe('PW-84 · Anular solo un ajuste por liquidar', () => {
     await waitFor(() => expect(within(screen.getByRole('table')).queryByRole('button', { name: /Anular/ })).not.toBeInTheDocument());
   });
 
+  it('tres chips de anulación: «Sin anular» (anulado=false) por defecto, «Todos» (sin anulado) y «Anulados» (anulado=true), también desde la URL', async () => {
+    sesionAdmin('finanzas');
+    api = instalarApiFalsa(base({ 'GET /admin/ajustes': () => pagina([ajuste()]) }));
+    abrir('/admin/pagos?tab=ajustes');
+    const grupo = await screen.findByRole('group', { name: 'Filtrar por anulación' });
+    await screen.findByRole('table');
+    const ultima = () => {
+      const lista = peticiones('GET', '/admin/ajustes').filter((p) => p.consulta.limite !== '1');
+      return lista[lista.length - 1].consulta;
+    };
+    expect(within(grupo).getByRole('button', { name: 'Sin anular' })).toHaveAttribute('aria-pressed', 'true');
+    expect(ultima().anulado).toBe('false');
+
+    fireEvent.click(within(grupo).getByRole('button', { name: 'Todos' }));
+    await waitFor(() => expect(ultima()).not.toHaveProperty('anulado'));
+    expect(within(screen.getByRole('group', { name: 'Filtrar por anulación' })).getByRole('button', { name: 'Todos' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Filtrar por anulación' })).getByRole('button', { name: 'Anulados' }));
+    await waitFor(() => expect(ultima().anulado).toBe('true'));
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Filtrar por anulación' })).getByRole('button', { name: 'Sin anular' }));
+    await waitFor(() => expect(ultima().anulado).toBe('false'));
+  });
+
+  it('el filtro de anulación viene de la URL', async () => {
+    sesionAdmin('finanzas');
+    api = instalarApiFalsa(base({ 'GET /admin/ajustes': () => pagina([ajuste({ anulado: true })]) }));
+    abrir('/admin/pagos?tab=ajustes&anulado=true');
+    const grupo = await screen.findByRole('group', { name: 'Filtrar por anulación' });
+    expect(within(grupo).getByRole('button', { name: 'Anulados' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(peticiones('GET', '/admin/ajustes').some((p) => p.consulta.anulado === 'true')).toBe(true));
+  });
+
   it('sin finance_adjustments no hay pestaña ni «Anular»', async () => {
     sesionAdmin('operaciones');
     api = instalarApiFalsa(base({ 'GET /admin/pagos': ejemploPagina('GET', '/admin/pagos') }));

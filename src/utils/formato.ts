@@ -1,7 +1,7 @@
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
 
 export const dineroRD = (n: number): string =>
-  (Number(n) < 0 ? '-' : '') + 'RD$' + Math.abs(Number(n)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  (Number(n) < 0 ? '\u2212' : '') + 'RD$' + Math.abs(Number(n)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const fechaLarga = (iso: string | null | undefined): string => {
   if (!iso) return '—';

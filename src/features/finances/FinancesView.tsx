@@ -202,7 +202,9 @@ export const FinancesView: React.FC = () => {
           ) : (
             <>
               <Tabla columnas={columnas} filas={items} idFila={(t) => t.id} alAbrir={(t) => navigate(`/empresa/reservas/${t.bookingId}`)} />
-              <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="pagos" onCambiar={url.setPagina} />
+              {lista.data.total > lista.data.limit && (
+                <Paginador pagina={lista.data.page} limite={lista.data.limit} total={lista.data.total} unidad="pagos" onCambiar={url.setPagina} />
+              )}
             </>
           )}
         </div>

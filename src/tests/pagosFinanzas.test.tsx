@@ -322,6 +322,23 @@ describe('M10-V05 · Pagos e ingresos de la empresa', () => {
         },
       })
     );
+    // Mide cuántas páginas del CSV (limite=50) están en vuelo a la vez: debe ser una sola, siempre.
+    const sinMedir = globalThis.fetch;
+    let enVuelo = 0;
+    let maxEnVuelo = 0;
+    globalThis.fetch = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
+      const esExport = String(entrada instanceof Request ? entrada.url : entrada).includes('limite=50');
+      if (esExport) {
+        enVuelo += 1;
+        maxEnVuelo = Math.max(maxEnVuelo, enVuelo);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      try {
+        return await sinMedir(entrada, init);
+      } finally {
+        if (esExport) enVuelo -= 1;
+      }
+    }) as typeof fetch;
     abrirEmpresa('/empresa/ingresos?estadoLiquidacion=por_liquidar');
     await screen.findByText('POP-1');
     fireEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
@@ -333,6 +350,10 @@ describe('M10-V05 · Pagos e ingresos de la empresa', () => {
     const exportadas = peticiones('GET', '/empresa/pagos').filter((p) => Number(p.consulta.limite) === 50);
     expect(exportadas.length).toBeGreaterThanOrEqual(3);
     expect(exportadas.every((p) => p.consulta.estadoLiquidacion === 'por_liquidar')).toBe(true);
+    // Una página a la vez y con el límite máximo del contrato (50): 120 pagos son exactamente 3 pedidos, en orden.
+    expect(maxEnVuelo).toBe(1);
+    expect(exportadas.map((p) => p.consulta.pagina)).toEqual(['1', '2', '3']);
+    expect(exportadas.every((p) => p.consulta.limite === '50')).toBe(true);
   });
 
   it('sin pagos que exportar avisa y no descarga nada', async () => {
@@ -348,8 +369,9 @@ describe('M10-V05 · Pagos e ingresos de la empresa', () => {
 });
 
 describe('dineroRD con montos negativos', () => {
-  it('pone el signo antes de RD$', () => {
-    expect(dineroRD(-200)).toBe('-RD$200.00');
+  it('pone el signo menos antes de RD$', () => {
+    // Signo menos (U+2212): no deja partir «−» de «RD$» en dos líneas en los mosaicos angostos.
+    expect(dineroRD(-200)).toBe('\u2212RD$200.00');
     expect(dineroRD(12500)).toBe('RD$12,500.00');
   });
 });
