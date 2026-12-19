@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Bell, Megaphone, Send } from 'lucide-react';
+import { Eye, Megaphone, Send } from 'lucide-react';
 import { PedirMotivo } from '@/components/ui/PedirMotivo';
+import { Tarjeta } from '@/components/ui/Tarjeta';
 import { getErrorMessage } from '@/lib/api';
 import { cn } from '@/utils/cn';
 import { showToast } from '@/utils/toast';
@@ -156,7 +157,7 @@ export const EnviarAviso: React.FC = () => {
               {mensaje.trim().length} de {MENSAJE_MAX}
             </div>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div>
             <button type="button" className="btn pri" disabled={enviando} onClick={pedirEnvio}>
               <Send className="i14" />
               Enviar aviso
@@ -165,35 +166,30 @@ export const EnviarAviso: React.FC = () => {
         </form>
       </section>
 
-      <section className="card" aria-label="Vista previa">
-        <div className="ch">
-          <div>
-            <h3>Vista previa</h3>
-            <div className="d">
-              Para: <span data-testid="aviso-para">{quien ?? 'escoge a quién le llega'}</span>
-            </div>
-          </div>
+      <Tarjeta titulo="Vista previa" icono={<Eye />}>
+        <div className="muted" style={{ fontSize: 11.5, marginBottom: 12 }}>
+          Para: <span data-testid="aviso-para">{quien ?? 'escoge a quién le llega'}</span>
         </div>
-        <div className="cb" style={{ display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <div className="phone">
+            <div style={{ fontSize: 10, opacity: 0.7, textAlign: 'center', marginBottom: 12 }}>En el teléfono</div>
             <div className="ntf" data-testid="aviso-push">
               <b>{titulo.trim() || 'Título'}</b>
-              <div>{mensaje.trim() || 'Mensaje'}</div>
+              <div className="muted" style={{ marginTop: 2, overflowWrap: 'anywhere' }}>{mensaje.trim() || 'Mensaje'}</div>
             </div>
           </div>
-          <div className="item" style={{ alignSelf: 'stretch' }} data-testid="aviso-bandeja">
-            <div className="it">
-              <Bell className="i14" />
-              {titulo.trim() || 'Título'}
-              <span className="r">
-                <span className="muted">Ahora</span>
-                <span className="unread" />
-              </span>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <div className="muted" style={{ fontSize: 11.5, marginBottom: 6 }}>En la bandeja de avisos</div>
+            <div className="item" style={{ flexDirection: 'row', gap: 10 }} data-testid="aviso-bandeja">
+              <span className="unread" />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{titulo.trim() || 'Título'}</div>
+                <div className="muted" style={{ fontSize: 11.5 }}>Ahora</div>
+              </div>
             </div>
-            <div style={{ fontSize: 12 }}>{mensaje.trim() || 'Mensaje'}</div>
           </div>
         </div>
-      </section>
+      </Tarjeta>
 
       <PedirMotivo
         isOpen={confirmando}

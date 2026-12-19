@@ -268,13 +268,15 @@ export const CompanyTicketsView: React.FC = () => {
         <div className="md">
           <section className="card" aria-label="Tickets">
             <div className="ch">
-              <Buscador
-                valor={q}
-                onBuscar={(texto) => poner({ q: texto, p: undefined, id: undefined })}
-                etiqueta="Buscar tickets"
-                placeholder="Código o tipo de ticket…"
-                ocupado={loading && Boolean(q)}
-              />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <Buscador
+                  valor={q}
+                  onBuscar={(texto) => poner({ q: texto, p: undefined, id: undefined })}
+                  etiqueta="Buscar tickets"
+                  placeholder="Código o tipo de ticket…"
+                  ocupado={loading && Boolean(q)}
+                />
+              </div>
             </div>
             {items.length === 0 ? (
               <EmptyState title={q || estado ? 'Sin tickets con estos filtros' : 'Aún no tienes tickets de soporte'} description="" />

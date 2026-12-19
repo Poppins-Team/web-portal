@@ -130,7 +130,7 @@ export const IncidenciasSoporte: React.FC<{ alCambiar?: () => void }> = ({ alCam
     const cambio = PRINCIPAL[i.status];
     return (
       <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-        <button type="button" className="btn sm" onClick={() => setPendiente({ incidencia: i, cambio })}>
+        <button type="button" className={cambio.estado === 'resuelta' ? 'btn sm pri' : 'btn sm'} onClick={() => setPendiente({ incidencia: i, cambio })}>
           {cambio.icono}
           {cambio.etiqueta}
         </button>
@@ -176,7 +176,7 @@ export const IncidenciasSoporte: React.FC<{ alCambiar?: () => void }> = ({ alCam
                 { clave: 'reserva', titulo: 'Reserva', celda: (i) => <b className="mono">{i.bookingCode}</b> },
                 { clave: 'tipo', titulo: 'Tipo', celda: (i) => TIPO_INCIDENCIA[i.type] },
                 { clave: 'personal', titulo: 'Personal', celda: (i) => <Persona nombre={i.staffName} subtitulo={i.companyName} color="#CE4257" /> },
-                { clave: 'descripcion', titulo: 'Descripción', envolver: true, celda: (i) => i.description ?? 'Sin descripción.' },
+                { clave: 'descripcion', titulo: 'Descripción', envolver: true, celda: (i) => <span className="muted">{i.description ?? 'Sin descripción.'}</span> },
                 { clave: 'estado', titulo: 'Estado', celda: (i) => <Badge tono={ESTADO[i.status][1]}>{ESTADO[i.status][0]}</Badge> },
                 { clave: 'reportada', titulo: 'Reportada', celda: (i) => fechaHoraSD(i.createdAt) },
                 ...(gestiona ? [{ clave: 'accion', titulo: '', sinEtiqueta: true, celda: boton }] : []),

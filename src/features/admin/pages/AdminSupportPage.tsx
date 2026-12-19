@@ -52,7 +52,7 @@ export const AdminSupportPage: React.FC = () => {
         activa={activa}
         items={[
           { clave: 'tickets', etiqueta: 'Tickets', icono: <LifeBuoy className="i14" />, contador: pendientes.tickets },
-          { clave: 'incidencias', etiqueta: 'Incidencias', icono: <TriangleAlert className="i14" />, contador: pendientes.incidencias },
+          { clave: 'incidencias', etiqueta: 'Incidencias del personal', icono: <TriangleAlert className="i14" />, contador: pendientes.incidencias },
           ...(conAvisos ? [{ clave: 'aviso', etiqueta: 'Enviar aviso', icono: <Megaphone className="i14" /> }] : []),
         ]}
       />
