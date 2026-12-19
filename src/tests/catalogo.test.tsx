@@ -643,7 +643,8 @@ describe('PW-49 · Reservas y reportes muestran la categoría congelada', () => 
       }),
     });
     abrir(<AdminReportsPage />, '/admin/reportes');
-    expect(await screen.findByText('Lavado de alfombras')).toBeInTheDocument();
+    // El nombre sale en la tabla «Por categoría» y como etiqueta del gráfico «Bruto por categoría».
+    expect((await screen.findAllByText('Lavado de alfombras')).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/con el nombre que tenía la categoría al reservarse/)).toBeInTheDocument();
   });
 });

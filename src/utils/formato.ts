@@ -18,6 +18,15 @@ export const fechaConDia = (iso: string): string => {
   return `${dia[0].toUpperCase()}${dia.slice(1)}, ${d} de ${MESES_LARGOS[m - 1]} de ${y}`;
 };
 
+/** «2026-07» → «jul» (etiqueta corta de un mes en los gráficos). */
+export const mesCorto = (mes: string): string => MESES[Number(mes.slice(5, 7)) - 1] ?? mes;
+
+/** «2026-07» → «julio 2026» (mes en texto largo en las tablas). */
+export const mesLargo = (mes: string): string => {
+  const nombre = MESES_LARGOS[Number(mes.slice(5, 7)) - 1];
+  return nombre ? `${nombre} ${mes.slice(0, 4)}` : mes;
+};
+
 /** Primer nombre de «Randy Alan Pérez» → «Randy». */
 export const primerNombre = (nombres: string | null | undefined): string => (nombres ?? '').trim().split(/\s+/)[0] ?? '';
 
