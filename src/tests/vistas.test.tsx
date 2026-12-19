@@ -246,7 +246,7 @@ describe('PW-29 · Métricas del negocio', () => {
       }),
     });
     irA(<MetricsView />);
-    expect(await screen.findByText('RD$ 12,500')).toBeInTheDocument();
+    expect(await screen.findByText('RD$12,500.00')).toBeInTheDocument();
     expect(screen.getByText('80%')).toBeInTheDocument();
     expect(api.peticiones[0].consulta.hasta).toMatch(new RegExp('^' + hoyEnSantoDomingo() + 'T'));
   });
@@ -255,7 +255,7 @@ describe('PW-29 · Métricas del negocio', () => {
     api = instalarApiFalsa({ 'GET /empresa/metricas': new ErrorFalso(500, 'error_interno', 'Falla temporal') });
     irA(<MetricsView />);
     expect(await screen.findByText(/Falla temporal|No fue posible cargar/i)).toBeInTheDocument();
-    expect(screen.queryByText('RD$ 0')).not.toBeInTheDocument();
+    expect(screen.queryByText('RD$0.00')).not.toBeInTheDocument();
   });
 });
 
