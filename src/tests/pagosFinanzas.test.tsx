@@ -15,7 +15,8 @@ import { ejemplo, ejemploPagina, uuid } from './contrato';
 import { sesionAdmin } from './sesiones';
 
 const descargas = vi.hoisted(() => [] as Array<{ archivo: string; cabecera: string[]; filas: unknown[][] }>);
-vi.mock('@/utils/csv', () => ({
+vi.mock('@/utils/csv', async (original) => ({
+  ...(await original<typeof import('@/utils/csv')>()),
   downloadCSV: (archivo: string, cabecera: string[], filas: unknown[][]) => descargas.push({ archivo, cabecera, filas }),
 }));
 
@@ -317,7 +318,10 @@ describe('M10-V05 · Pagos e ingresos de la empresa', () => {
           const pagina = Number(p.consulta.pagina ?? 1);
           const limite = Number(p.consulta.limite ?? 25);
           const inicio = (pagina - 1) * limite;
-          const filas = Array.from({ length: Math.max(0, Math.min(limite, 120 - inicio)) }, (_, i) => pagoEmpresa(inicio + i + 1));
+          const filas = Array.from({ length: Math.max(0, Math.min(limite, 120 - inicio)) }, (_, i) =>
+            // El primer pago trae un neto negativo con miles: -1,234.50.
+            pagoEmpresa(inicio + i + 1, inicio + i === 0 ? { netoCentavos: -123450, montoCobradoCentavos: 220000 } : {})
+          );
           return respuestaPagos(filas, 120, 0, pagina, limite);
         },
       })
@@ -347,6 +351,9 @@ describe('M10-V05 · Pagos e ingresos de la empresa', () => {
     expect(descargas[0].cabecera).toEqual(['Reserva', 'Fecha', 'Cobrado', 'Comisión', 'Neto', 'Reembolsado', 'Liquidación']);
     expect(descargas[0].filas[0][0]).toBe('POP-1');
     expect(descargas[0].filas[119][0]).toBe('POP-120');
+    // Los montos viajan como número simple: dos decimales, sin «RD$», sin miles y con el guion normal.
+    expect(descargas[0].filas[0].slice(2, 6)).toEqual(['2200.00', '15.00', '-1234.50', '0.00']);
+    expect(descargas.flatMap((d) => d.filas.flat()).some((c) => /RD\$|,|\u2212/.test(String(c)))).toBe(false);
     const exportadas = peticiones('GET', '/empresa/pagos').filter((p) => Number(p.consulta.limite) === 50);
     expect(exportadas.length).toBeGreaterThanOrEqual(3);
     expect(exportadas.every((p) => p.consulta.estadoLiquidacion === 'por_liquidar')).toBe(true);

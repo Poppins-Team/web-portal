@@ -29,7 +29,7 @@ Sin cambios de contrato: BE-009, BE-014 y BE-017 ya están en `contrato/openapi.
 |---|---|---|
 | `npx tsc -b` | 0 errores | 0 errores |
 | `npx eslint src` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npx vitest run` | 47 archivos, 887 pruebas | 48 archivos, 907 pruebas |
+| `npx vitest run` | 47 archivos, 887 pruebas | 49 archivos, 910 pruebas |
 | `npm run build` | correcto | correcto |
 
 `pagosFinanzas.test.tsx` (nuevo, 16): filtros de la URL y contadores, nivel sin `finance_operations`, reembolso parcial (monto en centavos y tope), conciliación (ayer por defecto, fecha de la URL), reintento (motivo y 409), enlace `?vista=pendientes`, pestañas por capacidad, periodo y `hasta` del día siguiente, neto negativo, CSV de todas las páginas con filtros y `dineroRD` negativo. `ajustesAdmin.test.tsx` se reescribió para la interfaz nueva (selección y liquidación, ajustes, conciliación, «Liquidar solo ajustes») y suma las pruebas de los tres chips de anulación; `operaciones.test.ts` cubre la ruta de reintento. Nota: en la primera corrida de la línea base una prueba falló una vez y no se repitió en tres corridas siguientes.
@@ -52,6 +52,7 @@ Capturas lado a lado en `docs/m10-comparacion/` (V01 a V05 y P01 a P04). Diferen
 3. **Pie del paginador con una sola página:** oculto solo en M10 (Pagos, Ajustes, Reembolsos y Pagos e ingresos de la empresa), como en M09. El cambio al `Paginador` compartido queda para la limpieza final.
 4. **«Exportar CSV» de la empresa:** confirmado que pide las páginas **una a la vez** (bucle con `await`, nunca en paralelo) y con el **límite máximo del contrato**, 50 (`/empresa/pagos`, `limite` máximo 50). Ahora lo comprueba una prueba (un solo pedido en vuelo, páginas 1, 2 y 3 en orden, todas con `limite=50`). No hizo falta corregir el código.
 5. **Cambio de signo en `dineroRD`:** ver la sección siguiente.
+6. **Montos en los CSV:** ningún CSV usa `dineroRD`. El que arma el portal («Exportar CSV» de Pagos e ingresos de la empresa, el único que usa `downloadCSV`) escribe los montos como número simple con `montoCSV` (`-1234.50`: dos decimales, punto, sin «RD$», sin miles y con el guion normal) y sin comillas. Se corrigió además un defecto de `downloadCSV`: la protección contra fórmulas le anteponía un apóstrofo a todo valor que empezara con «-», así que un neto negativo salía como texto; ahora un número simple se escribe tal cual y los textos que parecen fórmula (`=`, `+`, `-`, `@`) siguen protegidos. Pruebas en `csv.test.ts` y `pagosFinanzas.test.tsx`. Los CSV de Reportes (M11, administrador) y de Métricas (M11, empresa) los arma el servidor con `formato=csv` y el portal los descarga sin tocarlos (`downloadText`): ya traen los montos como números enteros sin formato, **en centavos** (columnas `bruto_centavos`, `neto_centavos`, etc.) y con el guion normal para los negativos. Si Randy los quiere en pesos con dos decimales, es un cambio del backend, no del portal.
 
 ## Montos negativos en el resto del portal
 

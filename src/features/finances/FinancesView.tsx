@@ -21,7 +21,7 @@ import { useListaServidor, useParamsUrl } from '@/features/admin/hooks';
 import { mensajeError } from '@/features/admin/components/Lista';
 import type { FinanceTransaction } from '@/types';
 import { dineroRD, fechaCorta, fechaLarga } from '@/utils/formato';
-import { downloadCSV } from '@/utils/csv';
+import { downloadCSV, montoCSV } from '@/utils/csv';
 import { rangoPeriodo, type Periodo } from '@/utils/dates';
 import { clampPageLimit, getErrorMessage } from '@/lib/api';
 import { showToast } from '@/utils/toast';
@@ -106,7 +106,7 @@ export const FinancesView: React.FC = () => {
       for (let pagina = 1; ; pagina += 1) {
         const res = await pedir(liquidacion, pagina, limite);
         filas.push(
-          ...res.items.map((t) => [t.bookingCode, t.bookingDate, t.charged, t.commission, t.net, t.refunded, LIQUIDACION[t.settlement][0]])
+          ...res.items.map((t) => [t.bookingCode, t.bookingDate, montoCSV(t.charged), montoCSV(t.commission), montoCSV(t.net), montoCSV(t.refunded), LIQUIDACION[t.settlement][0]])
         );
         if (res.items.length === 0 || pagina * res.limit >= res.total) break;
       }
