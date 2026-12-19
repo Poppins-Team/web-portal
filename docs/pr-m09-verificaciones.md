@@ -41,11 +41,11 @@ Sin cambios de contrato: `contrato/openapi.yaml` ya trae `documentos: [{ tipo }]
 
 ## Comparación visual (1440 y 390 px, navegador sin interfaz, datos del prototipo)
 
-Capturas lado a lado en `docs/m09-comparacion/`. Diferencia de píxeles: V01 3,2 % y 1,8 %; V02 0,5 % y 2,9 %; V03 0 % y 2,2 %; P01 a P04 entre 2,1 % y 4,9 %. Alturas iguales (1 px de diferencia como mucho). Sin errores ni avisos en consola. El color del avatar de una empresa sale del id (la API no trae color), como en M08; en el prototipo es fijo por empresa.
+Capturas lado a lado en `docs/m09-comparacion/`. Diferencia de píxeles: V01 3,2 % y 1,8 %; V02 0,6 % y 2,9 %; V03 0,1 % y 2,2 %; P01 a P04 entre 2,1 % y 4,9 %. V01 y los paneles tienen la misma altura que el prototipo (1 px de diferencia como mucho); V02 y V03 son más altas por la tarjeta «Bitácora» plegada (+117 px a 1440 y +136 px a 390; V02 801 contra 684 y 1381 contra 1245, V03 839 contra 722 y 1349 contra 1213), y el porcentaje se mide sobre la zona común. Sin errores ni avisos en consola. El color del avatar de una empresa sale del id (la API no trae color), como en M08; en el prototipo es fijo por empresa.
 
 ## Diferencias con el prototipo
 
-1. La revisión trae una tarjeta «Bitácora» plegada que el prototipo no muestra (por decisión de Randy). Las capturas de `docs/m09-comparacion/` de V02 y V03 son anteriores a ella y por eso no la incluyen.
+1. La revisión trae una tarjeta «Bitácora» plegada que el prototipo no muestra (por decisión de Randy). Las capturas de V02 y V03 en `docs/m09-comparacion/` se recapturaron con ella plegada.
 2. El historial de una **empresa** con más de un envío los lista (el prototipo siempre dice «Es el primer envío.»); con uno solo dice lo mismo que el prototipo.
 3. Sin pie «N verificaciones» con una sola página.
 
