@@ -1311,6 +1311,12 @@ export const adminFinanceRepo = {
     };
   },
 
+  /** BE-017: vuelve a encolar un reembolso agotado (202 `en_cola`). El motivo (5 a 500 caracteres) queda en la bitácora; uno que no está agotado responde 409. */
+  async retryRefund(id: string, motivo: string): Promise<void> {
+    const body: Peticion<'/admin/reembolsos/{id}/reintentar', 'post'> = { motivo };
+    await apiClient.post<Respuesta<'/admin/reembolsos/{id}/reintentar', 'post'>>(construirRuta(RUTAS.adminReembolsoReintentar, { id }), body);
+  },
+
   async listPendingRefunds(p?: Paginacion): Promise<Page<PendingRefundItem>> {
     const res = await apiClient.get<Respuesta<'/admin/reembolsos/pendientes', 'get'>>(
       construirRuta(RUTAS.adminReembolsosPendientes),

@@ -184,6 +184,7 @@ export const RUTAS = {
   adminAjusteAnular: { metodo: 'POST', plantilla: '/admin/ajustes/{id}/anular' },
   adminPagosConciliacion: { metodo: 'GET', plantilla: '/admin/pagos/conciliacion' },
   adminReembolsosPendientes: { metodo: 'GET', plantilla: '/admin/reembolsos/pendientes' },
+  adminReembolsoReintentar: { metodo: 'POST', plantilla: '/admin/reembolsos/{id}/reintentar' },
   adminBitacora: { metodo: 'GET', plantilla: '/admin/bitacora' },
   adminReportes: { metodo: 'GET', plantilla: '/admin/reportes/{tipo}' },
   adminConfiguracion: { metodo: 'GET', plantilla: '/admin/configuracion' },

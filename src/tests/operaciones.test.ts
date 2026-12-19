@@ -876,6 +876,7 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
       [`POST /admin/pagos/${ID}/reembolsar`]: pago,
       'POST /admin/liquidaciones': { liquidados: 2 },
       'GET /admin/pagos/conciliacion': ejemplo('GET', '/admin/pagos/conciliacion'),
+      [`POST /admin/reembolsos/${ID}/reintentar`]: ejemplo('POST', '/admin/reembolsos/{id}/reintentar'),
       'GET /admin/reembolsos/pendientes': ejemploPagina('GET', '/admin/reembolsos/pendientes'),
       'GET /admin/bitacora': ejemploPagina('GET', '/admin/bitacora'),
       'GET /admin/reportes/ingresos': (p: PeticionRegistrada) =>
@@ -901,6 +902,8 @@ describe('PW-24 · Backoffice: cada operación cumple el contrato', () => {
     const conciliacion = await adminFinanceRepo.getReconciliation('2026-03-10');
     expect(conciliacion.differences.length).toBeGreaterThan(0);
     await adminFinanceRepo.listPendingRefunds();
+    await adminFinanceRepo.retryRefund(ID, 'La pasarela ya respondió');
+    expect(api.peticiones.find((p) => p.ruta.endsWith('/reintentar'))?.cuerpo).toEqual({ motivo: 'La pasarela ya respondió' });
     await adminAuditRepo.list({ desde: '2026-03-01', accion: 'certificar_empresa' });
     expect((await adminReportRepo.get('ingresos', { desde: '2026-03-01', hasta: '2026-03-31' })).totals).not.toBeNull();
     expect(await adminReportRepo.downloadCsv('ingresos')).toContain('express');

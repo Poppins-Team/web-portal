@@ -2,7 +2,7 @@ import type { CompanyMetrics, FinanceTransaction, Page } from '@/types';
 import { IFinanceRepository } from './contracts';
 import { apiClient, centavosToRD, clampPageLimit, construirRuta, RUTAS } from '@/lib/api';
 import type { Respuesta } from '@/lib/api/tipos';
-import { fechaSD, isoSD } from '@/utils/dates';
+import { addDays, fechaSD, isoSD, parseLocalDate, toISODate } from '@/utils/dates';
 
 type ApiPagos = Respuesta<'/empresa/pagos', 'get'>;
 type ApiMetricas = Respuesta<'/empresa/metricas', 'get'>;
@@ -14,15 +14,28 @@ function rangoConsulta(range?: { from?: string; to?: string }) {
   };
 }
 
+/** `GET /empresa/pagos`: «hasta» no se incluye, así que el último día va hasta la medianoche siguiente. */
+function rangoPagos(range?: { from?: string; to?: string }) {
+  return {
+    desde: range?.from ? isoSD(range.from, '00:00') : undefined,
+    hasta: range?.to ? isoSD(toISODate(addDays(parseLocalDate(range.to), 1)), '00:00') : undefined,
+  };
+}
+
 export class FinanceRepository implements IFinanceRepository {
   async listPayments(params?: {
     settlement?: 'por_liquidar' | 'liquidada';
+    q?: string;
+    range?: { from?: string; to?: string };
     pagina?: number;
     limite?: number;
-  }): Promise<Page<FinanceTransaction>> {
+  }): Promise<Page<FinanceTransaction> & { netToSettle: number }> {
+    const q = params?.q?.trim();
     const res = await apiClient.get<ApiPagos>(construirRuta(RUTAS.empresaPagos), {
       query: {
         estadoLiquidacion: params?.settlement,
+        ...(q ? { q } : {}),
+        ...rangoPagos(params?.range),
         pagina: params?.pagina ?? 1,
         limite: clampPageLimit(params?.limite),
       },
@@ -45,6 +58,8 @@ export class FinanceRepository implements IFinanceRepository {
       page: res.pagina,
       limit: res.limite,
       total: res.total,
+      /** BE-014: puede ser negativo (los cargos superan a lo que se liquida). */
+      netToSettle: centavosToRD(res.resumen.netoPorLiquidarCentavos),
     };
   }
 

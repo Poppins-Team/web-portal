@@ -1,98 +1,90 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Send, TriangleAlert } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { formatCurrencyRD } from '@/utils/format';
+import { FormError } from '@/components/ui/ErrorState';
+import { Tabla, type ColumnaTabla } from '@/components/ui/Tabla';
+import { ListaDatos, Tarjeta } from '@/components/ui/Tarjeta';
+import { dineroRD } from '@/utils/formato';
 import { adminAdjustmentRepo, adminFinanceRepo } from '../services';
 import { usePuede } from '../capacidades';
 import type { AdminAdjustment, AdminPayment, SettlementResult } from '../types';
 import { mensajeError } from '../components/Lista';
-import { avisoSaldoNegativo, preverLiquidacion, TIPO_AJUSTE, type PrevistoEmpresa } from './comun';
+import { avisoSaldoNegativo, lineaAjuste, preverLiquidacion, type PrevistoEmpresa } from './comun';
+
+type FilaEmpresa = Pick<PrevistoEmpresa, 'companyId' | 'companyName' | 'payments' | 'paymentsNetRD' | 'chargesRD' | 'creditsRD' | 'totalRD'>;
+
+/** Tabla por empresa: neto de los pagos, cargos, abonos y total; un total negativo lleva la advertencia. */
+export const TablaPorEmpresa: React.FC<{ filas: FilaEmpresa[]; etiqueta: string }> = ({ filas, etiqueta }) => {
+  const columnas: ColumnaTabla<FilaEmpresa>[] = [
+    { clave: 'empresa', titulo: 'Empresa', celda: (f) => f.companyName },
+    { clave: 'pagos', titulo: 'Pagos', num: true, celda: (f) => f.payments },
+    { clave: 'neto', titulo: 'Neto', num: true, celda: (f) => dineroRD(f.paymentsNetRD) },
+    { clave: 'cargos', titulo: 'Cargos', num: true, celda: (f) => (f.chargesRD ? `− ${dineroRD(f.chargesRD)}` : '—') },
+    { clave: 'abonos', titulo: 'Abonos', num: true, celda: (f) => (f.creditsRD ? `+ ${dineroRD(f.creditsRD)}` : '—') },
+    { clave: 'total', titulo: 'Total', num: true, celda: (f) => <b className={f.totalRD < 0 ? 't-bad' : undefined}>{dineroRD(f.totalRD)}</b> },
+  ];
+  const negativas = filas.filter((f) => f.totalRD < 0);
+  return (
+    <div aria-label={etiqueta} role="group">
+      <Tabla columnas={columnas} filas={filas} idFila={(f) => f.companyId} />
+      {negativas.map((f) => (
+        <p key={f.companyId} className="note" role="alert" style={{ margin: '8px 0 0' }}>
+          <TriangleAlert />
+          {f.companyName}: {avisoSaldoNegativo(f.totalRD)}
+        </p>
+      ))}
+    </div>
+  );
+};
 
 interface Props {
   /** Los pagos escogidos en la lista (aprobados y por liquidar). */
   pagos: AdminPayment[];
+  abierto: boolean;
+  onCerrar: () => void;
   onHecho: (resultado: SettlementResult) => void;
 }
 
-/** Tabla por empresa: neto de los pagos, cargos, abonos y total; un total negativo lleva la advertencia. */
-export const TablaPorEmpresa: React.FC<{
-  filas: Pick<PrevistoEmpresa, 'companyId' | 'companyName' | 'payments' | 'paymentsNetRD' | 'chargesRD' | 'creditsRD' | 'totalRD'>[];
-  etiqueta: string;
-}> = ({ filas, etiqueta }) => (
-  <table className="proto-table" aria-label={etiqueta} style={{ fontSize: 12 }}>
-    <thead>
-      <tr>
-        <th>Empresa</th>
-        <th>Pagos</th>
-        <th>Neto</th>
-        <th>Cargos</th>
-        <th>Abonos</th>
-        <th>Total</th>
-      </tr>
-    </thead>
-    <tbody>
-      {filas.map((f) => (
-        <React.Fragment key={f.companyId}>
-          <tr>
-            <td>{f.companyName}</td>
-            <td>{f.payments}</td>
-            <td>{formatCurrencyRD(f.paymentsNetRD)}</td>
-            <td>{f.chargesRD ? `− ${formatCurrencyRD(f.chargesRD)}` : '—'}</td>
-            <td>{f.creditsRD ? `+ ${formatCurrencyRD(f.creditsRD)}` : '—'}</td>
-            <td>
-              <b style={{ color: f.totalRD < 0 ? '#c0392b' : undefined }}>{formatCurrencyRD(f.totalRD)}</b>
-            </td>
-          </tr>
-          {f.totalRD < 0 && (
-            <tr>
-              <td colSpan={6}>
-                <div role="alert" style={{ fontSize: 12, color: '#7a4b00', background: '#fff8ec', borderRadius: 8, padding: '6px 8px' }}>
-                  {f.companyName}: {avisoSaldoNegativo(f.totalRD)}
-                </div>
-              </td>
-            </tr>
-          )}
-        </React.Fragment>
-      ))}
-    </tbody>
-  </table>
-);
-
-const lineaAjuste = (a: AdminAdjustment) =>
-  `${TIPO_AJUSTE[a.kind]} de ${formatCurrencyRD(a.amountRD)}${a.bookingCode ? ` (reserva ${a.bookingCode})` : ''}: ${a.reason}`;
-
 /**
- * "Liquidar seleccionados" (Y7.4, BACKEND-3 G8). Antes de confirmar lee los ajustes pendientes de las empresas de esos
- * pagos (`GET /admin/ajustes`, en el servidor) y muestra, por empresa, lo mismo que calculará la liquidación: neto de los
- * pagos − cargos + abonos. Si una empresa queda en negativo, lo advierte. La ruta no pide motivo (decisión 49).
+ * M10-A09 · «Confirmar liquidación». Antes de confirmar lee los ajustes pendientes de las empresas de esos pagos (`GET /admin/ajustes`, en el
+ * servidor) y muestra, por empresa, lo mismo que calculará la liquidación: neto de los pagos − cargos + abonos. Si una empresa queda en
+ * negativo, lo advierte. La ruta no pide motivo (decisión 49).
  */
-export const LiquidarPagos: React.FC<Props> = ({ pagos, onHecho }) => {
+export const LiquidarPagos: React.FC<Props> = ({ pagos, abierto, onCerrar, onHecho }) => {
   const puede = usePuede();
-  const [abierto, setAbierto] = useState(false);
   const [previsto, setPrevisto] = useState<PrevistoEmpresa[] | null>(null);
   const [cargando, setCargando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const veAjustes = puede('finance_adjustments');
 
-  const abrir = async () => {
-    setAbierto(true);
+  useEffect(() => {
+    if (!abierto) return;
+    let vigente = true;
     setError(null);
     setPrevisto(null);
     setCargando(true);
-    try {
-      const empresas = [...new Set(pagos.map((p) => p.companyId))];
-      const pendientes: Record<string, AdminAdjustment[]> = {};
-      if (veAjustes) {
-        const listas = await Promise.all(empresas.map((id) => adminAdjustmentRepo.pendingFor(id)));
-        empresas.forEach((id, i) => (pendientes[id] = listas[i]));
+    void (async () => {
+      try {
+        const empresas = [...new Set(pagos.map((p) => p.companyId))];
+        const pendientes: Record<string, AdminAdjustment[]> = {};
+        if (veAjustes) {
+          const listas = await Promise.all(empresas.map((id) => adminAdjustmentRepo.pendingFor(id)));
+          empresas.forEach((id, i) => (pendientes[id] = listas[i]));
+        }
+        if (vigente) setPrevisto(preverLiquidacion(pagos, pendientes));
+      } catch (err) {
+        if (vigente) setError(mensajeError(err, 'No se pudieron leer los ajustes pendientes de esas empresas.'));
+      } finally {
+        if (vigente) setCargando(false);
       }
-      setPrevisto(preverLiquidacion(pagos, pendientes));
-    } catch (err) {
-      setError(mensajeError(err, 'No se pudieron leer los ajustes pendientes de esas empresas.'));
-    } finally {
-      setCargando(false);
-    }
-  };
+    })();
+    return () => {
+      vigente = false;
+    };
+    // Los pagos no cambian mientras el diálogo está abierto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierto]);
 
   const confirmar = async () => {
     if (cargando || !previsto) return;
@@ -100,7 +92,6 @@ export const LiquidarPagos: React.FC<Props> = ({ pagos, onHecho }) => {
     setError(null);
     try {
       const resultado = await adminFinanceRepo.settle(pagos.map((p) => p.id));
-      setAbierto(false);
       onHecho(resultado);
     } catch (err) {
       setError(mensajeError(err, 'No se pudo registrar la liquidación.'));
@@ -110,59 +101,51 @@ export const LiquidarPagos: React.FC<Props> = ({ pagos, onHecho }) => {
   };
 
   const ajustes = previsto?.flatMap((e) => e.adjustments) ?? [];
-  const empresas = new Set(pagos.map((p) => p.companyId)).size;
+  const negativas = (previsto ?? []).filter((e) => e.totalRD < 0);
 
   return (
-    <>
-      <button className="tbtn pri" disabled={pagos.length === 0} onClick={() => void abrir()}>
-        Liquidar seleccionados ({pagos.length})
-      </button>
-      <ConfirmDialog
-        isOpen={abierto}
-        title={`Liquidar ${pagos.length} ${pagos.length === 1 ? 'pago' : 'pagos'}`}
-        description="Revisa lo que se le paga a cada empresa antes de confirmar."
-        confirmLabel="Confirmar liquidación"
-        isLoading={enviando || cargando}
-        onCancel={() => !enviando && setAbierto(false)}
-        onConfirm={() => void confirmar()}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
-          <ul aria-label="Qué va a pasar" style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.5 }}>
-            <li>
-              Se liquidan {pagos.length} {pagos.length === 1 ? 'pago' : 'pagos'} de {empresas} {empresas === 1 ? 'empresa' : 'empresas'}: todos o
-              ninguno.
-            </li>
-            <li>Entran también los ajustes por liquidar (sin anular) de esas empresas, y ya no se podrán anular.</li>
-            <li>A cada empresa se le paga el neto de sus pagos, menos los cargos, más los abonos.</li>
-            <li>Si el total de una empresa sale negativo, la liquidación sigue y el saldo se cobra fuera del sistema.</li>
-          </ul>
-          {cargando && <p className="proto-muted" style={{ fontSize: 12, margin: 0 }}>Leyendo los ajustes pendientes…</p>}
-          {!veAjustes && (
-            <p className="proto-muted" style={{ fontSize: 12, margin: 0 }}>
-              Tu nivel no ve los ajustes: el total no los incluye, pero el servidor los liquida igual.
-            </p>
-          )}
-          {previsto && <TablaPorEmpresa filas={previsto} etiqueta="Lo que se le paga a cada empresa" />}
-          {ajustes.length > 0 && (
-            <div style={{ fontSize: 12 }}>
-              <b>Ajustes que entran</b>
-              <ul aria-label="Ajustes que entran" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                {ajustes.map((a) => (
-                  <li key={a.id}>
-                    {a.companyName} · {lineaAjuste(a)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {error && (
-            <p role="alert" style={{ fontSize: 12, color: '#c0392b', margin: 0 }}>
-              {error}
-            </p>
-          )}
-        </div>
-      </ConfirmDialog>
-    </>
+    <ConfirmDialog
+      isOpen={abierto}
+      icon={<Send />}
+      title="Confirmar liquidación"
+      description="A cada empresa se le paga el neto de sus pagos, menos los cargos, más los abonos."
+      confirmLabel="Confirmar liquidación"
+      isLoading={enviando || cargando}
+      onCancel={() => !enviando && onCerrar()}
+      onConfirm={() => void confirmar()}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {cargando && <p className="muted" style={{ fontSize: 12, margin: 0 }}>Leyendo los ajustes pendientes…</p>}
+        {previsto && (
+          <ListaDatos filas={previsto.map((f) => [f.companyName, <b key={f.companyId} className={f.totalRD < 0 ? 't-bad' : undefined}>{dineroRD(f.totalRD)}</b>])} />
+        )}
+        {negativas.map((f) => (
+          <p key={f.companyId} className="note" role="alert" style={{ margin: 0 }}>
+            <TriangleAlert />
+            {f.companyName}: {avisoSaldoNegativo(f.totalRD)} La liquidación sigue y el saldo se cobra fuera del sistema.
+          </p>
+        ))}
+        {ajustes.length > 0 && (
+          <div style={{ fontSize: 12 }}>
+            <b>Ajustes que entran</b>
+            <ul aria-label="Ajustes que entran" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {ajustes.map((a) => (
+                <li key={a.id}>
+                  {a.companyName} · {lineaAjuste(a)}
+                </li>
+              ))}
+            </ul>
+            <span className="muted">Quedan liquidados y ya no se podrán anular.</span>
+          </div>
+        )}
+        {!veAjustes && (
+          <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+            Tu nivel no ve los ajustes: el total no los incluye, pero el servidor los liquida igual.
+          </p>
+        )}
+        <FormError message={error ?? undefined} />
+      </div>
+    </ConfirmDialog>
   );
 };
 
@@ -172,38 +155,43 @@ export const ResultadoLiquidacion: React.FC<{ resultado: SettlementResult; nombr
   nombres,
   onCerrar,
 }) => (
-  <section aria-label="Liquidación registrada" className="proto-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-    <div className="cardhead" style={{ marginBottom: 0 }}>
-      <div className="t">
-        {resultado.settled === 0
+  <section aria-label="Liquidación registrada" style={{ marginBottom: 16 }}>
+    <Tarjeta
+      titulo={
+        resultado.settled === 0
           ? `Liquidación de ajustes registrada: ${resultado.adjustments.length} ${resultado.adjustments.length === 1 ? 'ajuste' : 'ajustes'}`
-          : `Liquidación registrada: ${resultado.settled} ${resultado.settled === 1 ? 'pago' : 'pagos'}`}
+          : `Liquidación registrada: ${resultado.settled} ${resultado.settled === 1 ? 'pago' : 'pagos'}`
+      }
+      derecha={
+        <button type="button" className="btn sm" onClick={onCerrar}>
+          Cerrar
+        </button>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {resultado.companies.length > 0 && (
+          <TablaPorEmpresa
+            etiqueta="Pagado a cada empresa"
+            filas={resultado.companies.map((c) => ({ ...c, companyName: nombres[c.companyId] ?? c.companyId }))}
+          />
+        )}
+        <div style={{ fontSize: 12.5 }}>
+          <b>Ajustes incluidos</b>
+          {resultado.adjustments.length === 0 ? (
+            <p className="muted" style={{ margin: '4px 0 0' }}>
+              Ninguno: esas empresas no tenían ajustes por liquidar.
+            </p>
+          ) : (
+            <ul aria-label="Ajustes incluidos" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {resultado.adjustments.map((a) => (
+                <li key={a.id}>
+                  {a.companyName} · {lineaAjuste(a)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
-      <button type="button" className="tbtn" onClick={onCerrar}>
-        Cerrar
-      </button>
-    </div>
-    {resultado.companies.length > 0 && (
-      <TablaPorEmpresa
-        etiqueta="Pagado a cada empresa"
-        filas={resultado.companies.map((c) => ({ ...c, companyName: nombres[c.companyId] ?? c.companyId }))}
-      />
-    )}
-    <div style={{ fontSize: 12.5 }}>
-      <b>Ajustes incluidos</b>
-      {resultado.adjustments.length === 0 ? (
-        <p className="proto-muted" style={{ margin: '4px 0 0' }}>
-          Ninguno: esas empresas no tenían ajustes por liquidar.
-        </p>
-      ) : (
-        <ul aria-label="Ajustes incluidos" style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-          {resultado.adjustments.map((a) => (
-            <li key={a.id}>
-              {a.companyName} · {lineaAjuste(a)}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    </Tarjeta>
   </section>
 );

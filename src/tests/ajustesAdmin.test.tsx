@@ -9,7 +9,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AdminFinancesPage } from '@/features/admin/pages/AdminFinancesPage';
-import { formatCurrencyRD } from '@/utils/format';
+import { dineroRD } from '@/utils/formato';
 import { ErrorFalso, instalarApiFalsa, type PeticionRegistrada, type Respuesta } from './apiFalsa';
 import { ejemplo, ejemploPagina, uuid } from './contrato';
 import { sesionAdmin } from './sesiones';
@@ -67,6 +67,14 @@ const paginaPagos = (elementos: unknown[]) => ({
   resumen: { brutoCentavos: 0, comisionCentavos: 0, netoCentavos: 0, reembolsadoCentavos: 0, cantidad: elementos.length },
 });
 
+/** Lo que la pantalla pide aparte de lo que cada prueba trae: mosaicos del periodo, empresas del selector y el contador de «Reembolsos pendientes». */
+const base = (extra: Record<string, Respuesta> = {}) => ({
+  'GET /admin/reportes/ingresos': ejemplo('GET', '/admin/reportes/{tipo}', { tipo: 'ingresos' }),
+  'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', { idEmpresa: EMPRESA, nombreComercial: 'Limpieza Brillante' }),
+  'GET /admin/reembolsos/pendientes': ejemploPagina('GET', '/admin/reembolsos/pendientes', {}, 0),
+  ...extra,
+});
+
 function dialogo(titulo: string | RegExp) {
   return screen.getByRole('dialog', { name: titulo });
 }
@@ -74,51 +82,51 @@ function dialogo(titulo: string | RegExp) {
 describe('PW-83 · Ajustes: solo con finance_adjustments; crear un cargo con motivo', () => {
   it('operaciones no ve la pestaña "Ajustes"', async () => {
     sesionAdmin('operaciones');
-    api = instalarApiFalsa({ 'GET /admin/pagos': ejemploPagina('GET', '/admin/pagos') });
+    api = instalarApiFalsa(base({ 'GET /admin/pagos': ejemploPagina('GET', '/admin/pagos') }));
     abrir('/admin/pagos?vista=ajustes');
     await waitFor(() => expect(peticiones('GET', '/admin/pagos').length).toBeGreaterThan(0));
     expect(screen.queryByText('Ajustes')).not.toBeInTheDocument();
     expect(peticiones('GET', '/admin/ajustes')).toHaveLength(0);
   });
 
-  it('finanzas crea un cargo ligado a una reserva: la empresa se busca en el servidor y no sale sin motivo', async () => {
+  it('finanzas crea un cargo ligado a una reserva: el panel pide empresa, monto y motivo antes de enviar', async () => {
     sesionAdmin('finanzas');
     let creados = 0;
-    api = instalarApiFalsa({
-      'GET /admin/ajustes': () => pagina(creados ? [ajuste({ idReserva: RESERVA, codigoReserva: 'POP-88' })] : []),
-      'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', { idEmpresa: EMPRESA, nombreComercial: 'Limpieza Brillante' }),
-      'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', { idReserva: RESERVA, codigo: 'POP-88', categoria: 'Limpieza general' }),
-      'POST /admin/ajustes': () => {
-        creados += 1;
-        return ajuste({ idReserva: RESERVA, codigoReserva: 'POP-88' });
-      },
-    });
-    abrir('/admin/pagos?vista=ajustes');
-    expect(await screen.findByText('No hay ajustes con estos filtros.')).toBeInTheDocument();
+    api = instalarApiFalsa(
+      base({
+        'GET /admin/ajustes': () => pagina(creados ? [ajuste({ idReserva: RESERVA, codigoReserva: 'POP-88' })] : []),
+        'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas', { idReserva: RESERVA, codigo: 'POP-88', categoria: 'Limpieza general' }),
+        'POST /admin/ajustes': () => {
+          creados += 1;
+          return ajuste({ idReserva: RESERVA, codigoReserva: 'POP-88' });
+        },
+      })
+    );
+    abrir('/admin/pagos?tab=ajustes');
+    expect(await screen.findByText('No hay ajustes con estos filtros')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Nuevo ajuste' }));
-    const form = screen.getByRole('form', { name: 'Datos del ajuste' });
-    fireEvent.click(within(form).getByRole('radio', { name: /Cargo/ }));
-    fireEvent.change(within(form).getByLabelText('Buscar la empresa'), { target: { value: 'Brillante' } });
-    fireEvent.click(within(form).getByRole('button', { name: 'Buscar' }));
-    fireEvent.click(await within(form).findByRole('radio', { name: /Limpieza Brillante/ }));
-    const reserva = within(form).getByLabelText('Reserva (opcional)');
-    await within(reserva).findByRole('option', { name: /POP-88/ });
-    expect(peticiones('GET', '/admin/reservas')[0].consulta).toMatchObject({ idEmpresa: EMPRESA });
-    fireEvent.change(reserva, { target: { value: RESERVA } });
-    fireEvent.change(within(form).getByLabelText('Monto (RD$)'), { target: { value: '500' } });
-
-    fireEvent.click(within(form).getByRole('button', { name: 'Crear ajuste' }));
-    const d = dialogo('Cargo a Limpieza Brillante');
-    const pasa = within(d).getByRole('list', { name: 'Qué va a pasar' });
-    expect(pasa).toHaveTextContent(`Se le descuentan ${formatCurrencyRD(500)} a Limpieza Brillante en su próxima liquidación.`);
-    expect(pasa).toHaveTextContent('Queda ligado a la reserva POP-88.');
-    fireEvent.click(within(d).getByRole('button', { name: 'Crear ajuste' }));
-    expect(await within(d).findByText('Escribe el motivo: queda en la bitácora.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Nuevo ajuste' }));
+    const panel = screen.getByRole('dialog', { name: 'Nuevo ajuste' });
+    expect(within(panel).getByRole('radio', { name: /Cargo/ })).toBeChecked();
+    // Sin empresa, monto ni motivo no sale nada.
+    fireEvent.click(within(panel).getByRole('button', { name: 'Crear ajuste' }));
+    expect(await within(panel).findByText('Escribe el motivo: al menos 5 caracteres.')).toBeInTheDocument();
     expect(peticiones('POST')).toHaveLength(0);
 
-    fireEvent.change(within(d).getByLabelText(/Motivo/), { target: { value: MOTIVO } });
-    fireEvent.click(within(d).getByRole('button', { name: 'Crear ajuste' }));
+    await within(panel).findByRole('option', { name: 'Limpieza Brillante' });
+    fireEvent.change(within(panel).getByLabelText('Empresa'), { target: { value: EMPRESA } });
+    const reserva = within(panel).getByLabelText(/Reserva/);
+    await within(reserva).findByRole('option', { name: /POP-88/ });
+    expect(peticiones('GET', '/admin/reservas')[0].consulta).toMatchObject({ idEmpresa: EMPRESA, estado: 'completada' });
+    fireEvent.change(reserva, { target: { value: RESERVA } });
+    fireEvent.change(within(panel).getByLabelText('Monto (RD$)'), { target: { value: '0' } });
+    fireEvent.change(within(panel).getByPlaceholderText(/Diferencia de comisión/), { target: { value: MOTIVO } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Crear ajuste' }));
+    expect(await within(panel).findByText(/El monto va de/)).toBeInTheDocument();
+    expect(peticiones('POST')).toHaveLength(0);
+
+    fireEvent.change(within(panel).getByLabelText('Monto (RD$)'), { target: { value: '500' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Crear ajuste' }));
     await waitFor(() => expect(peticiones('POST', '/admin/ajustes')).toHaveLength(1));
     expect(peticiones('POST', '/admin/ajustes')[0].cuerpo).toEqual({
       idEmpresa: EMPRESA,
@@ -127,8 +135,31 @@ describe('PW-83 · Ajustes: solo con finance_adjustments; crear un cargo con mot
       montoCentavos: 50000,
       motivo: MOTIVO,
     });
-    const tabla = await screen.findByRole('table', { name: 'Ajustes' });
-    expect(await within(tabla).findByText('POP-88')).toBeInTheDocument();
+    expect(await screen.findByText('POP-88')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Nuevo ajuste' })).not.toBeInTheDocument();
+  });
+
+  it('un error del servidor se explica en el panel y no lo cierra', async () => {
+    sesionAdmin('superadmin');
+    api = instalarApiFalsa(
+      base({
+        'GET /admin/ajustes': () => pagina([]),
+        'GET /admin/reservas': ejemploPagina('GET', '/admin/reservas'),
+        'POST /admin/ajustes': new ErrorFalso(404, 'company_not_found', 'La empresa no existe.'),
+      })
+    );
+    abrir('/admin/pagos?tab=ajustes');
+    fireEvent.click(await screen.findByRole('button', { name: 'Nuevo ajuste' }));
+    const panel = screen.getByRole('dialog', { name: 'Nuevo ajuste' });
+    await within(panel).findByRole('option', { name: 'Limpieza Brillante' });
+    fireEvent.change(within(panel).getByLabelText('Empresa'), { target: { value: EMPRESA } });
+    fireEvent.click(within(panel).getByRole('radio', { name: /Abono/ }));
+    fireEvent.change(within(panel).getByLabelText('Monto (RD$)'), { target: { value: '10.5' } });
+    fireEvent.change(within(panel).getByPlaceholderText(/Diferencia de comisión/), { target: { value: MOTIVO } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Crear ajuste' }));
+    expect(await within(panel).findByText('No encontramos lo que buscas o ya no está disponible.')).toBeInTheDocument();
+    expect(peticiones('POST', '/admin/ajustes')[0].cuerpo).toMatchObject({ tipo: 'abono', montoCentavos: 1050 });
+    expect(screen.getByRole('dialog', { name: 'Nuevo ajuste' })).toBeInTheDocument();
   });
 });
 
@@ -136,7 +167,7 @@ describe('PW-84 · Anular solo un ajuste por liquidar', () => {
   it('sin "Anular" en uno liquidado ni en uno anulado; anular pide motivo y lo marca', async () => {
     sesionAdmin('finanzas');
     let anulado = false;
-    api = instalarApiFalsa({
+    api = instalarApiFalsa(base({
       'GET /admin/ajustes': () =>
         pagina([
           ajuste({ anulado }),
@@ -147,25 +178,39 @@ describe('PW-84 · Anular solo un ajuste por liquidar', () => {
         anulado = true;
         return ajuste({ anulado: true });
       },
-    });
-    abrir('/admin/pagos?vista=ajustes');
-    const tabla = await screen.findByRole('table', { name: 'Ajustes' });
+    }));
+    abrir('/admin/pagos?tab=ajustes');
+    const tabla = await screen.findByRole('table');
     const filas = within(tabla).getAllByRole('row').slice(1);
-    expect(within(filas[0]).getByRole('button', { name: 'Anular' })).toBeInTheDocument();
-    expect(within(filas[1]).queryByRole('button', { name: 'Anular' })).not.toBeInTheDocument();
-    expect(within(filas[1]).getByText(/^Liquidada/)).toBeInTheDocument();
-    expect(within(filas[2]).queryByRole('button', { name: 'Anular' })).not.toBeInTheDocument();
+    expect(filas).toHaveLength(3);
+    expect(within(filas[0]).getByRole('button', { name: /Anular/ })).toBeInTheDocument();
+    expect(within(filas[1]).queryByRole('button', { name: /Anular/ })).not.toBeInTheDocument();
+    expect(within(filas[1]).getByText('Liquidada')).toBeInTheDocument();
+    expect(within(filas[2]).queryByRole('button', { name: /Anular/ })).not.toBeInTheDocument();
     expect(within(filas[2]).getByText('Anulado')).toBeInTheDocument();
+    // «Sin anular» es el filtro de partida: el servidor no manda los anulados.
+    expect(peticiones('GET', '/admin/ajustes')[0].consulta).toMatchObject({ anulado: 'false' });
 
-    fireEvent.click(within(filas[0]).getByRole('button', { name: 'Anular' }));
-    const titulo = `Anular el cargo de ${formatCurrencyRD(500)} a Limpieza Brillante`;
-    const d = dialogo(titulo);
-    expect(within(d).getByRole('list', { name: 'Qué va a pasar' })).toHaveTextContent('No se puede deshacer');
+    fireEvent.click(within(filas[0]).getByRole('button', { name: /Anular/ }));
+    const d = dialogo('Motivo del cambio');
+    expect(d).toHaveTextContent(`Vas a anular el cargo de ${dineroRD(500)} a Limpieza Brillante.`);
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar con este motivo' }));
+    expect(await within(d).findByText('Escribe el motivo: al menos 5 caracteres.')).toBeInTheDocument();
+    expect(peticiones('POST')).toHaveLength(0);
     fireEvent.change(within(d).getByLabelText(/Motivo/), { target: { value: 'Se creó por error' } });
-    fireEvent.click(within(d).getByRole('button', { name: 'Anular' }));
+    fireEvent.click(within(d).getByRole('button', { name: 'Guardar con este motivo' }));
     await waitFor(() => expect(peticiones('POST', '/anular')).toHaveLength(1));
     expect(peticiones('POST', '/anular')[0].cuerpo).toEqual({ motivo: 'Se creó por error' });
-    await waitFor(() => expect(within(screen.getByRole('table', { name: 'Ajustes' })).queryByRole('button', { name: 'Anular' })).not.toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByRole('table')).queryByRole('button', { name: /Anular/ })).not.toBeInTheDocument());
+  });
+
+  it('sin finance_adjustments no hay pestaña ni «Anular»', async () => {
+    sesionAdmin('operaciones');
+    api = instalarApiFalsa(base({ 'GET /admin/pagos': ejemploPagina('GET', '/admin/pagos') }));
+    abrir('/admin/pagos?tab=ajustes');
+    await waitFor(() => expect(peticiones('GET', '/admin/pagos').length).toBeGreaterThan(0));
+    expect(screen.queryByRole('button', { name: /Anular/ })).not.toBeInTheDocument();
+    expect(peticiones('GET', '/admin/ajustes')).toHaveLength(0);
   });
 });
 
@@ -179,7 +224,7 @@ describe('PW-85 · Liquidación con ajustes: total por empresa y aviso de saldo 
   });
 
   function apiLiquidacion(extra: Record<string, Respuesta> = {}) {
-    return instalarApiFalsa({
+    return instalarApiFalsa(base({
       'GET /admin/pagos': paginaPagos([
         pago(PAGO_1, { codigoReserva: 'POP-1', idEmpresa: EMPRESA, empresa: 'Limpieza Brillante', netoCentavos: 20000 }),
         pago(PAGO_2, { codigoReserva: 'POP-2', idEmpresa: EMPRESA, empresa: 'Limpieza Brillante', netoCentavos: 10000 }),
@@ -193,11 +238,11 @@ describe('PW-85 · Liquidación con ajustes: total por empresa y aviso de saldo 
             : [ajuste({ idAjuste: ABONO, idEmpresa: OTRA, empresa: 'Hogar Feliz', tipo: 'abono', montoCentavos: 10000, motivo: 'Bono por puntualidad' })]
         ),
       ...extra,
-    });
+    }));
   }
 
   function escoger() {
-    for (const codigo of ['POP-1', 'POP-2', 'POP-3']) fireEvent.click(screen.getByRole('checkbox', { name: `Seleccionar pago de ${codigo}` }));
+    for (const codigo of ['POP-1', 'POP-2', 'POP-3']) fireEvent.click(screen.getByRole('checkbox', { name: `Seleccionar ${codigo}` }));
   }
 
   it('antes de confirmar suma neto − cargos + abonos por empresa y advierte el saldo negativo', async () => {
@@ -216,12 +261,12 @@ describe('PW-85 · Liquidación con ajustes: total por empresa y aviso de saldo 
       },
     });
     abrir('/admin/pagos');
-    await screen.findByRole('checkbox', { name: 'Seleccionar pago de POP-1' });
+    await screen.findByRole('checkbox', { name: 'Seleccionar POP-1' });
     escoger();
-    fireEvent.click(screen.getByRole('button', { name: 'Liquidar seleccionados (3)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Liquidar seleccionados' }));
 
-    const d = dialogo('Liquidar 3 pagos');
-    const tabla = await within(d).findByRole('table', { name: 'Lo que se le paga a cada empresa' });
+    const d = dialogo('Confirmar liquidación');
+    await within(d).findByRole('list', { name: 'Ajustes que entran' });
     // Los pendientes se leen en el servidor, por empresa, sin anular.
     expect(peticiones('GET', '/admin/ajustes').map((p) => p.consulta)).toEqual(
       expect.arrayContaining([
@@ -229,14 +274,12 @@ describe('PW-85 · Liquidación con ajustes: total por empresa y aviso de saldo 
         expect.objectContaining({ idEmpresa: OTRA, estadoLiquidacion: 'por_liquidar', anulado: 'false' }),
       ])
     );
-    const brillante = within(tabla).getByText('Limpieza Brillante').closest('tr')!;
-    expect(brillante).toHaveTextContent(formatCurrencyRD(-200));
-    const feliz = within(tabla).getByText('Hogar Feliz').closest('tr')!;
-    expect(feliz).toHaveTextContent(formatCurrencyRD(500));
+    expect(d).toHaveTextContent(`Limpieza Brillante${dineroRD(-200)}`);
+    expect(d).toHaveTextContent(`Hogar Feliz${dineroRD(500)}`);
     // Solo la que queda en negativo lleva la advertencia.
     const avisos = within(d).getAllByRole('alert');
     expect(avisos).toHaveLength(1);
-    expect(avisos[0]).toHaveTextContent(`Limpieza Brillante: Poppins debe cobrar ${formatCurrencyRD(200)} a la empresa.`);
+    expect(avisos[0]).toHaveTextContent(`Limpieza Brillante: Poppins debe cobrar ${dineroRD(200)} a la empresa.`);
     expect(within(d).getByRole('list', { name: 'Ajustes que entran' })).toHaveTextContent('Bono por puntualidad');
     expect(peticiones('POST')).toHaveLength(0);
 
@@ -246,8 +289,8 @@ describe('PW-85 · Liquidación con ajustes: total por empresa y aviso de saldo 
 
     // El resultado muestra los números del servidor y los ajustes incluidos.
     const resultado = await screen.findByRole('region', { name: 'Liquidación registrada' });
-    expect(within(resultado).getByRole('table', { name: 'Pagado a cada empresa' })).toHaveTextContent('Limpieza Brillante');
-    expect(within(resultado).getByRole('alert')).toHaveTextContent(`Poppins debe cobrar ${formatCurrencyRD(200)} a la empresa.`);
+    expect(within(resultado).getByRole('group', { name: 'Pagado a cada empresa' })).toHaveTextContent('Limpieza Brillante');
+    expect(within(resultado).getByRole('alert')).toHaveTextContent(`Poppins debe cobrar ${dineroRD(200)} a la empresa.`);
     const incluidos = within(resultado).getByRole('list', { name: 'Ajustes incluidos' });
     expect(within(incluidos).getAllByRole('listitem')).toHaveLength(2);
   });
@@ -256,11 +299,11 @@ describe('PW-85 · Liquidación con ajustes: total por empresa y aviso de saldo 
     sesionAdmin('superadmin');
     api = apiLiquidacion();
     abrir('/admin/pagos');
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar pago de POP-3' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Liquidar seleccionados (1)' }));
-    const d = dialogo('Liquidar 1 pago');
-    const tabla = await within(d).findByRole('table', { name: 'Lo que se le paga a cada empresa' });
-    expect(within(tabla).getByText('Hogar Feliz').closest('tr')!).toHaveTextContent(formatCurrencyRD(500));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Seleccionar POP-3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Liquidar seleccionados' }));
+    const d = dialogo('Confirmar liquidación');
+    await within(d).findByRole('list', { name: 'Ajustes que entran' });
+    expect(d).toHaveTextContent(`Hogar Feliz${dineroRD(500)}`);
     expect(within(d).queryByRole('alert')).not.toBeInTheDocument();
   });
 });
@@ -268,22 +311,22 @@ describe('PW-85 · Liquidación con ajustes: total por empresa y aviso de saldo 
 describe('PW-86 · La conciliación muestra los ajustes del día aparte', () => {
   it('con su estado, sin mezclarlos con los pagos revisados', async () => {
     sesionAdmin('finanzas');
-    api = instalarApiFalsa({
+    api = instalarApiFalsa(base({
       'GET /admin/pagos': ejemploPagina('GET', '/admin/pagos'),
       'GET /admin/pagos/conciliacion': ejemplo('GET', '/admin/pagos/conciliacion', {
         revisados: 4,
         diferencias: [],
         ajustes: [ajuste(), ajuste({ idAjuste: ABONO, tipo: 'abono', montoCentavos: 1000, anulado: true, motivo: 'Se creó por error' })],
       }),
-    });
-    abrir('/admin/pagos?vista=conciliacion');
-    fireEvent.click(await screen.findByRole('button', { name: 'Consultar' }));
-    const seccion = await screen.findByRole('region', { name: 'Ajustes del día' });
+    }));
+    abrir('/admin/pagos?tab=conciliacion');
+    const titulo = await screen.findByText('Ajustes del día');
+    const seccion = titulo.closest('section')!;
     const filas = within(seccion).getAllByRole('row').slice(1);
     expect(filas).toHaveLength(2);
     expect(filas[0]).toHaveTextContent('Por liquidar');
     expect(filas[1]).toHaveTextContent('Anulado');
-    expect(screen.getByText('Pagos revisados').nextSibling).toHaveTextContent('4');
+    expect(screen.getByText('Pagos revisados').previousSibling).toHaveTextContent('4');
   });
 });
 
@@ -300,7 +343,7 @@ describe('PW-87 · "Liquidar solo ajustes": idsEmpresa sin idsPago y la misma ad
 
   it('lee los pendientes de todas las empresas, advierte el negativo y envía solo idsEmpresa', async () => {
     sesionAdmin('finanzas');
-    api = instalarApiFalsa({
+    api = instalarApiFalsa(base({
       'GET /admin/ajustes': (p: PeticionRegistrada) => (p.consulta.estadoLiquidacion === 'por_liquidar' ? pendientes() : pagina([])),
       'POST /admin/liquidaciones': {
         liquidados: 0,
@@ -313,8 +356,8 @@ describe('PW-87 · "Liquidar solo ajustes": idsEmpresa sin idsPago y la misma ad
           { idEmpresa: OTRA, pagos: 0, netoPagosCentavos: 0, cargosCentavos: 0, abonosCentavos: 10000, totalCentavos: 10000 },
         ],
       },
-    });
-    abrir('/admin/pagos?vista=ajustes');
+    }));
+    abrir('/admin/pagos?tab=ajustes');
     fireEvent.click(await screen.findByRole('button', { name: 'Liquidar solo ajustes' }));
 
     const d = dialogo('Liquidar solo ajustes');
@@ -332,12 +375,12 @@ describe('PW-87 · "Liquidar solo ajustes": idsEmpresa sin idsPago y la misma ad
 
     // Una empresa con más cargos que abonos queda en negativo y se advierte antes de confirmar.
     fireEvent.click(within(d).getByRole('checkbox', { name: 'Liquidar los ajustes de Limpieza Brillante' }));
-    const tabla = within(d).getByRole('table', { name: 'Lo que se le paga a cada empresa' });
+    const tabla = within(d).getByRole('group', { name: 'Lo que se le paga a cada empresa' });
     expect(tabla.querySelector('tr')).not.toBeNull();
-    expect(within(d).getByRole('alert')).toHaveTextContent(`Limpieza Brillante: Poppins debe cobrar ${formatCurrencyRD(500)} a la empresa.`);
+    expect(within(d).getByRole('alert')).toHaveTextContent(`Limpieza Brillante: Poppins debe cobrar ${dineroRD(500)} a la empresa.`);
     fireEvent.click(within(d).getByRole('checkbox', { name: 'Liquidar los ajustes de Hogar Feliz' }));
     expect(within(d).getAllByRole('alert')).toHaveLength(1);
-    expect(within(tabla).getByText('Hogar Feliz').closest('tr')!).toHaveTextContent(formatCurrencyRD(100));
+    expect(within(tabla).getByText('Hogar Feliz').closest('tr')!).toHaveTextContent(dineroRD(100));
     expect(peticiones('POST')).toHaveLength(0);
 
     fireEvent.click(within(d).getByRole('button', { name: 'Confirmar liquidación' }));
@@ -347,17 +390,17 @@ describe('PW-87 · "Liquidar solo ajustes": idsEmpresa sin idsPago y la misma ad
     // El resultado es el del servidor: ningún pago, dos ajustes y el saldo negativo avisado.
     const resultado = await screen.findByRole('region', { name: 'Liquidación registrada' });
     expect(resultado).toHaveTextContent('Liquidación de ajustes registrada: 2 ajustes');
-    expect(within(resultado).getByRole('alert')).toHaveTextContent(`Poppins debe cobrar ${formatCurrencyRD(500)} a la empresa.`);
+    expect(within(resultado).getByRole('alert')).toHaveTextContent(`Poppins debe cobrar ${dineroRD(500)} a la empresa.`);
     expect(within(within(resultado).getByRole('list', { name: 'Ajustes incluidos' })).getAllByRole('listitem')).toHaveLength(2);
   });
 
   it('si el servidor no encuentra una empresa (404), lo dice y no muestra ninguna liquidación', async () => {
     sesionAdmin('superadmin');
-    api = instalarApiFalsa({
+    api = instalarApiFalsa(base({
       'GET /admin/ajustes': (p: PeticionRegistrada) => (p.consulta.estadoLiquidacion === 'por_liquidar' ? pendientes() : pagina([])),
       'POST /admin/liquidaciones': new ErrorFalso(404, 'company_not_found', 'La empresa no existe.'),
-    });
-    abrir('/admin/pagos?vista=ajustes');
+    }));
+    abrir('/admin/pagos?tab=ajustes');
     fireEvent.click(await screen.findByRole('button', { name: 'Liquidar solo ajustes' }));
     const d = dialogo('Liquidar solo ajustes');
     fireEvent.click(await within(d).findByRole('checkbox', { name: 'Liquidar los ajustes de Hogar Feliz' }));
@@ -368,7 +411,7 @@ describe('PW-87 · "Liquidar solo ajustes": idsEmpresa sin idsPago y la misma ad
 
   it('sin ajustes por liquidar, el diálogo lo dice', async () => {
     sesionAdmin('finanzas');
-    api = instalarApiFalsa({ 'GET /admin/ajustes': () => pagina([]) });
+    api = instalarApiFalsa(base({ 'GET /admin/ajustes': () => pagina([]) }));
     abrir('/admin/pagos?vista=ajustes');
     fireEvent.click(await screen.findByRole('button', { name: 'Liquidar solo ajustes' }));
     expect(await within(dialogo('Liquidar solo ajustes')).findByText('Ninguna empresa tiene ajustes por liquidar.')).toBeInTheDocument();
