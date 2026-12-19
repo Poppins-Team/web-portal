@@ -18,8 +18,9 @@ import { useConsulta } from '@/hooks/useConsulta';
 import { dineroRD } from '@/utils/formato';
 import { showToast } from '@/utils/toast';
 import { fechaDeReserva, horaDeReserva } from '@/features/reservas/formato';
-import { adminBookingRepo, adminCatalogRepo, adminCompanyRepo, TAMANO_PAGINA_ADMIN } from '../services';
+import { adminBookingRepo, adminCatalogRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { FiltroActivo } from '../components/Filtros';
+import { BuscadorEmpresa } from '../components/BuscadorEmpresa';
 import { usePuede } from '../capacidades';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { mensajeError } from '../components/Lista';
@@ -70,7 +71,6 @@ export const AdminBookingsPage: React.FC = () => {
   const revision = url.get('requiereRevision') === 'true' || url.get('rev') === '1';
 
   const [categorias, setCategorias] = useState<Array<[string, string]>>([]);
-  const [empresas, setEmpresas] = useState<Array<[string, string]>>([]);
   const [nueva, setNueva] = useState(false);
 
   useEffect(() => {
@@ -78,10 +78,6 @@ export const AdminBookingsPage: React.FC = () => {
       .listActiveForFilter()
       .then((lista) => setCategorias(lista.map((c): [string, string] => [c.id, c.name])))
       .catch(() => showToast('No se pudo cargar la lista de servicios para filtrar.', 'error'));
-    adminCompanyRepo
-      .list({ estado: 'certificada', limite: 100 })
-      .then((res) => setEmpresas(res.items.map((e): [string, string] => [e.id, e.name])))
-      .catch(() => setEmpresas([]));
   }, []);
 
   const pedir = (e: AdminBookingStatus | '', pagina: number, limite: number) =>
@@ -190,8 +186,15 @@ export const AdminBookingsPage: React.FC = () => {
             <CampoFiltro etiqueta="Código de reserva" ancho2>
               <Buscador valor={codigo} onBuscar={(texto) => url.set({ codigo: texto })} etiqueta="Buscar por código de reserva" placeholder="POP-…" ocupado={lista.loading && Boolean(codigo)} />
             </CampoFiltro>
-            <CampoFiltro etiqueta="Empresa">
-              <SelectFiltro valor={idEmpresa} etiquetaAria="Empresa" opciones={[['', 'Todas las empresas'], ...empresas]} onCambiar={(v) => url.set({ idEmpresa: v })} />
+            <CampoFiltro etiqueta="Empresa" ancho2>
+              <BuscadorEmpresa
+                valor={idEmpresa}
+                onCambiar={(v) => url.set({ idEmpresa: v })}
+                nombreConocido={lista.data?.items.find((b) => b.companyId === idEmpresa)?.companyName}
+                cargandoDatos={lista.loading}
+                atajo={false}
+                conEstado
+              />
             </CampoFiltro>
             <CampoFiltro etiqueta="Servicio">
               <SelectFiltro valor={idCategoria} etiquetaAria="Servicio" opciones={[['', 'Todos'], ...categorias]} onCambiar={(v) => url.set({ idCategoria: v })} />

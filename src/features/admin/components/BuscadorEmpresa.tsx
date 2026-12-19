@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Building2, CircleAlert, Search, X } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
+import { ESTADO_EMPRESA } from '@/components/ui/estadosInsignia';
 import { getErrorMessage } from '@/lib/api';
 import { cn } from '@/utils/cn';
 import { adminCompanyRepo } from '../services';
+import type { CertificationStatus } from '../types';
 
 const MOSTRAR = 8;
 const MINIMO = 2;
@@ -11,16 +14,27 @@ const ESPERA_MS = 300;
 interface Empresa {
   id: string;
   name: string;
+  status?: CertificationStatus;
 }
 
 interface BuscadorEmpresaProps {
   /** Id de la empresa escogida (`''` = ninguna). */
   valor: string;
-  onCambiar: (idEmpresa: string) => void;
+  /** Al escoger llega también el nombre; al limpiar, solo `''`. */
+  onCambiar: (idEmpresa: string, nombre?: string) => void;
+  /** Limita las sugerencias a ese estado de certificación. */
+  estado?: CertificationStatus;
+  /** La sugerencia de una empresa que no está certificada lleva su estado. */
+  conEstado?: boolean;
   /** Nombre de la empresa escogida si ya viene en los datos de la pantalla. */
   nombreConocido?: string;
   /** Mientras esos datos cargan no se consulta la empresa. */
   cargandoDatos?: boolean;
+  /** El atajo `/` enfoca esta barra. Se apaga donde la pantalla ya tiene otro buscador o dentro de un panel. */
+  atajo?: boolean;
+  /** Para un formulario: el panel marca el campo si no hay empresa escogida. */
+  id?: string;
+  required?: boolean;
 }
 
 /**
@@ -29,7 +43,7 @@ interface BuscadorEmpresaProps {
  * dos en curso. Si la empresa llega por la URL, su nombre sale de `nombreConocido` y, solo si no viene, de
  * `GET /admin/empresas/{id}`. Teclado: flechas, Enter, Escape y `/`.
  */
-export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos }) => {
+export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos, atajo = true, id, required, estado, conEstado }) => {
   /** Lo que se está escribiendo; `null` = el campo muestra la empresa escogida. */
   const [texto, setTexto] = useState<string | null>(null);
   const [abierto, setAbierto] = useState(false);
@@ -83,7 +97,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
     const control = new AbortController();
     const espera = window.setTimeout(() => {
       adminCompanyRepo
-        .list({ q, pagina: 1, limite: MOSTRAR }, { signal: control.signal })
+        .list({ q, estado, pagina: 1, limite: MOSTRAR }, { signal: control.signal })
         .then((res) => {
           if (!control.signal.aborted) setRespuesta({ q, items: res.items, error: null });
         })
@@ -95,9 +109,10 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
       window.clearTimeout(espera);
       control.abort();
     };
-  }, [q, desplegado, intento]);
+  }, [q, estado, desplegado, intento]);
 
   useEffect(() => {
+    if (!atajo) return;
     const alPulsar = (e: KeyboardEvent) => {
       const activo = document.activeElement;
       const escribiendo = activo instanceof HTMLInputElement || activo instanceof HTMLTextAreaElement || activo instanceof HTMLSelectElement;
@@ -108,7 +123,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
     };
     document.addEventListener('keydown', alPulsar);
     return () => document.removeEventListener('keydown', alPulsar);
-  }, []);
+  }, [atajo]);
 
   const cerrar = () => {
     setTexto(null);
@@ -119,7 +134,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
   const escoger = (empresa: Empresa) => {
     cerrar();
     setElegida(empresa);
-    onCambiar(empresa.id);
+    onCambiar(empresa.id, empresa.name);
   };
 
   const limpiar = () => {
@@ -140,6 +155,8 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
       if (items[indice]) escoger(items[indice]);
     } else if (e.key === 'Escape') {
       e.preventDefault();
+      // Con algo que deshacer, Escape no llega al panel que contenga la barra.
+      if (texto !== null) e.stopPropagation();
       cerrar();
     }
   };
@@ -180,6 +197,9 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
       >
         <Building2 className="i14" />
         {empresa.name}
+        {conEstado && empresa.status && empresa.status !== 'certificada' && (
+          <Badge tono={ESTADO_EMPRESA[empresa.status][1]}>{ESTADO_EMPRESA[empresa.status][0]}</Badge>
+        )}
       </a>
     ));
   };
@@ -190,6 +210,8 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
         <Search className="i14" />
         <input
           ref={inputRef}
+          id={id}
+          required={required}
           type="search"
           role="combobox"
           aria-label="Buscar empresa"
@@ -210,7 +232,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
           onKeyDown={alTeclear}
         />
         <span className="busy" />
-        <span className="kbd">/</span>
+        {atajo && <span className="kbd">/</span>}
         <button type="button" className="clear" aria-label="Limpiar búsqueda" onClick={limpiar}>
           <X className="i14" />
         </button>

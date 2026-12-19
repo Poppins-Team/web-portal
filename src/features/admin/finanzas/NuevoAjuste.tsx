@@ -7,9 +7,9 @@ import { cn } from '@/utils/cn';
 import { dineroRD } from '@/utils/formato';
 import { showToast } from '@/utils/toast';
 import { adminAdjustmentRepo, adminBookingRepo } from '../services';
+import { BuscadorEmpresa } from '../components/BuscadorEmpresa';
 import { usePuede } from '../capacidades';
 import type { AdjustmentKind, AdminBookingRow } from '../types';
-import { useEmpresas } from './useEmpresas';
 
 /** Tope del contrato: de 1 a 100.000.000 centavos. */
 const MONTO_MIN_RD = 0.01;
@@ -27,7 +27,6 @@ const TIPOS: Array<[AdjustmentKind, string, string]> = [
  */
 export const PanelNuevoAjuste: React.FC<{ alCerrar: () => void; alCrear: () => void }> = ({ alCerrar, alCrear }) => {
   const puede = usePuede();
-  const empresas = useEmpresas();
   const [empresa, setEmpresa] = useState('');
   const [reservas, setReservas] = useState<AdminBookingRow[] | null>(null);
   const [reserva, setReserva] = useState('');
@@ -53,9 +52,9 @@ export const PanelNuevoAjuste: React.FC<{ alCerrar: () => void; alCrear: () => v
     };
   }, [empresa, verReservas]);
 
-  const nombreEmpresa = empresas.opciones.find(([id]) => id === empresa)?.[1] ?? '';
-
   const confirmar = async (motivo: string): Promise<boolean> => {
+    // El panel ya marca el campo vacío; esto cubre un texto escrito sin escoger empresa.
+    if (!empresa) return false;
     const valor = Number(monto);
     const malo = !(monto.trim() !== '' && Number.isFinite(valor) && valor >= MONTO_MIN_RD && valor <= MONTO_MAX_RD);
     setMontoMalo(malo);
@@ -89,14 +88,7 @@ export const PanelNuevoAjuste: React.FC<{ alCerrar: () => void; alCrear: () => v
     >
       <div className="field">
         <label htmlFor="aj-empresa">Empresa</label>
-        <select id="aj-empresa" className="inp" name="emp" required value={empresa} onChange={(e) => setEmpresa(e.target.value)}>
-          <option value="">{empresas.cargando && empresas.opciones.length === 0 ? 'Cargando empresas…' : 'Escoge la empresa'}</option>
-          {empresas.opciones.map(([id, nombre]) => (
-            <option key={id} value={id}>
-              {nombre}
-            </option>
-          ))}
-        </select>
+        <BuscadorEmpresa id="aj-empresa" valor={empresa} onCambiar={setEmpresa} atajo={false} required />
       </div>
       {verReservas && (
         <div className="field">
@@ -107,7 +99,7 @@ export const PanelNuevoAjuste: React.FC<{ alCerrar: () => void; alCrear: () => v
             <option value="">Sin reserva</option>
             {(reservas ?? []).map((r) => (
               <option key={r.id} value={r.id}>
-                {r.code} · {nombreEmpresa || r.companyName}
+                {r.code} · {r.companyName}
               </option>
             ))}
           </select>
