@@ -203,7 +203,12 @@ export const AdminReviewsPage: React.FC = () => {
           <>
             {puede('view_companies') && (
               <CampoFiltro etiqueta="Buscar empresa" ancho2>
-                <BuscadorEmpresa valor={idEmpresa} onCambiar={(v) => url.set({ idEmpresa: v })} />
+                <BuscadorEmpresa
+                  valor={idEmpresa}
+                  onCambiar={(v) => url.set({ idEmpresa: v })}
+                  nombreConocido={items.find((r) => r.companyId === idEmpresa)?.companyName}
+                  cargandoDatos={lista.loading}
+                />
               </CampoFiltro>
             )}
             <CampoFiltro etiqueta="Calificación">

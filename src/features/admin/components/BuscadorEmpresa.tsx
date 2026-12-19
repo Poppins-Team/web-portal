@@ -17,14 +17,19 @@ interface BuscadorEmpresaProps {
   /** Id de la empresa escogida (`''` = ninguna). */
   valor: string;
   onCambiar: (idEmpresa: string) => void;
+  /** Nombre de la empresa escogida si ya viene en los datos de la pantalla. */
+  nombreConocido?: string;
+  /** Mientras esos datos cargan no se consulta la empresa. */
+  cargandoDatos?: boolean;
 }
 
 /**
  * Barra de búsqueda de una empresa, con el aspecto de `Buscador`. Las sugerencias salen de `GET /admin/empresas?q=&limite=8` (nombre comercial,
  * razón social, RNC o correo), desde 2 caracteres y 300 ms después de la última tecla; cada tecla cancela la consulta anterior, así que nunca hay
- * dos en curso. Si la empresa llega por la URL, su nombre sale de `GET /admin/empresas/{id}`. Teclado: flechas, Enter, Escape y `/`.
+ * dos en curso. Si la empresa llega por la URL, su nombre sale de `nombreConocido` y, solo si no viene, de
+ * `GET /admin/empresas/{id}`. Teclado: flechas, Enter, Escape y `/`.
  */
-export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar }) => {
+export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar, nombreConocido, cargandoDatos }) => {
   /** Lo que se está escribiendo; `null` = el campo muestra la empresa escogida. */
   const [texto, setTexto] = useState<string | null>(null);
   const [abierto, setAbierto] = useState(false);
@@ -43,7 +48,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
   const actual = desplegado && respuesta?.q === q ? respuesta : null;
   const buscando = desplegado && !actual;
   const items = actual?.items ?? [];
-  const nombre = valor && elegida?.id === valor ? elegida.name : '';
+  const nombre = !valor ? '' : elegida?.id === valor ? elegida.name : (nombreConocido ?? '');
   const contenido = texto ?? nombre;
 
   useEffect(() => {
@@ -53,6 +58,12 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
   useEffect(() => {
     setErrorNombre(null);
     if (!valor || elegida?.id === valor) return;
+    if (nombreConocido) {
+      // Se guarda para que siga aunque otro filtro deje la lista vacía.
+      setElegida({ id: valor, name: nombreConocido });
+      return;
+    }
+    if (cargandoDatos) return;
     let vigente = true;
     adminCompanyRepo
       .getById(valor)
@@ -65,7 +76,7 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambi
     return () => {
       vigente = false;
     };
-  }, [valor, elegida?.id, intentoNombre]);
+  }, [valor, elegida?.id, nombreConocido, cargandoDatos, intentoNombre]);
 
   useEffect(() => {
     if (!desplegado) return;

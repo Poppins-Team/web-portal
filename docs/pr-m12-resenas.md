@@ -25,10 +25,10 @@ Sin cambios de contrato: BE-012 y BE-013 ya estaban en `contrato/openapi.yaml`.
 |---|---|---|
 | `npx tsc -b` | 0 errores | 0 errores |
 | `npm run lint` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npm test` | 49 archivos, 910 pruebas | 50 archivos, 930 pruebas |
+| `npm test` | 49 archivos, 910 pruebas | 50 archivos, 934 pruebas |
 | `npm run build` | correcto | correcto |
 
-`resenas.test.tsx` (nuevo, 20). Se ajustaron dos pruebas antiguas al texto y al diálogo del fragmento (`backoffice.test.tsx`, `soporteAdmin.test.tsx`).
+`resenas.test.tsx` (nuevo, 22); 2 más en `api.test.ts`. Se ajustaron dos pruebas antiguas al texto y al diálogo del fragmento (`backoffice.test.tsx`, `soporteAdmin.test.tsx`).
 
 ## Comparación visual (1440 y 390 px, Edge sin interfaz, datos del prototipo)
 
@@ -48,12 +48,22 @@ Capturas lado a lado en `docs/m12-comparacion/`. Diferencia de píxeles a 1440 y
 En `/admin/resenas` la lista desplegable «Empresa» se sustituye por la barra **Buscar empresa** (`components/BuscadorEmpresa.tsx`), con el aspecto del `Buscador`:
 
 - Sugerencias de `GET /admin/empresas?q=<texto>&pagina=1&limite=8`, desde 2 caracteres y 300 ms después de la última tecla. Cada tecla cancela la consulta anterior: nunca hay dos en curso.
-- Con `idEmpresa` en la URL muestra esa empresa (`GET /admin/empresas/{id}`); si falla, lo dice con «Reintentar».
+- Con `idEmpresa` en la URL muestra esa empresa: el nombre sale de las reseñas filtradas y, solo si no hay ninguna, de `GET /admin/empresas/{id}`; si falla, lo dice con «Reintentar».
+- La pantalla no recorre las páginas de `GET /admin/empresas`: al entrar no pide ninguna empresa. (`useEmpresas`, que sí las recorre, sigue en Pagos y «Nuevo ajuste», de M10.)
 - Flechas, Enter, Escape y `/`.
 - El servidor busca en nombre comercial, razón social, RNC y correo, sin distinguir mayúsculas pero **sí tildes** (`ilike`): «rándyn» no encuentra «RanDynamics».
-- `apiClient`: con `signal` propio se conserva el límite de 20 s y un GET cancelado ya no se reintenta. `adminCompanyRepo.list` acepta `signal`.
+- `adminCompanyRepo.list` acepta `signal` (ver abajo el cambio al cliente HTTP).
 
 Solo cambia la vista del administrador.
+
+## Cambio al cliente HTTP compartido (`src/lib/api/client.ts`)
+
+Lo usa todo el portal. Solo cambia el comportamiento de las llamadas que pasan `signal`; hoy, el buscador de empresa.
+
+- **Límite de 20 s con señal externa:** antes, pasar un `signal` quitaba el tiempo máximo. Ahora la cancelación de quien llama se suma a él.
+- **Reintento de GET cancelado:** antes, un GET cancelado se trataba como fallo de red, se reintentaba una vez y terminaba en `sin_conexion`. Ahora no se reintenta y se propaga el `AbortError`. El agotamiento de los 20 s sí se sigue reintentando.
+
+Pruebas en `api.test.ts`: «un GET cancelado por quien llama no se reintenta» y «con un signal externo se mantiene el límite de 20 s (y el reintento del GET)». En `resenas.test.tsx`, «una tecla nueva cancela la consulta en curso».
 
 ## Funciones que ya existían y el diseño no muestra
 

@@ -305,11 +305,14 @@ describe('M12-V01 · Buscador de empresa', () => {
     };
   };
   const esperar = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
-  const montar = async (extra: Record<string, Respuesta> = {}, ruta = '/admin/resenas') => {
+  const sinResenas = { ...resenasAdmin(0, {}, null), elementos: [] };
+  /** Todo lo pedido a empresas: la lista y el detalle. */
+  const aEmpresas = () => api!.peticiones.filter((p) => p.ruta.startsWith('/admin/empresas'));
+  const montar = async (extra: Record<string, Respuesta> = {}, ruta = '/admin/resenas', listo = 'El hogar no permitió entrar') => {
     sesionAdmin('soporte');
     apiAdmin({ 'GET /admin/empresas': dos(), ...extra });
     abrir(<AdminReviewsPage />, ruta);
-    await screen.findByText('El hogar no permitió entrar');
+    await screen.findByText(listo);
     return screen.getByRole('combobox', { name: 'Buscar empresa' });
   };
 
@@ -367,16 +370,34 @@ describe('M12-V01 · Buscador de empresa', () => {
     expect(campo).toHaveValue('');
   });
 
-  it('con idEmpresa en la URL muestra esa empresa, y «Limpiar filtros» vacía la barra', async () => {
+  it('al entrar no pide ninguna empresa', async () => {
+    const campo = await montar();
+    await esperar(50);
+    expect(campo).toHaveValue('');
+    expect(aEmpresas()).toHaveLength(0);
+  });
+
+  it('con idEmpresa en la URL el nombre sale de las reseñas, sin pedir empresas, y «Limpiar filtros» vacía la barra', async () => {
     const campo = await montar({}, `/admin/resenas?idEmpresa=${ID_EMPRESA}`);
     await waitFor(() => expect(campo).toHaveValue('RanDynamics'));
+    expect(aEmpresas()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
     await waitFor(() => expect(campo).toHaveValue(''));
   });
 
+  it('si la empresa de la URL no tiene reseñas pide solo esa empresa', async () => {
+    const campo = await montar({ 'GET /admin/resenas': sinResenas }, `/admin/resenas?idEmpresa=${ID_EMPRESA}`, 'Sin reseñas con estos filtros');
+    await waitFor(() => expect(campo).toHaveValue('RanDynamics'));
+    expect(aEmpresas().map((p) => p.ruta)).toEqual([`/admin/empresas/${ID_EMPRESA}`]);
+  });
+
   it('si falla el nombre o la búsqueda lo dice y deja reintentar', async () => {
     const falla = new ErrorFalso(500, 'error_interno', 'Falló');
-    const campo = await montar({ [`GET /admin/empresas/${ID_EMPRESA}`]: falla, 'GET /admin/empresas': falla }, `/admin/resenas?idEmpresa=${ID_EMPRESA}`);
+    const campo = await montar(
+      { 'GET /admin/resenas': sinResenas, [`GET /admin/empresas/${ID_EMPRESA}`]: falla, 'GET /admin/empresas': falla },
+      `/admin/resenas?idEmpresa=${ID_EMPRESA}`,
+      'Sin reseñas con estos filtros'
+    );
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar el nombre de la empresa.');
     expect(screen.getByRole('button', { name: 'Limpiar búsqueda' })).toBeInTheDocument();
     fireEvent.change(campo, { target: { value: 'ran' } });
