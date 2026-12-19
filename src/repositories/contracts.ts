@@ -106,9 +106,12 @@ export interface ICatalogRepository {
 export interface IFinanceRepository {
   listPayments(params?: {
     settlement?: 'por_liquidar' | 'liquidada';
+    /** BE-009: búsqueda por código de reserva y periodo (YYYY-MM-DD, Santo Domingo). */
+    q?: string;
+    range?: { from?: string; to?: string };
     pagina?: number;
     limite?: number;
-  }): Promise<Page<FinanceTransaction>>;
+  }): Promise<Page<FinanceTransaction> & { netToSettle: number }>;
   getMetrics(range?: { from?: string; to?: string }): Promise<CompanyMetrics>;
   exportMetricsCsv(range?: { from?: string; to?: string }): Promise<string>;
 }

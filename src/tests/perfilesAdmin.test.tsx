@@ -109,7 +109,7 @@ const PANTALLAS: Pantalla[] = [
     area: 'Pagos, reembolsos, conciliación, liquidaciones, comisiones, ajustes',
     ruta: '/admin/pagos?vista=ajustes',
     pagina: <AdminFinancesPage />,
-    escritura: [/\+ Nuevo ajuste/, /Liquidar solo ajustes/],
+    escritura: [/Nuevo ajuste/, /Liquidar solo ajustes/],
   },
   { area: 'Reportes', ruta: '/admin/reportes', pagina: <AdminReportsPage />, escritura: [] },
   { area: 'Administradores', ruta: '/admin/usuarios', pagina: <AdminUsersPage />, escritura: [/Nuevo administrador/] },

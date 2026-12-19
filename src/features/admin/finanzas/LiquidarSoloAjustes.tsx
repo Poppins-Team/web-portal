@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { Send } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { FormError } from '@/components/ui/ErrorState';
 import { adminAdjustmentRepo, adminFinanceRepo, MAX_EMPRESAS_LIQUIDACION } from '../services';
 import { usePuede } from '../capacidades';
 import type { SettlementResult } from '../types';
@@ -81,11 +83,13 @@ export const LiquidarSoloAjustes: React.FC<Props> = ({ onHecho }) => {
 
   return (
     <>
-      <button type="button" className="tbtn" onClick={() => void abrir()}>
+      <button type="button" className="btn" onClick={() => void abrir()}>
+        <Send className="i14" />
         Liquidar solo ajustes
       </button>
       <ConfirmDialog
         isOpen={abierto}
+        icon={<Send />}
         title="Liquidar solo ajustes"
         description="Liquida los ajustes por liquidar de las empresas que escojas, sin ningún pago."
         confirmLabel="Confirmar liquidación"
@@ -99,9 +103,9 @@ export const LiquidarSoloAjustes: React.FC<Props> = ({ onHecho }) => {
             <li>Esos ajustes quedan liquidados y ya no se podrán anular.</li>
             <li>Si los cargos superan a los abonos, el total sale negativo: la liquidación sigue y el saldo se cobra fuera del sistema.</li>
           </ul>
-          {cargando && <p className="proto-muted" style={{ fontSize: 12, margin: 0 }}>Leyendo los ajustes por liquidar…</p>}
+          {cargando && <p className="muted" style={{ fontSize: 12, margin: 0 }}>Leyendo los ajustes por liquidar…</p>}
           {empresas && empresas.length === 0 && (
-            <p className="proto-muted" style={{ fontSize: 12.5, margin: 0 }}>
+            <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
               Ninguna empresa tiene ajustes por liquidar.
             </p>
           )}
@@ -131,11 +135,7 @@ export const LiquidarSoloAjustes: React.FC<Props> = ({ onHecho }) => {
               <TablaPorEmpresa filas={elegidas} etiqueta="Lo que se le paga a cada empresa" />
             </>
           )}
-          {error && (
-            <p role="alert" style={{ fontSize: 12, color: '#c0392b', margin: 0 }}>
-              {error}
-            </p>
-          )}
+          <FormError message={error ?? undefined} />
         </div>
       </ConfirmDialog>
     </>
