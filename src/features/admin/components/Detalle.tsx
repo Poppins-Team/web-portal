@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { ACCIONES_RESALTADAS, etiquetaAccion } from './acciones';
 import { DiffBitacora } from './DiffBitacora';
+import { fechaHoraSD } from '@/utils/formato';
 import { Drawer } from '@/components/ui/Drawer';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { formatDateTime } from '@/utils/format';
 import { adminAuditRepo } from '../services';
 import { usePuede } from '../capacidades';
 import type { AuditEvent } from '../types';
@@ -106,7 +106,7 @@ export function HistorialBitacora({ entidad, idEntidad }: HistorialProps) {
           {eventos.map((e) => (
             <li key={e.id}>
               <b>{etiquetaAccion(e.action)}</b>
-              <MarcaResaltada accion={e.action} /> · {e.adminName} · {formatDateTime(e.date)}
+              <MarcaResaltada accion={e.action} /> · {e.adminName} · {fechaHoraSD(e.date)}
               {e.reason && (
                 <div style={{ fontSize: 11.5 }}>
                   Motivo: {e.reason}

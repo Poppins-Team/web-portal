@@ -1,8 +1,9 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { ESTADO_EMPRESA, ESTADO_RESERVA, ESTADO_TICKET, LIQUIDACION, MODERACION, VERIFICACION } from '@/components/ui/estadosInsignia';
-import { dineroRD, fechaHoraSD, fechaLarga } from '@/utils/formato';
+import { dineroRD, fechaHoraSD, fechaLarga, hora12 } from '@/utils/formato';
 import { TICKET_PRIORITY_LABELS, TICKET_TYPE_LABELS } from '@/utils/metrics';
+import { DIAS } from '@/features/staff/comun';
 import { DOCUMENTO_EMPRESA } from '../empresas/comun';
 import { TIPO_METODO_PAGO } from '../hogares/comun';
 import { TIPO_INCIDENCIA } from '../soporte/comun';
@@ -128,17 +129,32 @@ const VALORES: Record<string, Record<string, string>> = {
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const INSTANTE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
+const HORA = /^([01]\d|2[0-3]):[0-5]\d(:\d{2})?$/;
+
+/** Horarios del personal (`{ dia: 1–7, horaInicio, horaFin }`), un día por línea; `null` si no tienen esa forma. */
+function horarios(v: unknown): string | null {
+  if (!Array.isArray(v) || v.length === 0) return null;
+  const lineas = v.map((h: { dia?: unknown; horaInicio?: unknown; horaFin?: unknown } | null) => {
+    const { dia, horaInicio: desde, horaFin: hasta } = h ?? {};
+    if (typeof dia !== 'number' || !DIAS[dia - 1] || typeof desde !== 'string' || typeof hasta !== 'string' || !HORA.test(desde) || !HORA.test(hasta)) return null;
+    const hora = (t: string) => hora12(t).replace(/^0/, '');
+    return `${DIAS[dia - 1].slice(0, 3)} ${hora(desde)} – ${hora(hasta)}`;
+  });
+  return lineas.includes(null) ? null : lineas.join('\n');
+}
+
 /** El valor de un campo como se lee: Sí/No, fechas del portal, dinero en RD$ (se guarda en centavos) y códigos con su nombre. */
 function texto(clave: string, v: unknown): string {
   if (v === null || v === undefined || v === '') return 'vacío';
   if (typeof v === 'boolean') return v ? 'Sí' : 'No';
   if (typeof v === 'number' && /centavos$/i.test(clave)) return dineroRD(v / 100);
   if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return v.length ? v.map((x) => texto(clave, x)).join(', ') : 'vacío';
-  if (typeof v === 'object') return JSON.stringify(v);
+  if (typeof v === 'object') return (clave === 'horarios' && horarios(v)) || JSON.stringify(v);
   if (typeof v !== 'string') return String(v);
   if (INSTANTE.test(v) && !Number.isNaN(Date.parse(v))) return fechaHoraSD(v);
   if (FECHA.test(v)) return fechaLarga(v);
   if (clave.startsWith('estado')) return ESTADOS.get(v) ?? v;
+  if (clave === 'marca') return v.charAt(0).toUpperCase() + v.slice(1);
   return VALORES[clave]?.[v] ?? v;
 }
 
@@ -160,17 +176,26 @@ export const DiffBitacora: React.FC<{ antes: string | null; despues: string | nu
   if (claves.length === 0) return <span className="faint">—</span>;
   return (
     <div className="diff">
-      {claves.map((clave) => (
-        <div key={clave}>
-          <b>{CAMPOS[clave] ?? clave}</b>:{' '}
-          {clave in a && (
-            <>
-              <s>{texto(clave, a[clave])}</s> <ArrowRight className="i14" />{' '}
-            </>
-          )}
-          {texto(clave, d[clave])}
-        </div>
-      ))}
+      {claves.map((clave) => {
+        const viejo = clave in a ? texto(clave, a[clave]) : null;
+        const nuevo = texto(clave, d[clave]);
+        // Un valor de varias líneas (los horarios) empieza en su propio renglón.
+        const salto = viejo?.includes('\n') || nuevo.includes('\n') ? '\n' : ' ';
+        return (
+          <div key={clave}>
+            <b>{CAMPOS[clave] ?? clave}</b>:{salto}
+            {viejo !== null && (
+              <>
+                <s>{viejo}</s>
+                {salto}
+                <ArrowRight className="i14" />
+                {salto}
+              </>
+            )}
+            {nuevo}
+          </div>
+        );
+      })}
     </div>
   );
 };

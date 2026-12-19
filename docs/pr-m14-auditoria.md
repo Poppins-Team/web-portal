@@ -13,7 +13,8 @@ Rama `ui/poppins-auditoria`, creada el 19-dic-2026 desde `origin/dev` (`dabf844`
 - Las claves de «Antes y después» se muestran con etiquetas legibles (`telefono` → «Teléfono»); una clave desconocida se muestra tal cual.
 - Los campos terminados en «Centavos» se muestran en RD$ y los estados conocidos con su nombre; los identificadores, tal cual.
 - Verdadero/falso se lee «Sí»/«No», las fechas usan el formato del portal y los códigos conocidos (tipo de teléfono, de ticket, de incidencia, de pago y de ajuste, prioridad, rol, destino, documentos) salen con su nombre; lo desconocido, tal cual.
-- El «Historial (bitácora)» de los paneles de reserva, pago, reseña, incidencia y ticket usa el mismo formato.
+- El «Historial (bitácora)» de los paneles de reserva, pago, reseña, incidencia y ticket usa el mismo formato, también en la fecha de cada evento.
+- Los horarios del personal se leen un día por línea («Lun 8:00 a. m. – 5:00 p. m.») y la marca de la tarjeta con mayúscula inicial («Visa»).
 
 ## Contrato y línea base
 
@@ -23,10 +24,10 @@ Sin cambios de contrato: `etiqueta` ya estaba publicada. Sin cambios de permisos
 |---|---|---|
 | `npx tsc --noEmit` | 0 errores | 0 errores |
 | `npm run lint` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npm test` | 51 archivos, 948 pruebas | 52 archivos, 963 pruebas |
+| `npm test` | 51 archivos, 948 pruebas | 52 archivos, 964 pruebas |
 | `npm run build` (completo) | correcto (`dabf844`, instalación limpia) | correcto |
 
-`auditoria.test.tsx` es nuevo (15): tabla, dinero y estados, historiales, textos legibles, filtros, ID a medias, una sola página de administradores, «Más filtros», vacío y error, y acceso por nivel. La prueba PW-68 de `empresasAdmin` se adaptó a los textos nuevos.
+`auditoria.test.tsx` es nuevo (16): tabla, dinero y estados, historiales, textos legibles, filtros, ID a medias, una sola página de administradores, «Más filtros», vacío y error, y acceso por nivel. La prueba PW-68 de `empresasAdmin` se adaptó a los textos nuevos.
 
 ## Comparación visual (1440 y 390 px, Edge sin interfaz, datos falsos)
 
@@ -50,8 +51,7 @@ Capturas en `docs/m14-comparacion/`. Las `historial-*` son del componente de his
 ## Límites conocidos
 
 - El selector «Administrador» trae una sola página de hasta 50 cuentas (máximo de la API). Si hay más, las restantes no se pueden elegir ahí.
-- La marca de una tarjeta y el texto libre se muestran como se guardan.
-- Las listas de objetos (los horarios del personal) se ven como texto JSON.
+- El texto libre se muestra como se guarda, igual que unos horarios que no tengan la forma esperada.
 
 ## Cierre
 

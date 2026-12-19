@@ -114,8 +114,19 @@ describe('M14-V01 · Textos legibles', () => {
       'Fecha y hora: 14 dic 2026, 02:22 p. m. 15 dic 2026',
       'Documentos: RNC, otro_papel vacío',
       'Nombre: casa movil',
-      'Marca: visa visa',
+      'Marca: Visa Visa',
     ]);
+  });
+
+  it('los horarios se leen un día por línea; sin la forma esperada, tal cual', () => {
+    const { container } = render(
+      <DiffBitacora
+        antes='{"horarios":[{"dia":1,"horaInicio":"08:00","horaFin":"17:00"},{"dia":6,"horaInicio":"09:30","horaFin":"12:00"}]}'
+        despues='{"horarios":[{"dia":9,"horaInicio":"08:00","horaFin":"17:00"}]}'
+      />
+    );
+    expect(container.querySelector('s')!.textContent).toBe('Lun 8:00 a. m. – 5:00 p. m.\nSáb 9:30 a. m. – 12:00 p. m.');
+    expect(container).toHaveTextContent('[{"dia":9,"horaInicio":"08:00","horaFin":"17:00"}]');
   });
 
   it('un valor suelto también se lee: Sí/No y fecha', () => {
@@ -128,6 +139,7 @@ describe('M14-V01 · Textos legibles', () => {
     api = instalarApiFalsa({ 'GET /admin/bitacora': evento({ accion: 'editar_ticket', valorAnterior: '{"prioridad":"baja"}', valorNuevo: '{"prioridad":"alta"}' }) });
     const { container } = render(<HistorialBitacora entidad="ticket_soporte" idEntidad={EMPRESA} />);
     await screen.findByText('Cambió el tipo o la prioridad del ticket');
+    expect(container).toHaveTextContent('14 dic 2026, 02:22 p. m.');
     expect(container.querySelector('.diff')).toHaveTextContent('Prioridad: Baja Alta');
     expect(container.textContent).not.toMatch(/Antes:|Después:|\{/);
   });
