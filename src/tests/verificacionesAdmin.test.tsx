@@ -336,7 +336,7 @@ describe('M09 · Revisión de personal (V03)', () => {
     expect(screen.queryByPlaceholderText(/foto de la cédula/)).not.toBeInTheDocument();
   });
 
-  it('A04 · «Rechazar» exige la observación (10 caracteres) y no llama a la API sin ella', async () => {
+  it('A04 · «Rechazar» exige la observación (3 caracteres, el mínimo del contrato) y no llama a la API sin ella', async () => {
     sesionAdmin('superadmin');
     api = instalarApiFalsa({ [`GET /admin/verificaciones/personal/${V_MT}`]: personal() });
     montar(`/admin/verificaciones/${V_MT}`);
@@ -345,7 +345,7 @@ describe('M09 · Revisión de personal (V03)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Rechazar/ }));
     expect(avisos()).toContain('Escribe la observación para rechazar.');
     expect(campo).toHaveClass('err');
-    fireEvent.change(campo, { target: { value: 'muy corta' } });
+    fireEvent.change(campo, { target: { value: ' ab ' } });
     expect(campo).not.toHaveClass('err');
     fireEvent.click(screen.getByRole('button', { name: /Rechazar/ }));
     expect(campo).toHaveClass('err');
@@ -402,15 +402,31 @@ describe('M09 · Revisión de personal (V03)', () => {
     expect(screen.queryByRole('button', { name: /Aprobar verificación/ })).not.toBeInTheDocument();
   });
 
-  it('un envío que no existe en ninguna lista muestra el error con la salida a Verificaciones', async () => {
+  it('un envío de personal que no existe muestra el aviso del enlace con la salida a Verificaciones, sin recorrer la lista', async () => {
+    sesionAdmin('superadmin');
+    api = instalarApiFalsa({ [`GET /admin/verificaciones/personal/${V_MT}`]: new ErrorFalso(404, 'not_found', 'No existe') });
+    montar(`/admin/verificaciones/${V_MT}?tipo=personal`);
+    expect(await screen.findByText('Verificación no encontrada')).toBeInTheDocument();
+    expect(api!.peticiones.filter((p) => p.ruta === '/admin/verificaciones')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /Volver a Verificaciones/ }));
+    await waitFor(() => expect(ubicacion()).toBe('/admin/verificaciones'));
+  });
+
+  it('la bitácora llega plegada, sin pedir nada, y al mostrarla lee la bitácora de la verificación de personal', async () => {
     sesionAdmin('superadmin');
     api = instalarApiFalsa({
-      [`GET /admin/verificaciones/personal/${V_MT}`]: new ErrorFalso(404, 'not_found', 'No existe'),
-      'GET /admin/verificaciones': ejemploPaginaVacia(),
+      [`GET /admin/verificaciones/personal/${V_MT}`]: personal(),
+      'GET /admin/bitacora': ejemploPaginaVacia(),
     });
     montar(`/admin/verificaciones/${V_MT}`);
-    fireEvent.click(await screen.findByRole('button', { name: /Volver a Verificaciones/ }));
-    await waitFor(() => expect(ubicacion()).toBe('/admin/verificaciones'));
+    const boton = await screen.findByRole('button', { name: /Mostrar/ });
+    expect(boton).toHaveAttribute('aria-expanded', 'false');
+    expect(peticiones('GET', '/admin/bitacora')).toHaveLength(0);
+    fireEvent.click(boton);
+    expect(await screen.findByText('Sin acciones administrativas registradas.')).toBeInTheDocument();
+    expect(peticiones('GET', '/admin/bitacora')[0].consulta).toMatchObject({ entidad: 'verificacion_personal', idEntidad: V_MT });
+    fireEvent.click(screen.getByRole('button', { name: /Ocultar/ }));
+    expect(screen.queryByText('Sin acciones administrativas registradas.')).not.toBeInTheDocument();
   });
 });
 
@@ -485,21 +501,33 @@ describe('M09 · Revisión de empresa (V02)', () => {
     expect(await screen.findByText('La póliza está vencida.')).toBeInTheDocument();
   });
 
-  it('sin pista (enlace compartido) prueba como personal, recibe 404 y ubica el envío en la lista de empresas', async () => {
+  it('enlace viejo sin la empresa: avisa con un botón para volver a la lista, sin recorrer páginas ni pedir la empresa', async () => {
     sesionAdmin('superadmin');
-    api = instalarApiFalsa({
-      [`GET /admin/verificaciones/personal/${V_CL}`]: new ErrorFalso(404, 'not_found', 'No existe'),
-      'GET /admin/verificaciones': (p: PeticionRegistrada) => ({
-        elementos: p.consulta.tipo === 'empresa' ? FILAS.filter((f) => f.tipo === 'empresa') : [],
-        pagina: 1,
-        limite: 50,
-        total: 1,
-      }),
-      [`GET /admin/empresas/${EMPRESA_CL}`]: fichaEmpresa(),
-    });
+    api = instalarApiFalsa({ [`GET /admin/verificaciones/personal/${V_CL}`]: new ErrorFalso(404, 'not_found', 'No existe') });
     montar(`/admin/verificaciones/${V_CL}`);
-    expect(await screen.findByRole('heading', { name: 'Casa Limpia RD' })).toBeInTheDocument();
-    expect(api.peticiones.find((p) => p.ruta === '/admin/verificaciones')!.consulta).toMatchObject({ tipo: 'empresa', limite: '50' });
+    expect(await screen.findByText('Este enlace ya no sirve')).toBeInTheDocument();
+    expect(screen.getByText(/No trae la empresa de la verificación/)).toBeInTheDocument();
+    expect(api!.peticiones.filter((p) => p.ruta === '/admin/verificaciones')).toHaveLength(0);
+    expect(peticiones('GET', '/admin/empresas/')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /Volver a Verificaciones/ }));
+    await waitFor(() => expect(ubicacion()).toBe('/admin/verificaciones'));
+  });
+
+  it('`?tipo=empresa` sin el id de la empresa también avisa, sin pedir nada', async () => {
+    sesionAdmin('superadmin');
+    api = instalarApiFalsa({});
+    montar(`/admin/verificaciones/${V_CL}?tipo=empresa`);
+    expect(await screen.findByText('Este enlace ya no sirve')).toBeInTheDocument();
+    expect(api.peticiones).toHaveLength(0);
+  });
+
+  it('la bitácora de una empresa se lee por el id de la empresa', async () => {
+    sesionAdmin('superadmin');
+    api = instalarApiFalsa({ [`GET /admin/empresas/${EMPRESA_CL}`]: fichaEmpresa(), 'GET /admin/bitacora': ejemploPaginaVacia() });
+    montar(`/admin/verificaciones/${V_CL}?tipo=empresa&empresa=${EMPRESA_CL}`);
+    fireEvent.click(await screen.findByRole('button', { name: /Mostrar/ }));
+    await screen.findByText('Sin acciones administrativas registradas.');
+    expect(peticiones('GET', '/admin/bitacora')[0].consulta).toMatchObject({ entidad: 'empresa', idEntidad: EMPRESA_CL });
   });
 
   it('con varios envíos el historial los lista del más nuevo al más viejo y el anterior ya no se decide', async () => {

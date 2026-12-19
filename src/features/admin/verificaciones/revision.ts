@@ -1,5 +1,4 @@
 import { ApiError } from '@/lib/api';
-import { MAX_PAGE_LIMIT } from '@/lib/api/mappers';
 import { RESTRICCIONES } from '@/lib/api/restricciones';
 import { adminCompanyRepo, adminVerificationRepo } from '../services';
 import type { CertificationStatus, VerificationStatus } from '../types';
@@ -8,9 +7,10 @@ import { etiquetaDocumento } from '../empresas/comun';
 /** Color del avatar del personal (el del prototipo). */
 export const COLOR_PERSONAL = '#CE4257';
 
-/** Mínimo de la observación al rechazar: el prototipo pide 10; el contrato admite de 3 a 1000. */
-export const OBSERVACION_MIN = 10;
-export const OBSERVACION_MAX = RESTRICCIONES['POST /admin/verificaciones/personal/{id}/rechazar'].campos.observaciones.maxLargo;
+/** Observación al rechazar: la del contrato (3 a 1000 caracteres). */
+const OBSERVACION = RESTRICCIONES['POST /admin/verificaciones/personal/{id}/rechazar'].campos.observaciones;
+export const OBSERVACION_MIN = OBSERVACION.minLargo ?? 3;
+export const OBSERVACION_MAX = OBSERVACION.maxLargo;
 
 const DOCUMENTO_PERSONAL: Record<string, string> = {
   cedula: 'Cédula de identidad',
@@ -39,24 +39,21 @@ export interface Revision {
   historial: { id: string; estado: VerificationStatus; enviada: string }[];
 }
 
-/** Pista del enlace de la lista: con ella no hace falta adivinar si el envío es de una empresa o de una persona. */
+/** Pista del enlace de la lista: `tipo=empresa` y el id de la empresa (de personal no hace falta ninguna). */
 export interface PistaRevision {
   tipo?: string;
   empresa?: string;
 }
 
-const noEncontrado = () => new ApiError({ status: 404, codigo: 'not_found', mensaje: 'No encontramos esta verificación.' });
-
-/** `GET /admin/verificaciones` no filtra por id: se recorre la lista de empresas hasta dar con el envío (con pista no se llega aquí). */
-async function empresaDelEnvio(id: string): Promise<string> {
-  for (let pagina = 1; pagina <= 50; pagina += 1) {
-    const res = await adminVerificationRepo.list({ tipo: 'empresa', pagina, limite: MAX_PAGE_LIMIT });
-    const fila = res.items.find((v) => v.id === id);
-    if (fila) return fila.companyId;
-    if (pagina * res.limit >= res.total) break;
+/** Enlace de una empresa que llegó sin el id de la empresa: no se busca nada, se avisa. */
+export class EnlaceSinEmpresa extends Error {
+  constructor() {
+    super('Este enlace no trae la empresa de la verificación.');
+    this.name = 'EnlaceSinEmpresa';
   }
-  throw noEncontrado();
 }
+
+const noEncontrado = () => new ApiError({ status: 404, codigo: 'not_found', mensaje: 'No encontramos esta verificación.' });
 
 async function cargarEmpresa(id: string, idEmpresa: string): Promise<Revision> {
   const empresa = await adminCompanyRepo.getById(idEmpresa);
@@ -83,32 +80,38 @@ async function cargarEmpresa(id: string, idEmpresa: string): Promise<Revision> {
   };
 }
 
-/** Carga el envío `id`: de personal (`GET /admin/verificaciones/personal/{id}`) o, si no es de personal, de empresa. */
+/**
+ * Carga el envío `id`: de empresa con `?tipo=empresa&empresa=<id>` (`GET /admin/empresas/{id}`) o, si no, de personal
+ * (`GET /admin/verificaciones/personal/{id}`). Un enlace viejo sin la empresa no recorre listas: lanza `EnlaceSinEmpresa`.
+ */
 export async function cargarRevision(id: string, pista: PistaRevision = {}): Promise<Revision> {
-  if (pista.tipo !== 'empresa') {
-    try {
-      const d = await adminVerificationRepo.getStaff(id);
-      return {
-        tipo: 'personal',
-        id: d.id,
-        nombre: d.staff.name,
-        idEmpresa: d.company.id,
-        empresa: d.company.name,
-        estadoEmpresa: d.company.status,
-        correo: d.staff.email,
-        estado: d.status,
-        enviada: d.submittedAt,
-        decidida: d.decidedAt,
-        observaciones: d.observations,
-        vigente: d.current,
-        documentos: d.documents,
-        historial: d.history.map((h) => ({ id: h.id, estado: h.status, enviada: h.submittedAt })),
-      };
-    } catch (err) {
-      if (pista.tipo === 'personal' || !(err instanceof ApiError) || err.status !== 404) throw err;
-    }
+  if (pista.tipo === 'empresa') {
+    if (!pista.empresa) throw new EnlaceSinEmpresa();
+    return cargarEmpresa(id, pista.empresa);
   }
-  return cargarEmpresa(id, pista.empresa || (await empresaDelEnvio(id)));
+  try {
+    const d = await adminVerificationRepo.getStaff(id);
+    return {
+      tipo: 'personal',
+      id: d.id,
+      nombre: d.staff.name,
+      idEmpresa: d.company.id,
+      empresa: d.company.name,
+      estadoEmpresa: d.company.status,
+      correo: d.staff.email,
+      estado: d.status,
+      enviada: d.submittedAt,
+      decidida: d.decidedAt,
+      observaciones: d.observations,
+      vigente: d.current,
+      documentos: d.documents,
+      historial: d.history.map((h) => ({ id: h.id, estado: h.status, enviada: h.submittedAt })),
+    };
+  } catch (err) {
+    // Sin la pista de empresa, un 404 de personal es un enlace viejo de una empresa: se avisa, no se busca.
+    if (!pista.tipo && err instanceof ApiError && err.status === 404) throw new EnlaceSinEmpresa();
+    throw err;
+  }
 }
 
 /** Aprueba: certifica a la empresa o aprueba al personal. Ninguna de las dos operaciones lleva observación. */

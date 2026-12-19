@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { BadgeCheck, Building2, CircleX, Clock, Eye, FileText, FolderOpen, History, Scale, ScanSearch } from 'lucide-react';
+import { BadgeCheck, Building2, ChevronDown, ChevronUp, CircleX, Clock, Eye, FileText, FolderOpen, History, Link2Off, Scale, ScanSearch } from 'lucide-react';
 import { BotonVolver } from '@/components/ui/BotonVolver';
 import { Hero, PastillaHero } from '@/components/ui/Hero';
 import { Tarjeta, ListaDatos } from '@/components/ui/Tarjeta';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ErrorDetalle } from '@/components/ui/ErrorDetalle';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { EsqueletoPagina } from '@/components/ui/EsqueletoPagina';
 import { VisorDocumento } from '@/components/ui/VisorDocumento';
 import { ESTADO_EMPRESA, VERIFICACION } from '@/components/ui/estadosInsignia';
@@ -19,8 +20,9 @@ import { showToast } from '@/utils/toast';
 import { cn } from '@/utils/cn';
 import { adminVerificationRepo } from '../services';
 import { usePuede } from '../capacidades';
+import { HistorialBitacora } from '../components/Detalle';
 import { colorEmpresa } from '../empresas/comun';
-import { COLOR_PERSONAL, OBSERVACION_MAX, OBSERVACION_MIN, aprobarRevision, cargarRevision, etiquetaDocumentoEnvio, rechazarRevision, type Revision } from './revision';
+import { COLOR_PERSONAL, EnlaceSinEmpresa, OBSERVACION_MAX, OBSERVACION_MIN, aprobarRevision, cargarRevision, etiquetaDocumentoEnvio, rechazarRevision, type Revision } from './revision';
 
 const PASTILLA = {
   pendiente: { tono: 'warn', Icono: Clock },
@@ -142,6 +144,30 @@ const Decision: React.FC<{ revision: Revision; alDecidir: () => void }> = ({ rev
   );
 };
 
+/** Bitácora del envío, plegada: pide los eventos solo al abrirla (y solo la lee quien tenga `view_audit_log`). */
+const Bitacora: React.FC<{ revision: Revision }> = ({ revision }) => {
+  const [abierta, setAbierta] = useState(false);
+  const esEmpresa = revision.tipo === 'empresa';
+  return (
+    <Tarjeta
+      titulo="Bitácora"
+      icono={<History />}
+      derecha={
+        <button type="button" className="btn sm" aria-expanded={abierta} onClick={() => setAbierta((v) => !v)}>
+          {abierta ? <ChevronUp className="i14" /> : <ChevronDown className="i14" />}
+          {abierta ? 'Ocultar' : 'Mostrar'}
+        </button>
+      }
+    >
+      {abierta ? (
+        <HistorialBitacora entidad={esEmpresa ? 'empresa' : 'verificacion_personal'} idEntidad={esEmpresa ? revision.idEmpresa : revision.id} />
+      ) : (
+        <span className="faint">Quién decidió y cuándo. Se consulta al mostrarla.</span>
+      )}
+    </Tarjeta>
+  );
+};
+
 const Cargada: React.FC<{ revision: Revision; recargar: () => void }> = ({ revision, recargar }) => {
   const puede = usePuede();
   const [abierto, setAbierto] = useState<DocumentoAbierto | null>(null);
@@ -246,6 +272,7 @@ const Cargada: React.FC<{ revision: Revision; recargar: () => void }> = ({ revis
               </ul>
             )}
           </Tarjeta>
+          <Bitacora revision={revision} />
         </div>
       </div>
 
@@ -257,7 +284,7 @@ const Cargada: React.FC<{ revision: Revision; recargar: () => void }> = ({ revis
 /**
  * M09-V02 y V03 · Revisión de un envío (`/admin/verificaciones/:id`), de una empresa o de una persona del personal. «Ver» pide la URL firmada
  * de corta vida (la lectura queda en la bitácora) y la muestra solo en el visor. «Aprobar verificación» certifica a la empresa o aprueba al
- * personal; «Rechazar» exige la observación del revisor (10 caracteres como el prototipo; el contrato admite de 3 a 1000).
+ * personal; «Rechazar» exige la observación del revisor (mínimo del contrato: 3 a 1000 caracteres).
  */
 export const RevisionVerificacionPage: React.FC = () => {
   const { id = '' } = useParams();
@@ -298,6 +325,20 @@ export const RevisionVerificacionPage: React.FC = () => {
   useEncabezadoPropio();
 
   if (cargando && !revision) return <EsqueletoPagina tipo="perfil" />;
+  if (errorCarga instanceof EnlaceSinEmpresa) {
+    return (
+      <EmptyState
+        icon={<Link2Off />}
+        title="Este enlace ya no sirve"
+        description="No trae la empresa de la verificación, así que no podemos abrirla. Búscala en la lista de Verificaciones."
+        action={
+          <Button variant="wine" onClick={() => navigate('/admin/verificaciones')}>
+            Volver a Verificaciones
+          </Button>
+        }
+      />
+    );
+  }
   if (errorCarga || !revision) {
     return (
       <ErrorDetalle
