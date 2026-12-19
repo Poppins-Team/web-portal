@@ -18,11 +18,11 @@ import { dineroRD, fechaLarga } from '@/utils/formato';
 import { fechaSD } from '@/utils/dates';
 import { showToast } from '@/utils/toast';
 import { TICKET_TYPE_LABELS } from '@/utils/metrics';
-import { fechaDeReserva, fechaHoraDeReserva, horaDeReserva } from '@/features/reservas/formato';
+import { fechaDeReserva, horaDeReserva } from '@/features/reservas/formato';
 import { adminAuditRepo, adminBookingRepo, adminUserRepo, TAMANO_PAGINA_ADMIN } from '../services';
 import { usePuede } from '../capacidades';
 import { NIVEL_ETIQUETA } from '../niveles';
-import { etiquetaAccion, iconoAccion } from '../components/acciones';
+import { LineaBitacora } from '../components/LineaBitacora';
 import { mensajeError } from '../components/Lista';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import type { AdminBookingRow, AdminCompanyDetail, AuditEvent, UserAccountDetail } from '../types';
@@ -466,37 +466,7 @@ export const PestanaHistorial: React.FC<{ cuenta: UserAccountDetail }> = ({ cuen
       ) : eventos.length === 0 ? (
         <EmptyState title="Sin cambios registrados" description="Las acciones de los administradores sobre este registro aparecen aquí." />
       ) : (
-        <ul className="tl">
-          {eventos.map((e) => {
-            const Icono = iconoAccion(e.action);
-            return (
-              <li key={e.id}>
-                <span className="dotc">
-                  <Icono />
-                </span>
-                <div>
-                  <div className="t">{etiquetaAccion(e.action)}</div>
-                  <div className="s">
-                    {e.adminName} · {fechaHoraDeReserva(e.date)}
-                    {e.reason && (
-                      <>
-                        {' '}
-                        · <i>“{e.reason}”</i>
-                      </>
-                    )}
-                  </div>
-                  {(e.before || e.after) && (
-                    <div className="s">
-                      {e.before ? `Antes: ${e.before}` : ''}
-                      {e.before && e.after ? ' · ' : ''}
-                      {e.after ? `Después: ${e.after}` : ''}
-                    </div>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <LineaBitacora eventos={eventos} />
       )}
     </Tarjeta>
   );
