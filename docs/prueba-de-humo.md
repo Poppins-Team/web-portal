@@ -197,6 +197,12 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
    - **Enviar aviso:** sin destinatario, título o mensaje no sale; antes de enviar pide el motivo. Finanzas no ve la pestaña.
    - **Empresa** (`/empresa/tickets`): chips y búsqueda del servidor, respuesta, ticket resuelto sin respuesta y «Nuevo ticket» con la lista de reservas; con la empresa suspendida no se puede escribir.
 
+19. **Auditoría** (M14, `/admin/auditoria`; solo superadmin):
+   - Los filtros (entidad, acción, administrador, desde, hasta, ID de registro) consultan al servidor y quedan en la URL; «Hasta» incluye ese día; «Limpiar filtros» los quita.
+   - La columna «Registro» muestra el nombre de empresas, reservas, tickets, cuentas, sectores y categorías; una cuenta anonimizada muestra «—».
+   - «Antes y después» y el motivo coinciden con el cambio hecho (p. ej. una comisión); pegar el identificador de un registro deja solo sus eventos.
+   - Los demás niveles no ven «Auditoría» y la ruta muestra «Acceso restringido».
+
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".
 - iOS dice "Próximamente" y no es un enlace.
