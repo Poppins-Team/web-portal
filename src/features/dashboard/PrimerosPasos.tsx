@@ -19,7 +19,7 @@ function pasos(e: CompanySetupStatus): Paso[] {
       titulo: 'Zonas donde trabajas',
       listo: e.zones > 0,
       detalle: e.zones > 0 ? `${e.zones} ${e.zones === 1 ? 'zona' : 'zonas'}` : 'Los hogares solo te ven en tus zonas.',
-      ruta: '/empresa/perfil',
+      ruta: '/empresa/configuracion?tab=zonas',
       accion: 'Agregar zonas',
     },
     {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { RedirigirConservandoBusqueda } from './RedirigirConservandoBusqueda';
 import { PortalLayout } from '@/components/layout/PortalLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
@@ -20,7 +21,7 @@ import { PersonalPerfilPage } from '@/features/staff/PersonalPerfilPage';
 import { PersonalFormPage } from '@/features/staff/PersonalFormPage';
 import { FinancesView } from '@/features/finances/FinancesView';
 import { ReviewsView } from '@/features/reviews/ReviewsView';
-import { CompanyProfileView } from '@/features/company-profile/CompanyProfileView';
+import { ConfiguracionEmpresaPage } from '@/features/configuracion/ConfiguracionEmpresaPage';
 import { MetricsView } from '@/features/metrics/MetricsView';
 import { CompanyTicketsView } from '@/features/tickets/CompanyTicketsView';
 
@@ -42,7 +43,7 @@ import { AdminSupportPage } from '@/features/admin/pages/AdminSupportPage';
 import { AdminReviewsPage } from '@/features/admin/pages/AdminReviewsPage';
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage';
 import { AdminReportsPage } from '@/features/admin/pages/AdminReportsPage';
-import { AdminConfigPage } from '@/features/admin/pages/AdminConfigPage';
+import { AdminConfiguracionPage } from '@/features/admin/configuracion/AdminConfiguracionPage';
 import { AdminFinancesPage } from '@/features/admin/pages/AdminFinancesPage';
 
 // Avisos y Mi cuenta, comunes a los dos portales (X3)
@@ -119,7 +120,7 @@ export const router = createBrowserRouter([
       { path: 'resenas', element: <AdminReviewsPage /> }, // A09
       { path: 'auditoria', element: <AdminAuditPage /> }, // A10
       { path: 'reportes', element: <AdminReportsPage /> }, // A11
-      { path: 'configuracion', element: <AdminConfigPage /> }, // A12
+      { path: 'configuracion', element: <AdminConfiguracionPage /> }, // A12 · M15-V01/V02/V03
       { path: 'avisos', element: <AvisosAdminPage /> },
       { path: 'cuenta', element: <CuentaAdminPage /> },
       { path: '*', element: <NotFound /> },
@@ -184,7 +185,8 @@ export const router = createBrowserRouter([
       { path: 'resenas', element: <ReviewsView /> }, // W09
       { path: 'tickets', element: <CompanyTicketsView /> }, // Bandeja de tickets empresa
       { path: 'soporte', element: <CompanyTicketsView /> }, // Alias tickets empresa
-      { path: 'perfil', element: <CompanyProfileView /> }, // W10
+      { path: 'configuracion', element: <ConfiguracionEmpresaPage /> }, // W10 · M15-V04, V05, V06, V07
+      { path: 'perfil', element: <RedirigirConservandoBusqueda a="/empresa/configuracion" /> }, // el perfil de antes
       { path: 'avisos', element: <AvisosEmpresaPage /> },
       { path: 'cuenta', element: <CuentaEmpresaPage /> },
       { path: '*', element: <NotFound /> },

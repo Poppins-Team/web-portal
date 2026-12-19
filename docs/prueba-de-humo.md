@@ -51,7 +51,9 @@ Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo q
    - ficha (`/empresa/personal/:id`) con las pestañas Información general, Horario, Reservas (filtros y búsqueda por código), Verificación (historial y reenvío de documentos rechazados) y Acceso y cuenta (correo y contraseña de la app);
    - «Editar ficha», «Cambiar foto», suspender, reactivar y eliminar con confirmación. Con reservas vivas, el diálogo muestra la lista y lleva a la pestaña Reservas; no permite forzar.
 7. **Usuarios del portal** (`/empresa/usuarios`, M06): lista de responsables con búsqueda y estado; «Invitar responsable» abre el panel lateral; sin marcar la casilla de política («Confirmo que el responsable invitado conoce y acepta la política de privacidad vigente») no deja enviar.
-8. **Perfil** (`/empresa/perfil`): campos legales de solo lectura, logo JPG o PNG, cuenta bancaria enmascarada, y zonas (alta, edición y borrado; el 409 de una zona con personal se ve dentro del diálogo).
+8. **Configuración de la empresa** (`/empresa/configuracion`, M15-V04 a V07; `/empresa/perfil` y sus `?tab=` redirigen aquí):
+   - pestañas `?tab=perfil|zonas|liquidaciones|verificacion`. **Perfil:** logo (JPG o PNG hasta 2 MB, panel «Subir logo»), datos comerciales con barra «Cambios sin guardar» (descripción hasta 2000, contador visible; solo viajan los campos que cambiaron) y datos legales de solo lectura. **Zonas:** tarjetas con «Borrar»; si la zona tiene personal, el 409 se ve en el diálogo «No se puede borrar {zona}»; «Agregar zona» exige escoger un sector de la lista y avisa si ya está. **Cuenta para liquidaciones:** banco y número enmascarado, «Cambiar cuenta» pide el número dos veces. **Verificación:** línea de tiempo con el estado y los documentos enviados (solo nombres; ver brecha en `pr-m15-configuracion.md`).
+   - con la empresa pendiente solo hay Perfil, Cuenta y Verificación (sin Zonas); suspendida, todo en solo lectura.
 9. **Resto:**
    - agenda (`/empresa/agenda`):
      - vistas Día, Semana y Mes, con «Anterior», «Hoy» y «Siguiente»; la vista y la fecha quedan en la URL; los mosaicos (cupos abiertos, servicios programados, servicios sin personal) coinciden con lo que se ve;
@@ -65,7 +67,7 @@ Hacer cada recorrido con una cuenta real de ese estado. Marcar ✔ o anotar lo q
    - Mi cuenta (datos, correo, contraseña con cierre de sesión, cerrar otras sesiones).
 
 ### 1.2 Empresa pendiente
-1. Al entrar, cualquier ruta lleva a Perfil, en solo lectura y con el aviso de revisión. No se piden las zonas.
+1. Al entrar, cualquier ruta lleva a Configuración (`/empresa/configuracion`), en solo lectura y con el aviso de revisión. No se piden las zonas.
 2. Se ve el historial de verificación. Si el último envío fue rechazado, aparecen las observaciones y el formulario para reenviar los tres documentos.
 3. Avisos y Mi cuenta siguen disponibles.
 
@@ -113,7 +115,7 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
 
 ### 2.3 Recorridos de esta entrega
 1. **Catálogo** (superadmin u operaciones, `/admin/servicios`, M05-V01, V02 y P07 a P11):
-   - mosaicos (Categorías activas, Retiradas, Adicionales) y pestañas «Categorías» y «Adicionales» (`?tab=`; el enlace antiguo `?vista=` sigue funcionando); «Sectores» se mantiene como tercera pestaña hasta M15;
+   - mosaicos (Categorías activas, Retiradas, Adicionales) y pestañas «Categorías» y «Adicionales» (`?tab=`; el enlace antiguo `?vista=` sigue funcionando); «Sectores» ya no está aquí: pasó a Configuración (M15) y `?tab=sectores` redirige allí;
    - categorías: chips Todas / Activas / Retiradas con su cantidad real; «Nueva categoría» pide código (2 a 40: minúsculas, números o guion bajo) y nombre, y nace «Retirada» salvo que se elija Activa;
    - repetir un nombre o un código → el error aparece en el campo; al editar, el código no se puede cambiar;
    - «Retirar» y «Reactivar» piden confirmación; «Eliminar» solo está activo en una categoría retirada y, si una empresa o una reserva la usó, avisa que está en uso;
@@ -156,6 +158,10 @@ En Reservas, Verificaciones y Soporte, dejar la pestaña en segundo plano y volv
    - **Perfil:** pestañas según la capacidad (Verificación solo si está pendiente; Historial solo superadmin). Certificar, rechazar (observaciones de al menos 10), suspender (si hay reservas futuras pide elegir «mantener o cancelar» y confirma otra vez), reactivar, comisión (sin motivo: «Guardar comisión» pide confirmar con «Este cambio queda registrado en la bitácora.»; vacía = tasa general) y subir documentos (los tres juntos). Reembolsar un pago pide monto (hasta lo no reembolsado) y motivo;
    - **Gestionar** (`manage_companies`): Datos, logo y zonas; Servicios y adicionales; Cupos; Personal; Responsables. Cada sección junta sus cambios y pide **un solo motivo** al guardar; si algo falla el reintento no repite lo ya guardado; salir con cambios pide confirmación. Cambiar la cuenta bancaria solo viaja si se escribe una nueva. Logo JPG o PNG de hasta 2 MB. Un cupo se borra al guardar. Mover a una trabajadora a una zona de otra empresa responde «Esa zona es de otra empresa y una trabajadora no cambia de empresa…»;
    - la lista trae la columna «Comisión» (el porcentaje propio o «General»); las reseñas llevan «Ver reserva» y no el código.
+
+11. **Configuración del administrador** (`/admin/configuracion`, M15-V01 a V03 y P06 a P09; `?tab=cobro|sla|sectores`):
+   - **Parámetros de cobro y SLA:** «Guardar cambios» queda desactivado hasta que algo cambie; pide confirmar («Aplica a las operaciones nuevas; las que ya existen no cambian») y **no** lleva motivo, porque el contrato no lo acepta (el servidor deja cada clave en la bitácora como `cambiar_parametro`). Sin `edit_settings` (todos menos superadmin) los campos son de solo lectura. Cobro: 0 a 100 y tolerancia entera de 0 a 1440; SLA: horas hasta 8760 o vacío.
+   - **Sectores** (`manage_sectors`: superadmin y operaciones; los demás niveles no ven la pestaña): búsqueda, estado, provincia y paginación; «Nuevo sector» y «Editar» con motivo; «Desactivar» o «Reactivar» con «Motivo del cambio»; «Eliminar» con motivo y, si el sector está en uso (409 `has_history`), el diálogo «{sector} está en uso» ofrece desactivarlo. Un nombre repetido en la misma provincia avisa «Ese sector ya existe en esa provincia.».
 
 ### 2.4 Landing (`/`, sin sesión)
 - "Descargar para Android" descarga el APK piloto. Si `VITE_APK_ANDROID_URL` no está configurada, muestra "El APK de Android estará disponible pronto".

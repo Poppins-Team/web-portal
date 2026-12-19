@@ -221,6 +221,7 @@ mark{background:#FFE2D3;color:inherit;border-radius:3px;padding:0 1px}
 .card .ch>.fchips:only-child,.card .ch[style*="column"]>.fchips{display:flex;width:100%}
 .search{position:relative;display:flex;align-items:center;min-width:260px;flex:0 1 340px}
 .search svg{position:absolute;left:11px;color:var(--faint);pointer-events:none}
+.search .menu a svg{position:static;flex:none;color:var(--wine);pointer-events:auto}
 .search input{width:100%;height:36px;border:1px solid var(--line);border-radius:10px;padding:0 64px 0 34px;background:#fff;font-size:12.5px}
 .search input:focus{border-color:var(--tang);outline:none;box-shadow:0 0 0 3px rgba(255,127,81,.15)}
 .inp::placeholder,.search input::placeholder,.drw textarea::placeholder,.dlg textarea::placeholder{color:#757575;opacity:1}

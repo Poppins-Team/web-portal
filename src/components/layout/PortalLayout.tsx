@@ -74,9 +74,9 @@ const META_ADMIN: Record<string, { title: string; crumb: string }> = {
     title: 'Mi cuenta',
     crumb: 'Tu cuenta · Datos, acceso y sesiones',
   },
-  '/empresa/perfil': {
-    title: 'Perfil de empresa',
-    crumb: 'Empresa · Datos comerciales, RNC y cobertura autorizada',
+  '/empresa/configuracion': {
+    title: 'Configuración',
+    crumb: 'Empresa · Perfil, cobertura, cuenta para liquidaciones y verificación',
   },
 };
 
@@ -156,8 +156,8 @@ export const PortalLayout: React.FC = () => {
   }
 
   // WEB-012 (D-8): con la empresa pendiente solo hay Perfil (y la cuenta propia: avisos y Mi cuenta, X3).
-  if (companyEstado === 'pendiente' && !['/empresa/perfil', '/empresa/avisos', '/empresa/cuenta'].includes(currentPath)) {
-    return <Navigate to="/empresa/perfil" replace />;
+  if (companyEstado === 'pendiente' && !['/empresa/configuracion', '/empresa/avisos', '/empresa/cuenta'].includes(currentPath)) {
+    return <Navigate to="/empresa/configuracion" replace />;
   }
 
   // Filtrar el menú según el estado de la empresa

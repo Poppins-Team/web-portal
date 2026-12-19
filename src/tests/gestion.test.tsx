@@ -10,7 +10,6 @@ import { RESTRICCIONES } from '@/lib/api/restricciones';
 import { erroresDeApi, validarCuerpo } from '@/lib/api/validarPeticion';
 import { AccionAdministrativa } from '@/features/admin/gestion/AccionAdministrativa';
 import { FormularioEntidad } from '@/features/admin/gestion/FormularioEntidad';
-import { BotonNuevo } from '@/features/admin/gestion/BotonNuevo';
 import { MOTIVO_MAX, MOTIVO_MIN } from '@/features/admin/gestion/motivo';
 import { cargarContrato } from '../../scripts/cargar-contrato.mjs';
 import { restriccionesDelContrato } from '../../scripts/restricciones.mjs';
@@ -189,23 +188,12 @@ describe('PW-54 · AccionAdministrativa: motivo obligatorio, consecuencias y ref
     expect(await within(dialogo).findByRole('alert')).toHaveTextContent('No encontramos lo que buscas');
   });
 
-  it('sin la capacidad de GET /yo no aparecen las acciones ni el botón "Nuevo"', async () => {
+  it('sin la capacidad de GET /yo no aparecen las acciones', async () => {
     sesionAdmin('soporte');
     api = instalarApiFalsa({ [`GET /admin/sectores/${ID}`]: () => sector() });
-    render(
-      <>
-        <BotonNuevo capacidad="manage_sectors" etiqueta="Nuevo sector" onClick={() => {}} />
-        <DetalleDePrueba />
-      </>
-    );
+    render(<DetalleDePrueba />);
     await screen.findByText('Naco · Activo');
     expect(screen.queryByRole('button', { name: 'Desactivar' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '+ Nuevo sector' })).not.toBeInTheDocument();
-    cleanup();
-
-    sesionAdmin('operaciones');
-    render(<BotonNuevo capacidad="manage_sectors" etiqueta="Nuevo sector" onClick={() => {}} />);
-    expect(screen.getByRole('button', { name: '+ Nuevo sector' })).toBeInTheDocument();
   });
 });
 

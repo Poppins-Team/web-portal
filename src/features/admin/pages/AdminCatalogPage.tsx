@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Archive, ArchiveRestore, CircleAlert, CirclePlus, Info, Layers, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { Archive, ArchiveRestore, CircleAlert, CirclePlus, Info, Layers, Pencil, Plus, Trash2 } from 'lucide-react';
 import { adminCatalogRepo } from '../services';
 import { usePuede } from '../capacidades';
 import { useParamsUrl } from '../hooks';
@@ -21,9 +22,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ApiError, getErrorMessage } from '@/lib/api';
 import { dineroRD, normalizar } from '@/utils/formato';
 import { showToast } from '@/utils/toast';
-import { AdminSectores } from './AdminSectores';
 
-type CatalogTab = 'categorias' | 'adicionales' | 'sectores';
+type CatalogTab = 'categorias' | 'adicionales';
 type EstadoFiltro = '' | 'activa' | 'retirada';
 
 interface Confirmacion {
@@ -56,8 +56,8 @@ function resaltar(texto: string, consulta: string): React.ReactNode {
 }
 
 /**
- * M05-V01 y M05-V02 · Catálogo general (`/admin/servicios`): pestañas Categorías y Adicionales (y Sectores, que todavía vive
- * aquí hasta que M15 lo mueva a Configuración).
+ * M05-V01 y M05-V02 · Catálogo general (`/admin/servicios`): pestañas Categorías y Adicionales. Los sectores pasaron a Configuración
+ * (M15-V02): `?tab=sectores` de antes lleva a `/admin/configuracion?tab=sectores`.
  *
  * Categorías (`/admin/categorias`): nombre, código (obligatorio al crear y fijo después), estado Activa o Retirada, orden,
  * descripción, y precio y duración de referencia. Retirar una categoría la saca del catálogo de los hogares y de las empresas
@@ -68,13 +68,13 @@ function resaltar(texto: string, consulta: string): React.ReactNode {
  * pestañas salen de esa lista completa, y el filtro por estado y el buscador se aplican sobre ella. La pestaña, el estado y
  * la búsqueda van en la URL (`?tab=adicionales&q=…`); el `?vista=` anterior sigue funcionando.
  */
-export const AdminCatalogPage: React.FC = () => {
+const CatalogoGeneral: React.FC = () => {
   const puede = usePuede();
   const url = useParamsUrl();
   const estado = url.get('estado') as EstadoFiltro;
   const busqueda = url.get('q');
   const pedida = url.get('tab') || url.get('vista');
-  const tab: CatalogTab = pedida === 'sectores' && puede('manage_sectors') ? 'sectores' : pedida === 'adicionales' ? 'adicionales' : 'categorias';
+  const tab: CatalogTab = pedida === 'adicionales' ? 'adicionales' : 'categorias';
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
@@ -301,11 +301,8 @@ export const AdminCatalogPage: React.FC = () => {
         items={[
           { clave: 'categorias', etiqueta: 'Categorías', icono: <Layers />, contador: categories.length },
           { clave: 'adicionales', etiqueta: 'Adicionales', icono: <CirclePlus />, contador: addons.length },
-          ...(puede('manage_sectors') ? [{ clave: 'sectores', etiqueta: 'Sectores', icono: <MapPin /> }] : []),
         ]}
       />
-
-      {tab === 'sectores' && <AdminSectores />}
 
       {tab === 'categorias' && (
         <>
@@ -399,6 +396,13 @@ export const AdminCatalogPage: React.FC = () => {
       />
     </>
   );
+};
+
+/** Catálogo general; el enlace viejo a la pestaña Sectores va a su nueva casa en Configuración. */
+export const AdminCatalogPage: React.FC = () => {
+  const [params] = useSearchParams();
+  if ((params.get('tab') || params.get('vista')) === 'sectores') return <Navigate to="/admin/configuracion?tab=sectores" replace />;
+  return <CatalogoGeneral />;
 };
 
 export default AdminCatalogPage;

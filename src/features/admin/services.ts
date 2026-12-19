@@ -1432,15 +1432,15 @@ export const adminConfigRepo = {
     return mapConfig(await apiClient.get<ApiConfig>(construirRuta(RUTAS.adminConfiguracion)));
   },
 
-  async update(params: Omit<AdminConfigParams, 'updatedAt'>): Promise<AdminConfigParams> {
-    const body: Peticion<'/admin/configuracion', 'patch'> = {
-      comisionPorDefecto: params.comisionPorDefecto,
-      itbis: params.itbis,
-      penalidadConfirmada: params.penalidadConfirmada,
-      penalidadEnCamino: params.penalidadEnCamino,
-      toleranciaPuntualidadMinutos: params.toleranciaPuntualidadMinutos,
-      slaHoras: params.slaHoras,
-    };
+  /** Solo viajan los parámetros que se pasan: cada pestaña de «Configuración» guarda lo suyo (cobro o SLA). */
+  async update(params: Partial<Omit<AdminConfigParams, 'updatedAt'>>): Promise<AdminConfigParams> {
+    const body: Peticion<'/admin/configuracion', 'patch'> = {};
+    if (params.comisionPorDefecto !== undefined) body.comisionPorDefecto = params.comisionPorDefecto;
+    if (params.itbis !== undefined) body.itbis = params.itbis;
+    if (params.penalidadConfirmada !== undefined) body.penalidadConfirmada = params.penalidadConfirmada;
+    if (params.penalidadEnCamino !== undefined) body.penalidadEnCamino = params.penalidadEnCamino;
+    if (params.toleranciaPuntualidadMinutos !== undefined) body.toleranciaPuntualidadMinutos = params.toleranciaPuntualidadMinutos;
+    if (params.slaHoras !== undefined) body.slaHoras = params.slaHoras;
     return mapConfig(await apiClient.patch<ApiConfig>(construirRuta(RUTAS.adminConfiguracionActualizar), body));
   },
 };

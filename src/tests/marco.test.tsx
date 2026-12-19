@@ -195,7 +195,7 @@ describe('navegacion: estructura de menús', () => {
     expect(MENU_EMPRESA[10]).toMatchObject({
       clave: 'configuracion',
       etiqueta: 'Configuración',
-      ruta: '/empresa/perfil',
+      ruta: '/empresa/configuracion',
       grupo: 'Cuenta',
     });
   });
