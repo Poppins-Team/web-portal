@@ -36,7 +36,7 @@ Sin cambios de contrato: `contrato/openapi.yaml` (backend `main` `0e25bcb`) ya t
 
 `miCuentaAvisos.test.tsx` (nuevo, 18 pruebas) cubre los chips con números reales y el filtro en la URL y en la API, marcar uno y todos, el vacío y el error con reintento, el administrador por nivel, el encabezado con «Miembro desde», las pestañas en la URL, guardar datos (teléfono mal escrito, vacío, rechazo del servidor), correo (inválido, igual, cambio y refresco), reglas de contraseña en vivo, cancelar y confirmar los dos diálogos y el error al cerrar sesiones. `cuenta.test.tsx` se ajustó al diseño nuevo (pestañas, etiquetas con asterisco, botón de contraseña desactivado hasta cumplir las reglas, diálogo antes de cambiarla y el tipo del aviso como `title` del ícono).
 
-La suite completa pasó 3 veces seguidas con el código final, con una excepción: en una corrida completa `operaciones.test.ts` falló al cargar el módulo bajo carga paralela (23 pruebas en 2 a 5 ms cada una); sola pasó (23 de 23) y las dos corridas completas siguientes pasaron (843 de 843). Es la misma inestabilidad que se anotó en M08 (`ajustesAdmin.test.tsx`); no se reprodujo.
+La suite completa pasó 3 veces seguidas con el código final, con una excepción: en una corrida completa `operaciones.test.ts` falló al cargar el módulo bajo carga paralela (23 pruebas en 2 a 5 ms cada una); sola pasó (23 de 23) y las dos corridas completas siguientes pasaron (843 de 843). **Falla intermitente no reproducida**, vinculada a la de M08 (`ajustesAdmin.test.tsx`, mismo síntoma: el módulo no carga bajo carga paralela). Por decisión de Randy se revisará aparte, al cerrar todos los módulos.
 
 ## Verificación visual
 
@@ -56,12 +56,12 @@ Diferencia de píxeles (informativa) a 1440 / 390 px, con el mismo alto en casi 
 - **«Miembro desde» sin dato:** si `GET /yo` no lo trajera, se muestra «—».
 - Textos propios, porque el HTML no los trae: errores de carga y reintento de avisos, «Escribe un teléfono válido…», «Ese ya es tu correo de acceso.» y «Las contraseñas no coinciden.» (conservados de antes).
 
-## Consultas para Randy
+## Consultas resueltas (18-dic-2026)
 
-1. **«Responsable principal» o «Responsable»:** el encabezado del HTML dice «Responsable principal», pero `GET /yo` no distingue al principal de los demás responsables. Se muestra «Responsable» en el rol y en el encabezado. ¿Se agrega ese dato al backend o se deja así?
-2. **Nombre del tipo de aviso:** la bandeja anterior mostraba «Reserva confirmada», «Aviso de Poppins»… sobre el mensaje; el HTML no lo muestra. Se conservó como texto del ícono (aparece al pasar el puntero y lo lee el lector de pantalla). ¿Se quita del todo?
-3. **Paginación de avisos:** se conserva (20 por página, `?p=`) aunque el HTML no la muestra; solo aparece con más de 20 avisos. ¿Se deja?
-4. **Estado de la cuenta no activa:** el HTML solo muestra «Cuenta activa». Con la cuenta suspendida o invitada, la pastilla dice «Cuenta suspendida» o «Cuenta invitada» con el tono de cada caso. ¿Es lo que se quiere?
+1. **«Responsable principal» o «Responsable»:** se deja «Responsable»; no se cambia el backend.
+2. **Tipo del aviso:** se conserva como texto del ícono (al pasar el puntero y para el lector de pantalla).
+3. **Paginación de avisos:** se conserva, de 20 por página.
+4. **Estado de la cuenta no activo:** correcto; la pastilla muestra el estado real (activa, suspendida o invitada).
 
 ## Brechas de cobertura
 
@@ -73,4 +73,4 @@ Nada que dependa de M16 quedó sin uso: se reemplazó el contenido de `MiCuenta.
 
 ## Prueba de humo
 
-Pendiente con la API real (pasos en la sección 1, punto 9, y la sección 2.3, punto 12, de `docs/prueba-de-humo.md`). Las 17 filas `M16-*` de la matriz quedan en «Implementado; pendiente prueba de humo con API real». No se declara el módulo al 100 % hasta que se apruebe.
+Pendiente con la API real, a la espera de la prueba de Randy (pasos en la sección 1, punto 9, y la sección 2.3, punto 12, de `docs/prueba-de-humo.md`). Las 17 filas `M16-*` de la matriz quedan en «Implementado; pendiente prueba de humo con API real». No se declara el módulo al 100 % hasta que se apruebe.
