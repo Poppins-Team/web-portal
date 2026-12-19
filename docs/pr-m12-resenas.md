@@ -82,4 +82,6 @@ Observación: el «Promedio general» del administrador (BE-013) promedia todas 
 
 ## Prueba de humo
 
-Pendiente con la API real (`docs/prueba-de-humo.md`, punto 17).
+Prueba de humo de M12 con la API real: **aprobada, sin observaciones** (19-dic-2026). Las 9 filas `M12-*` de la matriz de cobertura pasaron a «Implementado y verificado».
+
+**Módulo Reseñas actualizado al 100%. Puede continuar con el siguiente módulo.**
