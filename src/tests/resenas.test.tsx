@@ -3,7 +3,7 @@
  * ocultar y dejar visible). Todas las peticiones pasan por `validarContrato`.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent, cleanup, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, cleanup, within, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import React from 'react';
 import { ReviewsView } from '@/features/reviews/ReviewsView';
@@ -11,7 +11,7 @@ import { AdminReviewsPage } from '@/features/admin/pages/AdminReviewsPage';
 import { useAuthStore } from '@/store/authStore';
 import { useUIStore } from '@/store/uiStore';
 import { ErrorFalso, instalarApiFalsa, type PeticionRegistrada, type Respuesta } from './apiFalsa';
-import { ejemploPagina, uuid } from './contrato';
+import { ejemplo, ejemploPagina, uuid } from './contrato';
 import { sesionAdmin } from './sesiones';
 
 vi.mock('@/config/entorno', async (original) => {
@@ -192,6 +192,7 @@ const apiAdmin = (extra: Record<string, Respuesta> = {}) =>
   (api = instalarApiFalsa({
     'GET /admin/resenas': (p: PeticionRegistrada) => resenasAdmin(TOTALES[p.consulta.estadoModeracion ?? '']),
     'GET /admin/empresas': ejemploPagina('GET', '/admin/empresas', { idEmpresa: ID_EMPRESA, nombreComercial: 'RanDynamics' }),
+    [`GET /admin/empresas/${ID_EMPRESA}`]: ejemplo('GET', '/admin/empresas/{id}', { idEmpresa: ID_EMPRESA, nombreComercial: 'RanDynamics' }),
     ...extra,
   }));
 
@@ -208,7 +209,8 @@ describe('M12-V01 · Moderación del administrador', () => {
     expect(mosaico('Reportadas por empresas')).toHaveTextContent('1');
     await waitFor(() => expect(chip(/Visibles/)).toHaveTextContent('7'));
     expect(screen.getByRole('link', { name: 'Ver reserva' })).toHaveAttribute('href', `/admin/reservas/${ID_RESERVA}`);
-    expect(screen.getByRole('option', { name: 'RanDynamics' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Empresa')).not.toBeInTheDocument();
+    expect(pedidas('GET', '/admin/empresas')).toHaveLength(0);
   });
 
   it('los filtros van al servidor, «Calificación» ordena de menor a mayor y «Limpiar filtros» los quita', async () => {
@@ -224,26 +226,6 @@ describe('M12-V01 · Moderación del administrador', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
     expect(screen.getByTestId('url').textContent).toBe('/admin/resenas');
-  });
-
-  it('buscar una empresa por nombre (sin tildes) filtra sus reseñas, y limpiar quita el filtro', async () => {
-    sesionAdmin('soporte');
-    apiAdmin();
-    abrir(<AdminReviewsPage />, '/admin/resenas');
-    await screen.findByRole('option', { name: 'RanDynamics' });
-    const campo = screen.getByRole('combobox', { name: 'Buscar empresa' });
-    const consultasEmpresas = pedidas('GET', '/admin/empresas').length;
-    fireEvent.change(campo, { target: { value: 'zzz' } });
-    expect(screen.getByText('Ninguna empresa con ese nombre.')).toBeInTheDocument();
-    fireEvent.change(campo, { target: { value: 'rándyn' } });
-    fireEvent.keyDown(campo, { key: 'Enter' });
-    await waitFor(() => expect(url().get('idEmpresa')).toBe(ID_EMPRESA));
-    expect(campo).toHaveValue('RanDynamics');
-    await waitFor(() => expect(pedidas('GET', '/admin/resenas').some((p) => p.consulta.idEmpresa === ID_EMPRESA)).toBe(true));
-    expect(pedidas('GET', '/admin/empresas')).toHaveLength(consultasEmpresas);
-    fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
-    expect(url().get('idEmpresa')).toBeNull();
-    expect(campo).toHaveValue('');
   });
 
   it('ocultar pide motivo de 5 caracteres, llama a moderar y vuelve a consultar', async () => {
@@ -307,5 +289,97 @@ describe('M12-V01 · Moderación del administrador', () => {
     abrir(<AdminReviewsPage />, '/admin/resenas');
     expect(await screen.findByText('Sin reseñas con estos filtros')).toBeInTheDocument();
     await waitFor(() => expect(mosaico('Promedio general')).toHaveTextContent('—'));
+  });
+});
+
+describe('M12-V01 · Buscador de empresa', () => {
+  const OTRA = uuid(4);
+  const dos = () => {
+    const base = ejemploPagina('GET', '/admin/empresas', {}, 2);
+    return {
+      ...base,
+      elementos: [
+        { ...(base.elementos[0] as object), idEmpresa: ID_EMPRESA, nombreComercial: 'RanDynamics' },
+        { ...(base.elementos[0] as object), idEmpresa: OTRA, nombreComercial: 'Brillo Hogar' },
+      ],
+    };
+  };
+  const esperar = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+  const montar = async (extra: Record<string, Respuesta> = {}, ruta = '/admin/resenas') => {
+    sesionAdmin('soporte');
+    apiAdmin({ 'GET /admin/empresas': dos(), ...extra });
+    abrir(<AdminReviewsPage />, ruta);
+    await screen.findByText('El hogar no permitió entrar');
+    return screen.getByRole('combobox', { name: 'Buscar empresa' });
+  };
+
+  it('consulta desde 2 caracteres, una sola vez tras la pausa, con q y limite=8', async () => {
+    const campo = await montar();
+    fireEvent.change(campo, { target: { value: 'r' } });
+    await esperar(400);
+    expect(pedidas('GET', '/admin/empresas')).toHaveLength(0);
+    fireEvent.change(campo, { target: { value: 'ra' } });
+    await esperar(100);
+    fireEvent.change(campo, { target: { value: 'ran' } });
+    expect(screen.getByText('Buscando…')).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'RanDynamics' })).toBeInTheDocument();
+    expect(pedidas('GET', '/admin/empresas').map((p) => p.consulta)).toEqual([{ q: 'ran', pagina: '1', limite: '8' }]);
+  });
+
+  it('una tecla nueva cancela la consulta en curso: no hay dos a la vez ni reintento', async () => {
+    const campo = await montar();
+    const normal = globalThis.fetch;
+    const lentas: AbortSignal[] = [];
+    globalThis.fetch = ((entrada: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(entrada).includes('q=ran&')) return normal(entrada, init);
+      lentas.push(init!.signal!);
+      return new Promise<Response>((_, rechazar) => init!.signal!.addEventListener('abort', () => rechazar(new DOMException('cancelada', 'AbortError'))));
+    }) as typeof fetch;
+    fireEvent.change(campo, { target: { value: 'ran' } });
+    await waitFor(() => expect(lentas).toHaveLength(1));
+    expect(lentas[0].aborted).toBe(false);
+    fireEvent.change(campo, { target: { value: 'rand' } });
+    expect(lentas[0].aborted).toBe(true);
+    expect(await screen.findByRole('option', { name: 'RanDynamics' })).toBeInTheDocument();
+    expect(lentas).toHaveLength(1);
+  });
+
+  it('«/» lleva el foco, las flechas escogen, Enter filtra, Escape cierra y limpiar quita el filtro', async () => {
+    const campo = await montar();
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(campo).toHaveFocus();
+    fireEvent.change(campo, { target: { value: 'br' } });
+    await screen.findByRole('option', { name: 'Brillo Hogar' });
+    fireEvent.keyDown(campo, { key: 'Escape' });
+    expect(screen.queryByRole('option', { name: 'Brillo Hogar' })).not.toBeInTheDocument();
+    fireEvent.change(campo, { target: { value: 'br' } });
+    await screen.findByRole('option', { name: 'Brillo Hogar' });
+    fireEvent.keyDown(campo, { key: 'ArrowDown' });
+    fireEvent.keyDown(campo, { key: 'ArrowDown' });
+    fireEvent.keyDown(campo, { key: 'ArrowUp' });
+    fireEvent.keyDown(campo, { key: 'ArrowDown' });
+    fireEvent.keyDown(campo, { key: 'Enter' });
+    await waitFor(() => expect(url().get('idEmpresa')).toBe(OTRA));
+    expect(campo).toHaveValue('Brillo Hogar');
+    await waitFor(() => expect(pedidas('GET', '/admin/resenas').some((p) => p.consulta.idEmpresa === OTRA)).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
+    expect(url().get('idEmpresa')).toBeNull();
+    expect(campo).toHaveValue('');
+  });
+
+  it('con idEmpresa en la URL muestra esa empresa, y «Limpiar filtros» vacía la barra', async () => {
+    const campo = await montar({}, `/admin/resenas?idEmpresa=${ID_EMPRESA}`);
+    await waitFor(() => expect(campo).toHaveValue('RanDynamics'));
+    fireEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    await waitFor(() => expect(campo).toHaveValue(''));
+  });
+
+  it('si falla el nombre o la búsqueda lo dice y deja reintentar', async () => {
+    const falla = new ErrorFalso(500, 'error_interno', 'Falló');
+    const campo = await montar({ [`GET /admin/empresas/${ID_EMPRESA}`]: falla, 'GET /admin/empresas': falla }, `/admin/resenas?idEmpresa=${ID_EMPRESA}`);
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar el nombre de la empresa.');
+    expect(screen.getByRole('button', { name: 'Limpiar búsqueda' })).toBeInTheDocument();
+    fireEvent.change(campo, { target: { value: 'ran' } });
+    expect(await within(screen.getByRole('listbox')).findByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
   });
 });

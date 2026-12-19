@@ -7,7 +7,7 @@ Nota: el `dev` local tiene 2 commits de documentación de M09 (`155437e` y el me
 
 **Administrador — `/admin/resenas` (M12-V01)**
 - Cuatro números de todas las reseñas: Reseñas, Reportadas por empresas, Ocultas y **Promedio general** (BE-013).
-- Tarjeta de filtros (Empresa, Calificación, Desde, Orden), chips Todas, Reportadas, Visibles y Ocultas con el `total` real y «Limpiar filtros». Todo queda en la URL.
+- Tarjeta de filtros (Buscar empresa, Calificación, Desde, Orden), chips Todas, Reportadas, Visibles y Ocultas con el `total` real y «Limpiar filtros». Todo queda en la URL.
 - Lista de reseñas con estrellas, empresa, «Ver reserva», fecha, estado, motivo del reporte, «Ocultar» y «Dejar visible» (M12-P02 y P03, «Motivo del cambio», 5 a 500).
 
 **Empresa — `/empresa/resenas` (M12-V02)**
@@ -25,14 +25,14 @@ Sin cambios de contrato: BE-012 y BE-013 ya estaban en `contrato/openapi.yaml`.
 |---|---|---|
 | `npx tsc -b` | 0 errores | 0 errores |
 | `npm run lint` | 0 errores, 2 avisos | 0 errores, los mismos 2 avisos (`Lista.tsx`) |
-| `npm test` | 49 archivos, 910 pruebas | 50 archivos, 925 pruebas |
+| `npm test` | 49 archivos, 910 pruebas | 50 archivos, 930 pruebas |
 | `npm run build` | correcto | correcto |
 
-`resenas.test.tsx` (nuevo, 15). Se ajustaron dos pruebas antiguas al texto y al diálogo del fragmento (`backoffice.test.tsx`, `soporteAdmin.test.tsx`).
+`resenas.test.tsx` (nuevo, 20). Se ajustaron dos pruebas antiguas al texto y al diálogo del fragmento (`backoffice.test.tsx`, `soporteAdmin.test.tsx`).
 
 ## Comparación visual (1440 y 390 px, Edge sin interfaz, datos del prototipo)
 
-Capturas lado a lado en `docs/m12-comparacion/`. Diferencia de píxeles a 1440 y 390 px: V01 7,8 % y 20,5 %; V02 0,5 % y 2,9 %; P01 7,1 % y 16,0 %; P02 9,9 % y 19,8 %; P03 5,7 % y 13,1 %. V02 es prácticamente idéntica. En V01 la diferencia sale de «Ver reserva» en lugar del código (a 390 px dos nombres largos pasan a otra línea y lo de abajo se desplaza). En los diálogos, el fragmento los dibuja en un contenedor más angosto. Las capturas P02 y P03 son anteriores a la línea de efecto.
+Capturas lado a lado en `docs/m12-comparacion/`. Diferencia de píxeles a 1440 y 390 px: V01 8,0 % y 20,6 %; V02 0,5 % y 2,9 %; P01 7,1 % y 16,0 %; P02 17,2 % y 20,2 %; P03 19,2 % y 22,6 %. V02 es prácticamente idéntica. En V01 la diferencia sale de la barra «Buscar empresa» en lugar de la lista y de «Ver reserva» en lugar del código (a 390 px dos nombres largos pasan a otra línea y lo de abajo se desplaza). P02 y P03 llevan la línea de efecto, que hace el diálogo más alto; además el fragmento dibuja los diálogos en un contenedor más angosto. `V01-buscador-1440.png` y `-390.png` muestran las sugerencias abiertas.
 
 ## Diferencias con el prototipo
 
@@ -41,10 +41,19 @@ Capturas lado a lado en `docs/m12-comparacion/`. Diferencia de píxeles a 1440 y
 3. La reseña oculta de la empresa lleva la insignia «Oculta» (el prototipo solo dibuja «Reportada»).
 4. El pie del paginador solo sale con más de una página.
 5. El diálogo de moderación agrega una línea con el efecto (consulta resuelta 4).
+6. «Buscar empresa» sustituye a la lista «Empresa» (pedido del 19-dic).
 
-## Agregado fuera del fragmento (pedido del 19-dic)
+## Cambio frente al fragmento (pedido del 19-dic)
 
-**Buscador de empresa** en `/admin/resenas` (`components/BuscadorEmpresa.tsx`): barra con el aspecto del `Buscador`, sugerencias por nombre sin tildes ni mayúsculas (hasta 8) y teclado. Al escoger filtra por `idEmpresa`; usa la lista de empresas que la pantalla ya carga. Solo el administrador; la lista desplegable «Empresa» se conserva.
+En `/admin/resenas` la lista desplegable «Empresa» se sustituye por la barra **Buscar empresa** (`components/BuscadorEmpresa.tsx`), con el aspecto del `Buscador`:
+
+- Sugerencias de `GET /admin/empresas?q=<texto>&pagina=1&limite=8`, desde 2 caracteres y 300 ms después de la última tecla. Cada tecla cancela la consulta anterior: nunca hay dos en curso.
+- Con `idEmpresa` en la URL muestra esa empresa (`GET /admin/empresas/{id}`); si falla, lo dice con «Reintentar».
+- Flechas, Enter, Escape y `/`.
+- El servidor busca en nombre comercial, razón social, RNC y correo, sin distinguir mayúsculas pero **sí tildes** (`ilike`): «rándyn» no encuentra «RanDynamics».
+- `apiClient`: con `signal` propio se conserva el límite de 20 s y un GET cancelado ya no se reintenta. `adminCompanyRepo.list` acepta `signal`.
+
+Solo cambia la vista del administrador.
 
 ## Funciones que ya existían y el diseño no muestra
 

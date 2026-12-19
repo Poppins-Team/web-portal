@@ -1,37 +1,90 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Building2, Search, X } from 'lucide-react';
-import { normalizar } from '@/utils/formato';
+import { Building2, CircleAlert, Search, X } from 'lucide-react';
+import { getErrorMessage } from '@/lib/api';
 import { cn } from '@/utils/cn';
+import { adminCompanyRepo } from '../services';
 
 const MOSTRAR = 8;
+const MINIMO = 2;
+const ESPERA_MS = 300;
+
+interface Empresa {
+  id: string;
+  name: string;
+}
 
 interface BuscadorEmpresaProps {
-  /** Todas las empresas como `[id, nombre]`. */
-  empresas: Array<[string, string]>;
   /** Id de la empresa escogida (`''` = ninguna). */
   valor: string;
   onCambiar: (idEmpresa: string) => void;
-  cargando?: boolean;
-  error?: unknown;
-  onReintentar?: () => void;
 }
 
 /**
- * Barra de búsqueda de una empresa por su nombre (sin tildes ni mayúsculas), con el mismo aspecto que `Buscador`: lupa, atajo `/` y botón
- * para limpiar. Las sugerencias salen de la lista ya cargada, así que escribir no consulta al servidor. Teclado: flechas, Enter y Escape.
+ * Barra de búsqueda de una empresa, con el aspecto de `Buscador`. Las sugerencias salen de `GET /admin/empresas?q=&limite=8` (nombre comercial,
+ * razón social, RNC o correo), desde 2 caracteres y 300 ms después de la última tecla; cada tecla cancela la consulta anterior, así que nunca hay
+ * dos en curso. Si la empresa llega por la URL, su nombre sale de `GET /admin/empresas/{id}`. Teclado: flechas, Enter, Escape y `/`.
  */
-export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ empresas, valor, onCambiar, cargando, error, onReintentar }) => {
-  const elegida = empresas.find(([id]) => id === valor)?.[1] ?? '';
+export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ valor, onCambiar }) => {
   /** Lo que se está escribiendo; `null` = el campo muestra la empresa escogida. */
   const [texto, setTexto] = useState<string | null>(null);
   const [abierto, setAbierto] = useState(false);
   const [indice, setIndice] = useState(0);
+  const [intento, setIntento] = useState(0);
+  /** Respuesta de la última búsqueda, con el texto al que corresponde. */
+  const [respuesta, setRespuesta] = useState<{ q: string; items: Empresa[]; error: unknown } | null>(null);
+  const [elegida, setElegida] = useState<Empresa | null>(null);
+  const [errorNombre, setErrorNombre] = useState<unknown>(null);
+  const [intentoNombre, setIntentoNombre] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const idLista = React.useId();
+
+  const q = (texto ?? '').trim();
+  const desplegado = abierto && q.length >= MINIMO;
+  const actual = desplegado && respuesta?.q === q ? respuesta : null;
+  const buscando = desplegado && !actual;
+  const items = actual?.items ?? [];
+  const nombre = valor && elegida?.id === valor ? elegida.name : '';
+  const contenido = texto ?? nombre;
 
   useEffect(() => {
     setTexto(null);
   }, [valor]);
+
+  useEffect(() => {
+    setErrorNombre(null);
+    if (!valor || elegida?.id === valor) return;
+    let vigente = true;
+    adminCompanyRepo
+      .getById(valor)
+      .then((e) => {
+        if (vigente) setElegida({ id: valor, name: e.name });
+      })
+      .catch((err) => {
+        if (vigente) setErrorNombre(err);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [valor, elegida?.id, intentoNombre]);
+
+  useEffect(() => {
+    if (!desplegado) return;
+    const control = new AbortController();
+    const espera = window.setTimeout(() => {
+      adminCompanyRepo
+        .list({ q, pagina: 1, limite: MOSTRAR }, { signal: control.signal })
+        .then((res) => {
+          if (!control.signal.aborted) setRespuesta({ q, items: res.items, error: null });
+        })
+        .catch((error: unknown) => {
+          if (!control.signal.aborted) setRespuesta({ q, items: [], error });
+        });
+    }, ESPERA_MS);
+    return () => {
+      window.clearTimeout(espera);
+      control.abort();
+    };
+  }, [q, desplegado, intento]);
 
   useEffect(() => {
     const alPulsar = (e: KeyboardEvent) => {
@@ -46,20 +99,20 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ empresas, valo
     return () => document.removeEventListener('keydown', alPulsar);
   }, []);
 
-  const buscado = normalizar(texto ?? '').trim();
-  const coincidencias = buscado ? empresas.filter(([, nombre]) => normalizar(nombre).includes(buscado)).slice(0, MOSTRAR) : [];
-  const desplegado = abierto && buscado !== '';
-  const contenido = texto ?? elegida;
-
-  const escoger = (id: string) => {
+  const cerrar = () => {
     setTexto(null);
     setAbierto(false);
-    onCambiar(id);
+    setRespuesta(null);
+  };
+
+  const escoger = (empresa: Empresa) => {
+    cerrar();
+    setElegida(empresa);
+    onCambiar(empresa.id);
   };
 
   const limpiar = () => {
-    setTexto(null);
-    setAbierto(false);
+    cerrar();
     if (valor) onCambiar('');
     inputRef.current?.focus();
   };
@@ -67,84 +120,101 @@ export const BuscadorEmpresa: React.FC<BuscadorEmpresaProps> = ({ empresas, valo
   const alTeclear = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setIndice((i) => Math.min(i + 1, Math.max(coincidencias.length - 1, 0)));
+      setIndice((i) => Math.min(i + 1, Math.max(items.length - 1, 0)));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setIndice((i) => Math.max(i - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (desplegado && coincidencias[indice]) escoger(coincidencias[indice][0]);
+      if (items[indice]) escoger(items[indice]);
     } else if (e.key === 'Escape') {
-      setTexto(null);
-      setAbierto(false);
+      e.preventDefault();
+      cerrar();
     }
   };
 
   const sugerencias = () => {
-    if (error) {
+    if (buscando) return <div className="muted" style={{ padding: 14 }}>Buscando…</div>;
+    if (actual?.error) {
       return (
         <div style={{ padding: 14 }}>
-          <div style={{ marginBottom: 8 }}>No se pudo cargar la lista de empresas.</div>
-          <button type="button" className="llink" onMouseDown={(e) => e.preventDefault()} onClick={onReintentar}>
+          <div style={{ marginBottom: 8 }}>{getErrorMessage(actual.error, 'No se pudieron buscar las empresas.')}</div>
+          <button
+            type="button"
+            className="llink"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setRespuesta(null);
+              setIntento((n) => n + 1);
+            }}
+          >
             Reintentar
           </button>
         </div>
       );
     }
-    if (cargando) return <div className="muted" style={{ padding: 14 }}>Cargando empresas…</div>;
-    if (coincidencias.length === 0) return <div className="muted" style={{ padding: 14 }}>Ninguna empresa con ese nombre.</div>;
-    return coincidencias.map(([id, nombre], i) => (
+    if (items.length === 0) return <div className="muted" style={{ padding: 14 }}>Ninguna empresa con ese texto.</div>;
+    return items.map((empresa, i) => (
       <a
-        key={id}
+        key={empresa.id}
         href="#"
         role="option"
         aria-selected={i === indice}
         onMouseDown={(e) => {
           e.preventDefault();
-          escoger(id);
+          escoger(empresa);
         }}
         onClick={(e) => e.preventDefault()}
         style={{ background: i === indice ? 'var(--soft)' : undefined }}
       >
         <Building2 className="i14" />
-        {nombre}
+        {empresa.name}
       </a>
     ));
   };
 
   return (
-    <div className={cn('search', contenido && 'has')}>
-      <Search className="i14" />
-      <input
-        ref={inputRef}
-        type="search"
-        role="combobox"
-        aria-label="Buscar empresa"
-        aria-expanded={desplegado}
-        aria-controls={idLista}
-        placeholder="Nombre de la empresa…"
-        autoComplete="off"
-        value={contenido}
-        onChange={(e) => {
-          setTexto(e.target.value);
-          setIndice(0);
-          setAbierto(true);
-          if (e.target.value === '' && valor) onCambiar('');
-        }}
-        onFocus={(e) => e.target.select()}
-        onBlur={() => {
-          setTexto(null);
-          setAbierto(false);
-        }}
-        onKeyDown={alTeclear}
-      />
-      <span className="kbd">/</span>
-      <button type="button" className="clear" aria-label="Limpiar búsqueda" onClick={limpiar}>
-        <X className="i14" />
-      </button>
-      <div id={idLista} className={cn('menu', desplegado && 'open')} role="listbox" style={{ left: 0, right: 0, maxHeight: 260, overflow: 'auto' }}>
-        {desplegado && sugerencias()}
+    <>
+      <div className={cn('search', (contenido || valor) && 'has', buscando && 'loading')}>
+        <Search className="i14" />
+        <input
+          ref={inputRef}
+          type="search"
+          role="combobox"
+          aria-label="Buscar empresa"
+          aria-expanded={desplegado}
+          aria-controls={idLista}
+          placeholder="Nombre, razón social, RNC o correo…"
+          autoComplete="off"
+          maxLength={100}
+          value={contenido}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            setIndice(0);
+            setAbierto(true);
+            if (e.target.value === '' && valor) onCambiar('');
+          }}
+          onFocus={(e) => e.target.select()}
+          onBlur={cerrar}
+          onKeyDown={alTeclear}
+        />
+        <span className="busy" />
+        <span className="kbd">/</span>
+        <button type="button" className="clear" aria-label="Limpiar búsqueda" onClick={limpiar}>
+          <X className="i14" />
+        </button>
+        <div id={idLista} className={cn('menu', desplegado && 'open')} role="listbox" style={{ left: 0, right: 0, maxHeight: 320, overflow: 'auto' }}>
+          {desplegado && sugerencias()}
+        </div>
       </div>
-    </div>
+      {Boolean(errorNombre) && (
+        <div className="ferr" role="alert">
+          <CircleAlert className="i14" /> No se pudo cargar el nombre de la empresa.{' '}
+          <button type="button" className="llink" onClick={() => setIntentoNombre((n) => n + 1)}>
+            Reintentar
+          </button>
+        </div>
+      )}
+    </>
   );
 };

@@ -26,7 +26,6 @@ import type { AdminReview, ReviewModerationStatus } from '../types';
 import { useListaServidor, useParamsUrl } from '../hooks';
 import { mensajeError } from '../components/Lista';
 import { EspacioAcciones, HistorialBitacora, PanelDetalle } from '../components/Detalle';
-import { useEmpresas } from '../finanzas/useEmpresas';
 import { BuscadorEmpresa } from '../components/BuscadorEmpresa';
 
 const ESTADO: Record<ReviewModerationStatus, [string, TonoInsignia]> = {
@@ -146,7 +145,6 @@ export const AdminReviewsPage: React.FC = () => {
     );
     return { todas: todas.total, promedio: todas.average, reportadas: reportadas.total, ocultas: ocultas.total };
   });
-  const empresas = useEmpresas(puede('view_companies'));
 
   const items = lista.data?.items ?? [];
   const abierta = items.find((r) => r.id === url.abierto) ?? null;
@@ -205,19 +203,9 @@ export const AdminReviewsPage: React.FC = () => {
           <>
             {puede('view_companies') && (
               <CampoFiltro etiqueta="Buscar empresa" ancho2>
-                <BuscadorEmpresa
-                  empresas={empresas.opciones}
-                  valor={idEmpresa}
-                  cargando={empresas.cargando}
-                  error={empresas.error}
-                  onReintentar={empresas.recargar}
-                  onCambiar={(v) => url.set({ idEmpresa: v })}
-                />
+                <BuscadorEmpresa valor={idEmpresa} onCambiar={(v) => url.set({ idEmpresa: v })} />
               </CampoFiltro>
             )}
-            <CampoFiltro etiqueta="Empresa">
-              <SelectFiltro valor={idEmpresa} etiquetaAria="Empresa" opciones={[['', 'Todas las empresas'], ...empresas.opciones]} onCambiar={(v) => url.set({ idEmpresa: v })} />
-            </CampoFiltro>
             <CampoFiltro etiqueta="Calificación">
               <SelectFiltro valor={calificacion} etiquetaAria="Calificación" opciones={CALIFICACIONES} onCambiar={(v) => url.set({ calificacion: v })} />
             </CampoFiltro>

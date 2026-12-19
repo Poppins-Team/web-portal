@@ -283,9 +283,12 @@ function mapEmpresaDetalle(c: ApiEmpresaDetalle): AdminCompanyDetail {
 }
 
 export const adminCompanyRepo = {
-  async list(filters: Filtros<Consulta<'/admin/empresas', 'get'>> & { estado?: CertificationStatus } = {}): Promise<Page<AdminCompany>> {
+  async list(
+    filters: Filtros<Consulta<'/admin/empresas', 'get'>> & { estado?: CertificationStatus } = {},
+    opciones?: { signal?: AbortSignal }
+  ): Promise<Page<AdminCompany>> {
     const query = armarConsulta<Consulta<'/admin/empresas', 'get'>>(filters);
-    const res = await apiClient.get<Respuesta<'/admin/empresas', 'get'>>(construirRuta(RUTAS.adminEmpresas), { query });
+    const res = await apiClient.get<Respuesta<'/admin/empresas', 'get'>>(construirRuta(RUTAS.adminEmpresas), { query, signal: opciones?.signal });
     return pagina(res, res.elementos.map(mapEmpresa));
   },
 
