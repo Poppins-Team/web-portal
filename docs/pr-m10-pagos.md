@@ -71,3 +71,7 @@ El botón «Limpiar búsqueda» del componente compartido `Buscador` mostraba la
 ## Consultas para Randy
 
 Ninguna pendiente.
+
+## Prueba de humo
+
+Prueba de humo de M10 con la API real: **aprobada, sin observaciones** (18-dic-2026). Las 18 filas `M10-*` de la matriz de cobertura pasaron a «Implementado y verificado».
