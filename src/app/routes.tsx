@@ -1,5 +1,6 @@
 import React from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { RedirigirConservandoBusqueda } from './RedirigirConservandoBusqueda';
 import { PortalLayout } from '@/components/layout/PortalLayout';
 import { AuthLayout } from '@/components/layout/AuthLayout';
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
@@ -20,7 +21,7 @@ import { PersonalPerfilPage } from '@/features/staff/PersonalPerfilPage';
 import { PersonalFormPage } from '@/features/staff/PersonalFormPage';
 import { FinancesView } from '@/features/finances/FinancesView';
 import { ReviewsView } from '@/features/reviews/ReviewsView';
-import { CompanyProfileView } from '@/features/company-profile/CompanyProfileView';
+import { ConfiguracionEmpresaPage } from '@/features/configuracion/ConfiguracionEmpresaPage';
 import { MetricsView } from '@/features/metrics/MetricsView';
 import { CompanyTicketsView } from '@/features/tickets/CompanyTicketsView';
 
@@ -184,7 +185,8 @@ export const router = createBrowserRouter([
       { path: 'resenas', element: <ReviewsView /> }, // W09
       { path: 'tickets', element: <CompanyTicketsView /> }, // Bandeja de tickets empresa
       { path: 'soporte', element: <CompanyTicketsView /> }, // Alias tickets empresa
-      { path: 'perfil', element: <CompanyProfileView /> }, // W10
+      { path: 'configuracion', element: <ConfiguracionEmpresaPage /> }, // W10 · M15-V04, V05, V06, V07
+      { path: 'perfil', element: <RedirigirConservandoBusqueda a="/empresa/configuracion" /> }, // el perfil de antes
       { path: 'avisos', element: <AvisosEmpresaPage /> },
       { path: 'cuenta', element: <CuentaEmpresaPage /> },
       { path: '*', element: <NotFound /> },

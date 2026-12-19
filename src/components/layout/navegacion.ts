@@ -54,7 +54,7 @@ export const MENU_EMPRESA: ItemMenu[] = [
   { clave: 'metricas', etiqueta: 'Métricas', icono: ChartColumn, ruta: '/empresa/metricas', grupo: GRUPOS_EMPRESA.negocio },
   { clave: 'resenas', etiqueta: 'Reseñas', icono: Star, ruta: '/empresa/resenas', grupo: GRUPOS_EMPRESA.negocio },
   { clave: 'tickets', etiqueta: 'Tickets', icono: LifeBuoy, ruta: '/empresa/tickets', grupo: GRUPOS_EMPRESA.negocio },
-  { clave: 'configuracion', etiqueta: 'Configuración', icono: Settings, ruta: '/empresa/perfil', grupo: GRUPOS_EMPRESA.cuenta },
+  { clave: 'configuracion', etiqueta: 'Configuración', icono: Settings, ruta: '/empresa/configuracion', grupo: GRUPOS_EMPRESA.cuenta },
 ];
 
 // Menú del administrador

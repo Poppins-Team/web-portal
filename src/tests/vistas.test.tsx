@@ -369,7 +369,7 @@ describe('PW-32 · Estados de la empresa', () => {
         <Routes>
           <Route element={<PortalLayout />}>
             <Route path="/empresa/reservas" element={<div>LISTA DE RESERVAS</div>} />
-            <Route path="/empresa/perfil" element={<div>PANTALLA DE PERFIL</div>} />
+            <Route path="/empresa/configuracion" element={<div>PANTALLA DE PERFIL</div>} />
           </Route>
         </Routes>
       </MemoryRouter>

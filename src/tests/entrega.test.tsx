@@ -165,7 +165,7 @@ describe('PW-53 · Primeros pasos de una empresa recién certificada', () => {
     expect(cupos.consulta.desde).toMatch(/T00:00:00-04:00$/);
 
     fireEvent.click(within(tarjeta).getByRole('button', { name: 'Agregar zonas' }));
-    expect(screen.getByTestId('url')).toHaveTextContent('/empresa/perfil');
+    expect(screen.getByTestId('url')).toHaveTextContent('/empresa/configuracion?tab=zonas');
   });
 
   it('cuando todo está listo no se muestra', async () => {
